@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct ChatRelay {
+    name:str
+    detail:str
+    ticket:str
+    chosen:bool=false
+}
+pub struct ChannelPanel {
+    creating:bool=false
+    incognito:bool=false
+    owner:bool=false
+    verified:bool=false
+    broadcast:bool=true
+    actor:str=""
+    name:str=""
+    ticket:str=""
+    domain:str=""
+    proposed:str=""
+    note:str=""
+    page:u64=0
+    current:Vec<ChatRelay>=Vec.new<ChatRelay>()
+    choices:Vec<ChatRelay>=Vec.new<ChatRelay>()
+    review:Vec<ChatRelay>=Vec.new<ChatRelay>()
+}
+pub fn open_channel(mut d:Desk) needs { Win,Chat } {
+    let key=d.key.clone()
+    d.channel=ChannelPanel {}
+    popup(mut d,123)
+    submit(mut d,118,key,"","")
+}
+pub fn channel_error(mut d:Desk,op:i32,msg:str) needs { Win } {
+    if op==116 || op==117 {
+        popup(mut d,120)
+        put(d.channel.name)
+    } else {
+        d.channel=ChannelPanel {}
+        popup(mut d,123)
+    }
+    d.channel.note=msg.clone()
+}
+pub fn channel_update(mut d:Desk) needs { Win,Chat } {
+    let op=Chat.number(0)
+    if d.waiting!=op {return}
+    d.waiting=0
+    d.submitted=""
+    if d.box<120 || d.box>128 || (op!=116 && read(mut d.buffer,0)!=d.key) {return}
+    let data=ChannelPanel {creating:op==116,incognito:op==116 && d.channel.incognito,
+        owner:Chat.number(1)==1,verified:Chat.number(2)==1,broadcast:op==116 || Chat.number(3)==1,actor:read(mut d.buffer,5),
+        name:if op==116 {d.channel.name.clone()} else {read(mut d.buffer,1)},
+        ticket:read(mut d.buffer,2),domain:read(mut d.buffer,3),note:read(mut d.buffer,4)}
+    if op==121 {
+        let link=read(mut d.buffer,6)
+        data.note=if Chat.copy_message(std.bytes.of_str(link))==1 {"Public link copied."} else {"Couldn’t copy. Keep Vena in focus."}
+    }
+    for i in 0..Chat.rows().to_u64() {
+        Chat.row(i.to_i32())
+        let row=ChatRelay {name:read(mut d.buffer,0),detail:read(mut d.buffer,1),ticket:read(mut d.buffer,2)}
+        if row.ticket.is_empty() {data.current.push(move row)} else {data.choices.push(move row)}
+    }
+    d.channel=move data
+    popup(mut d,if op==116 {121} else {123})
+}
+priv fn relay_count(s:ChannelPanel,box:i32) -> u64 {
+    if box==124 {s.current.len()} else if box==122 {s.review.len()} else {s.choices.len()}
+}
+priv fn relay_status(value:str) -> str {
+    if value=="active" {return "Active"}
+    if value=="inactive" {return "Inactive"}
+    if value=="invited" {return "Invited"}
+    if value=="rejected" {return "Rejected"}
+    if value=="acknowledgedRoster" || value=="accepted" || value=="new" {return "Connecting"}
+    "Unknown"
+}
+priv fn channel_back(mut d:Desk) needs { Win } {
+    let k=d.box
+    d.channel.page=0
+    d.channel.note=""
+    if k==120 {popup(mut d,10)}
+    else if k==121 && d.channel.creating {popup(mut d,120);put(d.channel.name)}
+    else if k==122 {popup(mut d,121)}
+    else if k==123 {dismiss(mut d)}
+    else if k==126 || k==128 {popup(mut d,125)}
+    else if k==127 {popup(mut d,126);put(d.channel.proposed)}
+    else {popup(mut d,123)}
+}
+pub fn channel_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.shared || d.waiting!=0 {return}
+    let k=d.box
+    if id==69 {channel_back(mut d);return}
+    if k==120 {
+        if id==944 {d.channel.incognito= !d.channel.incognito;return}
+        if id==3 || id==1231 {
+            let name=d.field.trim()
+            if name.is_empty() || name.len()>120 {d.channel.note="Enter a short channel name.";return}
+            d.channel.name=name.clone()
+            submit(mut d,116,"","","")
+        }
+        return
+    }
+    if k==123 && id==1234 {open_channel(mut d);return}
+    if d.channel.ticket.is_empty() {return}
+    if id==1235 || id==1236 {
+        if id==1235 && d.channel.page>=3 {d.channel.page-=3}
+        if id==1236 && d.channel.page+3<relay_count(d.channel,k) {d.channel.page+=3}
+        return
+    }
+    let key=d.key.clone()
+    let ticket=d.channel.ticket.clone()
+    if k==121 {
+        if id>=1250 && id<=1252 {
+            let n=d.channel.page+(id-1250).to_u64()
+            if n<d.channel.choices.len() {
+                d.channel.choices[n].chosen= !d.channel.choices[n].chosen
+                d.channel.note=""
+            }
+        } else if id==1232 {
+            d.channel.review.clear()
+            for i in 0..d.channel.choices.len() {
+                if d.channel.choices[i].chosen {d.channel.review.push(d.channel.choices[i].clone())}
+            }
+            if d.channel.review.is_empty() {d.channel.note="Choose at least one relay.";return}
+            d.channel.page=0
+            popup(mut d,122)
+        }
+    } else if k==122 && id==1233 && !d.channel.review.is_empty() {
+        let tokens=""
+        for i in 0..d.channel.review.len() {
+            let item=d.channel.review[i].ticket.clone()
+            tokens=if tokens.is_empty() {item.clone()} else {"$tokens,$item"}
+        }
+        if d.channel.creating {
+            let name=d.channel.name.clone()
+            let mode=if d.channel.incognito {"incognito"} else {""}
+            submit(mut d,117,mode,name,tokens)
+        } else if d.channel.owner {submit(mut d,119,key,"",tokens)}
+    } else if k==123 {
+        d.channel.page=0
+        if id==1237 {popup(mut d,124)}
+        else if id==1238 && d.channel.owner && !d.channel.choices.is_empty() {popup(mut d,121)}
+        else if id==1239 {submit(mut d,121,key,"",ticket)}
+        else if id==1240 {popup(mut d,125)}
+    } else if k==125 {
+        if id==1241 && !d.channel.domain.is_empty() {popup(mut d,128)}
+        if id==1242 && d.channel.owner {popup(mut d,126);put(d.channel.domain)}
+    } else if k==126 && d.channel.owner && (id==3 || id==1243) {
+        let domain=d.field.trim()
+        if domain==d.channel.domain {popup(mut d,125);return}
+        if domain.len()>253 {d.channel.note="Use a shorter registered name.";return}
+        d.channel.proposed=domain.clone()
+        popup(mut d,127)
+    } else if k==127 && d.channel.owner && id==1244 {
+        let domain=d.channel.proposed.clone()
+        submit(mut d,122,key,domain,ticket)
+    } else if k==128 && id==1245 && !d.channel.domain.is_empty() {
+        submit(mut d,120,key,"",ticket)
+    }
+}
+priv fn channel_footer(t:Paint,x:i32,y:i32,w:i32,id:i32,text:str) needs { Win } {
+    action(t,x,y,84,69,"Back",false)
+    if id!=0 {action(t,x+94,y,w-94,id,text,true)}
+}
+priv fn channel_relay_list(t:Paint,s:ChannelPanel,k:i32,x:i32,y:i32,w:i32) needs { Win } {
+    let n=relay_count(s,k)
+    let detail=k==124
+    let pick=k==121
+    let help=if detail {"Relays deliver posts to members."}
+        else if pick {"Choose who will deliver posts. Each relay receives the public profile."}
+        else if s.creating {"Anyone with the link can join. These relays will receive the channel profile."}
+        else {"Invite these relays to help deliver posts to members."}
+    label(x,y+77,w,214,t.soft,help)
+    if !pick && !detail {
+        let who=s.actor.clone()
+        label(x,y+139,w,114,t.ink,if !s.creating {"Selected · $n"} else if s.incognito {"Owner · Incognito"} else {"Owner · $who"})
+    }
+    if n==0 {
+        label(x,y+175,w,214,t.soft,if detail {"No relays listed for this profile."} else {"No enabled relays. Check Settings → Network."})
+    }
+    for i in 0..3 {
+        let index=s.page+i
+        if index>=n {break}
+        let row=if pick {s.choices[index].clone()} else if detail {s.current[index].clone()} else {s.review[index].clone()}
+        let top=y+167+47*i.to_i32()
+        let id=1250+i.to_i32()
+        if pick {
+            if Win.hover()==id {Win.rect(x-6,top,w+12,45,7,t.field)}
+            Win.rect(x,top+12,20,20,5,if row.chosen {t.accent} else {t.dim})
+            if row.chosen {mid(x,top+10,20,115,t.bg,"✓")} else {Win.rect(x+2,top+14,16,16,4,t.bg)}
+            Win.hit(x-6,top,w+12,45,id)
+        }
+        let margin=if pick {32} else {0}
+        label(x+margin,top+1,w-margin,115,t.ink,row.name)
+        label(x+margin,top+22,w-margin,13,if detail && row.detail=="rejected" {t.accent} else {t.soft},
+              if detail {relay_status(row.detail)} else {row.detail.clone()})
+    }
+    if n>3 {
+        let page=s.page/3+1
+        let pages=(n+2)/3
+        mid(x+60,y+315,w-120,14,t.soft,"$page / $pages")
+        if s.page>0 {mid(x,y+315,60,114,t.accent,"Prev");Win.hit(x,y+310,60,34,1235)}
+        if s.page+3<n {mid(x+w-60,y+315,60,114,t.accent,"Next");Win.hit(x+w-60,y+310,60,34,1236)}
+    }
+    if !s.note.is_empty() {label(x,y+345,w,13,t.accent,s.note)}
+    let count=s.review.len()
+    let caption=if pick {"Review"} else if s.creating {"Create channel"} else if count==1 {"Add relay"} else {"Add relays"}
+    channel_footer(t,x,y+373,w,if detail || n==0 {0} else if pick {1232} else {1233},caption)
+}
+pub fn channel_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let k=d.box
+    let s=d.channel
+    let bw=smaller(438,w-28)
+    let bh=if k==120 {357} else if k==123 {394} else if k==121 || k==122 || k==124 {434} else {321}
+    let left=(w-bw)/2
+    let x=left+21
+    let len=bw-42
+    let y=(h-bh)/2
+    let title=match k {120=>"Create a channel",121=>"Choose relays",122=>if s.creating {"Review channel"} else {"Review relays"},
+        123=>if s.broadcast {"Channel"} else {"Public group"},124=>"Relay status",125=>"Registered name",126=>"Set a name",127=>"Review name",_=>"Verify name"}
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(left,y,bw,bh,14,t.bg)
+    Win.hit(left,y,bw,bh,99)
+    label(x,y+14,len-30,119,t.ink,title)
+    button(t,left+bw-46,y+9,2,14,false)
+    if d.waiting!=0 {
+        Win.field(0,0,0,0,0,0)
+        let msg=match d.waiting {117=>"Creating channel…",119=>"Inviting relays…",120=>"Checking name…",122=>"Saving…",_=>"Checking relays…"}
+        mid(x,y+bh/2,len,115,t.soft,msg)
+        return
+    }
+    let bottom=y+bh-61
+    if k==120 {
+        label(x,y+59,len,214,t.soft,"Anyone with the channel link can join. Use a group for private conversations.")
+        input_box(t,x,y+122,len,"Channel name",120,d.field)
+        setting_row(t,x,y+179,len,944,"Incognito owner",if s.incognito {"On"} else {"Off"})
+        let note=if s.incognito {"Members see a random profile."} else {"Members see your profile."}
+        label(x,y+231,len,214,if s.note.is_empty() {t.soft} else {t.accent},if s.note.is_empty() {note} else {s.note})
+        channel_footer(t,x,bottom,len,1231,"Choose relays")
+        return
+    }
+    label(x,y+45,len,114,t.accent,s.name)
+    if k==121 || k==122 || k==124 {channel_relay_list(t,s,k,x,y,len);return}
+    if k==123 {
+        if !s.ticket.is_empty() {
+            let active:i32=0
+            for j in 0..s.current.len() {if s.current[j].detail=="active" {active+=1}}
+            let total=s.current.len()
+            setting_row(t,x,y+77,len,1237,"Relays","$active / $total active")
+            if s.owner && !s.choices.is_empty() {setting_row(t,x,y+125,len,1238,"Add relays","")}
+            let pos=y+(if s.owner && !s.choices.is_empty() {173} else {125})
+            let state=if s.domain.is_empty() {"None"} else if s.verified {"Verified"} else {"Check"}
+            setting_row(t,x,pos,len,1240,"Registered name",state)
+        }
+        let note=if s.note.is_empty() {"Anyone with the link can join."} else {s.note.clone()}
+        label(x,y+248,len,214,t.soft,note)
+        action(t,x,bottom,95,1234,"Refresh",false)
+        if !s.ticket.is_empty() {action(t,x+105,bottom,len-105,1239,if s.broadcast {"Copy channel link"} else {"Copy group link"},true)}
+    } else if k==125 {
+        label(x,y+90,len,116,t.ink,if s.domain.is_empty() {"No registered name"} else {s.domain.clone()})
+        let note=if s.domain.is_empty() {"A registered SimpleX name can point to your public link."} else if s.verified {"Last check matched the public link."} else {"This name is unverified."}
+        label(x,y+125,len,214,t.soft,note)
+        if s.owner {setting_row(t,x,y+190,len,1242,if s.domain.is_empty() {"Set a name"} else {"Change or remove"},"")}
+        channel_footer(t,x,bottom,len,if s.domain.is_empty() {0} else {1241},"Verify")
+    } else if k==126 {
+        label(x,y+79,len,214,t.soft,"Use a name already registered to this link. Clear it to remove the claim.")
+        input_box(t,x,y+150,len,"Registered name",126,d.field)
+        label(x,y+205,len,213,t.accent,s.note)
+        channel_footer(t,x,bottom,len,1243,"Review")
+    } else {
+        let remove=k==127 && s.proposed.is_empty()
+        let domain=if k==128 || remove {s.domain.clone()} else {s.proposed.clone()}
+        label(x,y+92,len,116,t.ink,domain)
+        let help=if remove {"Remove the name from the public profile? The registration will stay in place."}
+            else if k==128 {"Ask SimpleX to check that this name points to the public link."}
+            else {"SimpleX will check the name and show it on the public profile if it matches."}
+        label(x,y+139,len,214,t.soft,help)
+        channel_footer(t,x,bottom,len,if k==128 {1245} else {1244},if k==128 {"Verify name"} else if remove {"Remove name"} else {"Save name"})
+    }
+}

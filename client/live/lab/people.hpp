@@ -37,6 +37,7 @@ FN int vena_sample(int count,int turn){
  if(count==0&&turn==17)return arg(L"--history")?1:0;
  if(count==0&&turn==28)return arg(L"--admission")?1:0;
  if(count==0&&turn==29)return arg(L"--unread")?1:0;
+ if(count==0&&turn==30)return arg(L"--channels")?1:0;
  if(count==0&&turn==18){mouseX=W-80;mouseY=220;wheel=240;return 1;}
  if(count==0&&turn==19){mouseX=W-80;mouseY=220;wheel=-240;return 1;}
  if(count==0&&turn==20){
@@ -303,6 +304,11 @@ static int checkMemberContact(int step){
 FN int vena_peer(int step){
  static std::string lastInvitation;
  if(!arg(L"--network"))return 0;
+#ifdef VENA_CHANNEL_LAB
+ if(step==21||step==22)return sx::channel_test::subscribe(step);
+ if(step==24&&peer)return sx::channel_test::call(peer,
+    "/_send #1 json [{\"msgContent\":{\"type\":\"text\",\"text\":\"Gallery news\"},\"mentions\":{}}]")=="newChatItems";
+#endif
  if(step==0)return 1;
  if(step==1||step==7||step==12){
    if(peer||(step==1&&sx::link.empty()))return 0;
@@ -377,7 +383,7 @@ FN int vena_peer(int step){
     return 2;
  }
  if(step==5&&peer)return incomingSample();
- if((step==6||step==8||step==11)&&peer){
+ if((step==6||step==8||step==11||step==23)&&peer){
     auto end=GetTickCount64()+40000;
     while(GetTickCount64()<end){
        auto raw=sx::receive(peer,300000);
@@ -399,6 +405,13 @@ FN int vena_peer(int step){
              if(sx::type(sx::get(item,"chatDir"))!="directRcv")continue;
              if(step==8&&sx::field(msg,"text")=="Hello Linden")found=true;
              if(step==6&&sx::describeCard(row,msg)&&row.num[5]==1&&row.text[7]=="Elm"&&!row.text[3].empty())found=true;
+#ifdef VENA_CHANNEL_LAB
+             if(step==23&&sx::describeCard(row,msg)&&row.num[5]==2&&row.text[7]=="Studio"){
+                auto id=sx::number(sx::get(sx::get(entry,"chatInfo"),"contact"),"contactId");
+                yyjson_doc_free(doc);
+                return sx::channel_test::returnCard(peer,id);
+             }
+#endif
           }
        }
        yyjson_doc_free(doc);

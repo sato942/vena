@@ -28,7 +28,7 @@ files = sys.argv[-1] == "--files-network"
 read_bench = sys.argv[-1] == "--read-bench"
 people = guard or files or sys.argv[-1] in (
     "--people", "--profiles", "--history", "--people-network", "--members-network",
-    "--admission-network", "--unread-network", "--list-bench", "--scroll-bench",
+    "--admission-network", "--unread-network", "--channels-network", "--list-bench", "--scroll-bench",
 )
 if len(sys.argv) != 4 + int(people or read_bench):
     raise SystemExit("Expected path to libs, yyjson and miniz")
@@ -73,6 +73,8 @@ def build(root):
                 "people.hpp",
                 "permissions.hpp",
                 "permissions.blood",
+                "channels.hpp",
+                "channels.blood",
                 "member_contact.hpp",
                 "identities.hpp",
                 "identities.blood",
@@ -118,6 +120,9 @@ def build(root):
         (fixture / name).write_text(value, encoding="utf8")
 
     save("core.h", "#define VENA_LAB 1\n" + code(live / "core.h"))
+    if sys.argv[-1] == "--channels-network":
+        save("relay_test.hpp", code(scripts / "relay_test.hpp"))
+        save("core.h", "#define VENA_CHANNEL_LAB 1\n" + code(fixture / "core.h"))
     save(
         "main.blood",
         code(live / "main.blood").split("pub fn main()")[0]
@@ -160,6 +165,9 @@ def test_people(root):
         cases = [("admission", ["--network", "--admission"])]
     if sys.argv[-1] == "--unread-network":
         cases = [("unread", ["--network", "--unread"])]
+    if sys.argv[-1] == "--channels-network":
+        cases = [("owner", ["--network", "--channels"]),
+                 ("channels", ["--network", "--channels", "--narrow", "--light"])]
     if files:
         cases = [("files", ["--network"])]
     for name, flags in cases:

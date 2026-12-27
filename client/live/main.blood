@@ -228,7 +228,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     }
     if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
     if d.box!=0 {
-        if d.box>=110 {permissions_input(mut d,id)}
+        if d.box>=120 {channel_input(mut d,id)}
+        else if d.box>=110 {permissions_input(mut d,id)}
         else if d.box>=100 {network_input(mut d,id)}
         else if d.box>=90 {catalog_input(mut d,id)}
         else if d.box>=87 {plan_input(mut d,id)}
@@ -245,6 +246,10 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         else if d.box>=24 {people_input(mut d,id)}
         else if id==21 {popup(mut d,11)}
         else if id==22 {popup(mut d,12)}
+        else if d.box==10 && id==1230 && !d.shared && d.waiting==0 {
+            d.channel=ChannelPanel {creating:true}
+            popup(mut d,120)
+        }
         else if id==38 && d.box==17 && d.waiting==0 && i<d.rooms.len() && !d.rooms[i].incognito {
             d.choice=0
             popup(mut d,25)
@@ -327,6 +332,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
             if d.pinned {history_page(mut d,"latest")}
             else {d.rooms[i].offset=0;let _=command(mut d,9,"","","")}
         }
+        else if id==17 && d.rooms[i].relay && !d.shared && d.waiting==0 {open_channel(mut d)}
         else if id==17 && d.rooms[i].manage {popup(mut d,17)}
         else if id==18 && d.rooms[i].access==4 && !d.shared && d.loaded==key {
             let group=d.rooms[i].origin.clone()

@@ -44,7 +44,7 @@ pub struct GuardInbox {
     offset:i32=0
 }
 pub fn with_guard(d:Desk,r:Channel) -> bool {
-    !d.shared && member(r.key) && r.key==d.loaded && r.access==0 &&
+    !d.shared && !r.relay && member(r.key) && r.key==d.loaded && r.access==0 &&
         (r.role=="moderator" || r.role=="admin" || r.role=="owner")
 }
 pub fn guard_load(mut d:Desk,op:i32) needs { Win,Chat } {

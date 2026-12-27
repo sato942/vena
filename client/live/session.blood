@@ -49,6 +49,8 @@ pub struct Channel {
     unread:i32
     manage:bool
     shareable:bool=false
+    relay:bool=false
+    broadcast:bool=false
     incognito:bool=false
     origin:str=""
     draft:str=""
@@ -74,6 +76,7 @@ pub struct Desk {
     about:ChatProfile=ChatProfile {}
     network:Network=Network {}
     permissions:Permissions=Permissions {}
+    channel:ChannelPanel=ChannelPanel {}
     popover:MessageMenu=MessageMenu {}
     book:Vec<Listing>=Vec.new<Listing>()
     bookTab:i32=0
@@ -140,6 +143,8 @@ pub struct Desk {
     // 84 composer menu, 85 public groups, 86 confirm share
     // 87 checking or connecting, 88 link review
     // 110 group permissions, 111 category, 112 choice, 113 duration
+    // 120 channel, 121 relay picker, 122 review, 123 details, 124 relay status
+    // 125 domain, 126 edit domain, 127 review name, 128 verify name
     box:i32=0
     transferText:str=""
     field:str=""
@@ -155,7 +160,7 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==69 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96 || box==98 || box==113}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==69 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96 || box==98 || box==113 || box==120 || box==126}
 pub fn valid_short_text(text:str) -> bool {
     let bytes=std.bytes.of_str(text)
     let count:i32=0
@@ -200,6 +205,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.about=ChatProfile {}
     d.network=Network {}
     d.permissions=Permissions {}
+    d.channel=ChannelPanel {}
     d.popover=MessageMenu {}
     d.book.clear()
     d.matches.clear()
@@ -271,7 +277,7 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
         Chat.row(j.to_i32())
         let r=Channel {key:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),
             access:Chat.number(0),unread:Chat.number(1),manage:Chat.number(2)==1,
-            shareable:Chat.number(4)==1,incognito:Chat.number(5)==1}
+            shareable:Chat.number(4)==1,incognito:Chat.number(5)==1,relay:Chat.number(6)>0,broadcast:Chat.number(6)==2}
         if r.access==4 {r.origin=read(mut d.buffer,5)}
         let old=locate(d,r.key)
         if old<d.rooms.len() {
@@ -435,6 +441,19 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op>=116 && op<=122 {
+        d.submitted=""
+        if d.box>=120 && d.box<=128 {
+            if op==117 && kind==5 {
+                dismiss(mut d)
+                d.nextKey=key.clone()
+                d.info=msg.clone()
+            } else if op==116 || op==117 || key==d.key {
+                channel_error(mut d,op,msg)
+            }
+        }
+        return
+    }
     if op==114 || op==115 {
         d.submitted=""
         if key==d.key && d.box>=110 && d.box<=113 {
@@ -629,6 +648,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
             let i=locate(d,key)
             if i<d.rooms.len() {d.rooms[i].unread=Chat.number(0)}
         }
+        else if kind==28 {channel_update(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

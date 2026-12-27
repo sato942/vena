@@ -64,7 +64,7 @@ static IdentityBook identities;
 static std::map<string,decltype(guardSessions)> parkedGuard;
 static void resetProfileState(const string& from,const string& to){
  selected.clear();extraChat.clear();history={};lookup={};
- clearPeople();inviteGroups.clear();account={};inspected={};conversation={};
+ clearPeople();channels::clear();inviteGroups.clear();account={};inspected={};conversation={};
  connection.clear();shareReview.clear();reviewedFile={};pendingFile={};
  if(!guardSessions.empty())parkedGuard[from]=std::move(guardSessions);
  guardSessions.clear();

@@ -71,6 +71,7 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let k=d.box
     if k==14 || k==16 {book_sheet(t,d,w,h);return}
     if k==18 {migration_guide(t,d.desktop,w,h);return}
+    if k>=120 {channel_sheet(t,d,w,h);return}
     if k>=110 {permissions_sheet(t,d,w,h);return}
     if k>=100 {network_sheet(t,d,w,h);return}
     if k>=90 {catalog_sheet(t,d,w,h);return}
@@ -84,7 +85,7 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     if k>=40 {settings_sheet(t,d,w,h);return}
     if k>=24 {people_sheet(t,d,w,h);return}
     let bw=smaller(445,w-32)
-    let bh:i32=match k {10=>300,11=>257,12=>318,13=>if d.target.is_empty() {249} else {321},17=>257,_=>225}
+    let bh:i32=match k {10=>353,11=>257,12=>318,13=>if d.target.is_empty() {249} else {321},17=>257,_=>225}
     let x=(w-bw)/2
     let y=(h-bh)/2
     let a=x+22
@@ -104,6 +105,7 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         action(t,a,y+106,len,20,if d.waiting==2 {"Creating…"} else {"Create invitation"},true)
         action(t,a,y+176,len,21,"Use a link",false)
         action(t,a,y+231,len,22,"Create group",false)
+        action(t,a,y+286,len,1230,"Create channel",false)
     } else if k==11 || k==12 {
         let link=k==11
         let cue=if link {"Paste an invitation or group link"} else {"Group name"}

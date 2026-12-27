@@ -21,7 +21,8 @@ static bool describeCard(Row& row,J msg){
  if(name.empty()||url.empty()||url.size()>4095||url.find_first_of(" \r\n\t")!=string::npos)return false;
  row.num[5]=kind=="group"?2:1;
  row.text[7]=name;
- row.text[8]=kind=="group"?"Public group":kind=="invitation"?"Invitation":"SimpleX address";
+ bool channel=field(get(get(link,"groupProfile"),"publicGroup"),"groupType")=="channel";
+ row.text[8]=kind=="group"?(channel?"Channel":"Public group"):kind=="invitation"?"Invitation":"SimpleX address";
  row.text[3]=url;
  return true;
 }
@@ -53,6 +54,7 @@ static bool shareAction(const Job& job){
     Event e{17};auto& r=e.head;
     r.text[0]=job.ref;r.text[1]=shareReview.ticket;r.text[2]=name;r.text[3]=room.text[1];r.text[4]=source;
     r.text[5]=field(get(link,address?"profile":"groupProfile"),"fullName");
+    r.num[0]=field(get(get(link,"groupProfile"),"publicGroup"),"groupType")=="channel";
     publish(std::move(e));return false;
  }
  // The core can generate a fresh signature each time. Compare what it signed.

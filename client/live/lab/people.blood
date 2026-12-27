@@ -1013,6 +1013,167 @@ priv fn unread_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.pinned || d.rooms[selected(d)].offset!=0 || d.posts[d.posts.len()-1].body!="Studio note 76" {return 57}
     0
 }
+priv fn channel_cards(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,10)
+    dispatch(mut d,20)
+    wait_update(mut d)
+    if d.box!=13 || Lab.peer(1)!=1 {return 70}
+    dispatch(mut d,2)
+    let direct=""
+    for attempt in 0..1700 {
+        let _=Lab.step(0)
+        drain(mut d)
+        for j in 0..d.rooms.len() {
+            if d.rooms[j].key.starts_with("@") && d.rooms[j].name=="Linden" && d.rooms[j].access==0 {
+                direct=d.rooms[j].key.clone()
+            }
+        }
+        if !direct.is_empty() {break}
+        if attempt%100==99 {dispatch(mut d,9)}
+    }
+    if !direct.starts_with("@") {frame(mut d);let _=Lab.step(258);return 71}
+    activate(mut d,direct.clone())
+    if !wait_chat(mut d,direct.clone()) {return 72}
+    dispatch(mut d,79)
+    dispatch(mut d,923)
+    dispatch(mut d,930)
+    wait_update(mut d)
+    let _=Lab.step(255)
+    if d.box!=86 || d.ticket.is_empty() || !d.share.broadcast || d.share.name!="Studio" || d.share.destination!="Linden" {return 73}
+    dispatch(mut d,924)
+    wait_update(mut d)
+    if d.info!="Card sent." {return 74}
+    let received=Lab.peer(23)
+    if received!=1 {return (80+received).to_u8()}
+    for j in 0..1500 {
+        let _=Lab.step(0)
+        drain(mut d)
+        for i in 0..d.posts.len() {
+            if d.posts[i].card==2 && d.posts[i].tile=="Gallery" {
+                dispatch(mut d,60000+i.to_i32())
+                if d.box!=11 || d.field.is_empty() || d.waiting!=0 {return 90}
+                dispatch(mut d,3)
+                wait_update(mut d)
+                if d.box!=88 {return 91}
+                let _=Lab.step(256)
+                if d.plan.state!="ok" || !d.plan.channel || !d.plan.verified || !d.plan.relay || d.plan.note || d.plan.name!="Gallery" {return 92}
+                dispatch(mut d,941)
+                wait_update(mut d)
+                if d.info!="Connection started." {return 93}
+                for turn in 0..1800 {
+                    let _=Lab.step(0)
+                    drain(mut d)
+                    let pos=locate(d,"#2")
+                    if pos<d.rooms.len() && d.rooms[pos].relay {
+                        if d.rooms[pos].name!="Gallery" || d.rooms[pos].role!="observer" || d.rooms[pos].access!=1 {return 94}
+                        activate(mut d,"#2")
+                        if !wait_chat(mut d,"#2") {return 95}
+                        dispatch(mut d,17)
+                        wait_update(mut d)
+                        if d.box!=123 || d.channel.owner || d.channel.ticket.is_empty() || !d.channel.choices.is_empty() {return 96}
+                        dispatch(mut d,1238)
+                        if d.box!=123 {return 97}
+                        dispatch(mut d,2)
+                        if Lab.peer(24)!=1 {return 98}
+                        for check in 0..1200 {
+                            let _=Lab.step(0)
+                            drain(mut d)
+                            for idx in 0..d.posts.len() {
+                                if d.posts[idx].body=="Gallery news" {frame(mut d);let _=Lab.step(257);return 0}
+                            }
+                        }
+                        return 99
+                    }
+                    if turn%100==99 {dispatch(mut d,9)}
+                }
+                return 100
+            }
+        }
+    }
+    101
+}
+priv fn channel_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    let incognito=Lab.step(3)==1
+    dispatch(mut d,10)
+    frame(mut d)
+    let _=Lab.step(245)
+    dispatch(mut d,1230)
+    put("Studio")
+    if incognito {dispatch(mut d,944)}
+    frame(mut d)
+    let _=Lab.step(246)
+    for turn in 0..2 {
+        dispatch(mut d,1231)
+        wait_update(mut d)
+        if d.box!=121 || d.channel.choices.len()!=2 {let _=Lab.step(251);return 31}
+        dispatch(mut d,1232)
+        if d.box!=121 || d.channel.note.is_empty() {return 32}
+        dispatch(mut d,1250)
+        frame(mut d)
+        let _=Lab.step(247)
+        dispatch(mut d,1232)
+        dispatch(mut d,3)
+        frame(mut d)
+        let _=Lab.step(248)
+        if d.box!=122 || d.waiting!=0 || d.channel.review.len()!=1 {return 33}
+        if turn==0 {d.channel.review[0].ticket="expired"}
+        dispatch(mut d,1233)
+        wait_update(mut d)
+        if turn==0 && (d.box!=120 || d.channel.note.is_empty() || !d.rooms.is_empty() || input()!="Studio") {return 34}
+    }
+    if !wait_chat(mut d,"#1") {frame(mut d);let _=Lab.step(252);return 35}
+    let room=d.rooms[selected(d)].clone()
+    if !room.relay || !room.broadcast || !room.shareable || room.incognito!=incognito || room.manage || with_guard(d,room) {return 36}
+    dispatch(mut d,17)
+    wait_update(mut d)
+    if d.box!=123 || !d.channel.owner || d.channel.current.len()!=1 || d.channel.choices.len()!=1 {let _=Lab.step(253);return 37}
+    dispatch(mut d,1238)
+    dispatch(mut d,1250)
+    dispatch(mut d,1232)
+    dispatch(mut d,3)
+    if d.box!=122 || d.waiting!=0 || d.channel.creating {return 38}
+    dispatch(mut d,1233)
+    wait_update(mut d)
+    if d.channel.current.len()!=2 || !d.channel.choices.is_empty() {let _=Lab.step(254);return 39}
+    for j in 0..80 {
+        if d.channel.current.len()!=2 {return 40}
+        if d.channel.current[0].detail=="active" && d.channel.current[1].detail=="active" {break}
+        for i in 0..12 {let _=Lab.step(0);drain(mut d)}
+        dispatch(mut d,1234)
+        wait_update(mut d)
+    }
+    let _=Lab.step(249)
+    dispatch(mut d,1237)
+    frame(mut d)
+    let _=Lab.step(250)
+    if d.box!=124 || d.channel.current.len()!=2 || d.channel.current[0].detail!="active" ||
+        d.channel.current[1].detail!="active" {return 41}
+    dispatch(mut d,69)
+    dispatch(mut d,1240)
+    dispatch(mut d,1241)
+    if d.box!=125 || !d.channel.domain.is_empty() || d.channel.verified {return 42}
+    dispatch(mut d,1242)
+    put("invalid name")
+    dispatch(mut d,1243)
+    dispatch(mut d,3)
+    if d.box!=127 || d.waiting!=0 {return 43}
+    dispatch(mut d,1244)
+    wait_update(mut d)
+    if d.box!=123 || !d.channel.ticket.is_empty() || d.channel.note!="Check the registered name." {return 44}
+    dispatch(mut d,1234)
+    wait_update(mut d)
+    dispatch(mut d,1239)
+    wait_update(mut d)
+    if d.channel.note!="Public link copied." {return 45}
+    dispatch(mut d,2)
+    let joined=Lab.peer(21)
+    if joined!=1 {return (60+joined).to_u8()}
+    put("Studio bulletin")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if Lab.peer(22)!=1 {return 65}
+    channel_cards(mut d)
+}
 priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=1 {return 2}
@@ -1024,6 +1185,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.sample(0,17)==1 {return history_flow(mut d)}
     if Lab.sample(0,28)==1 {return admission_flow(mut d)}
     if Lab.sample(0,29)==1 {return unread_flow(mut d)}
+    if Lab.sample(0,30)==1 {return channel_flow(mut d)}
     let contact=Lab.sample(0,15)
     if contact!=0 {return member_contacts(mut d,contact==2)}
     dispatch(mut d,68)

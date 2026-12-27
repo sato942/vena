@@ -25,20 +25,24 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Message details | Partial | `APIGetChatItemInfo` | Browse versions and timestamps. Review file server names when supplied. Delivery breakdowns and forwarding context remain. |
 | Messages | Partial | `APISendMessages` `APIUpdateChatItem` `APIDeleteChatItem` `APIChatItemReaction` | Single text messages, files with captions, quotes, edits, local and broadcast deletion and six reaction choices. Missing other content, bulk operations, other deletion modes, signing, live and timed messages and mentions. |
 | Message moderation | Partial | `APIDeleteMemberChatItem` | Moderate one eligible post as the current user. Bulk selection remains. |
-| Sharing | Partial | `APIShareMyAddress` `APIShareChatMsgContent` | Review a destination and send a card. The address path was verified. Public group delivery and opening a received card to connect remain unverified. |
+| Sharing | Available | `APIShareMyAddress` `APIShareChatMsgContent` | Confirm the destination and send an address or channel card. Received a verified channel card and used it to join. |
 | Attachments | Partial | `ReceiveFile` `CancelFile` | Encrypted downloads, explicit export, cancellation and Stop sharing. No inline media or selection of download encryption mode. |
 | Groups | Available | `APIListMembers` `APIJoinGroup` `APILeaveGroup` | Join, browse the roster and leave. |
 | Create and edit | Partial | `APINewGroup` `APIUpdateGroupProfile` | Regular and Incognito groups, names, short description, single-line welcome message, layout, link review and 13 [group permissions](../client/live/RESULTS.md#group-permissions). Images, multiline editing and the command menu remain. |
 | Membership | Partial | `APIAddMember` `APIAcceptMember` `APIMembersRole` `APIBlockMembersForAll` `APIRemoveMembers` | Owner approval with starting role verified over relays. Change one role, block and remove with optional message deletion. Batch operations and live Moderator approval testing remain. [Core role limits](../client/live/RESULTS.md#starting-roles-and-removal). |
 | Member contacts | Partial | `APIAddMemberViaGroup` `APICreateMemberContact` `APISendMemberContactInvitation` | Invite to another group with a starting role, request a chat with optional text, accept an incoming request or reopen a contact. Non-text greetings and recovery testing remain. |
 | Group links | Available | `APICreateGroupLink` `APIGroupLinkMemberRole` `APIDeleteGroupLink` `APIGetGroupLink` | Inspect, create, change initial role and revoke. |
-| Channels and domains | Open | `APINewPublicGroup` `APIGetGroupRelays` `APIAddGroupRelays` `APIAllowRelayGroup` `APIVerifyGroupDomain` | Relay-backed channels and group domain verification. Previously deferred, still included in the inventory. |
+| Channels | Available | `APINewPublicGroup` `APIGetGroupRelays` `APIAddGroupRelays` | [Create a channel](../client/live/README.md#channels), choose enabled relays, check delivery status, add relays and copy a public link. |
+| Channel names | Partial | `APIVerifyGroupDomain` | Check a claimed name. Owners can set or clear it using a native core extension. A successful check with a registered name needs verification. |
+| Relay operators | Open | `APIAllowRelayGroup` | Clear a channel rejection on a relay account. Personal profiles do not operate relays. |
 | Chat metadata | Partial | `APISetGroupCustomData` `APISetContactCustomData` | Add, edit or remove a local note in a contact or group. Custom data outside Vena's own note field has no editor. |
 | Services | Open | `APISendServiceResponse` | Responses from service identities. |
 | Network | Partial | `APIGetNetworkConfig` `APISetNetworkConfig` `APIGetUserServers` | Read configured hosts and operators. Edit message proxy, fallback, web port and session grouping. SOCKS, host policies, timeouts, keepalive, concurrency, ping and logging controls remain. |
 | Remote control | Open | `ConnectRemoteCtrl` `VerifyRemoteCtrlSession` | The local Desktop connector uses its own restricted protocol. |
 
 ## Verification boundaries
+
+- [Channel and sharing checks](../client/live/RESULTS.md#channels) cover two temporary channel relays, observer delivery, sending and receiving cards and joining from a received card.
 
 - [History paging](../client/live/RESULTS.md#history-paging) covers a 770-post group, text search in both directions, opening a matching direct message and preserving an unsent draft.
 

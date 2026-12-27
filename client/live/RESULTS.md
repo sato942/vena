@@ -84,9 +84,19 @@ Only adjacent plain posts from the same sender less than five minutes apart shar
 
 The Windows `--people-network` run delivered a personal address card over real relays. A second disposable 7.1.7.0 controller recognized the contact card and expected profile. The sender ignored Enter at confirmation, rejected an expired review, preserved a draft and reopened the sent card without connecting. The personal address was absent during the separate missing-address check.
 
-The picker, filtering and link to address settings were exercised in both themes down to 345 × 490. The core refused a request for a private group card. The public group was a list-only fixture. Creating a real public group, sending its card and following an incoming card to a new connection remain unverified.
+The picker, filtering and link to address settings were exercised in both themes down to 345 × 490. The core refused a request for a private group card. The offline picker uses a fictional public group. See the [channel test](#channels) for actual card delivery and joining.
 
 One repeat failed at the joiner's first group send before the card test. The harness now checks the joiner's own membership before sending once. The next full run passed. The earlier failure did not capture a specific engine error.
+
+## Channels
+
+The Windows `--channels-network` lab runs the standalone 7.1.7.0 core. Each case generates two temporary channel relay profiles, a Personal owner, a subscriber and a contact. Only those two channel relays can be selected. SimpleX message transport uses the network.
+
+Regular and Incognito owners each created **Studio** with one relay and added a second relay. Both became active. The UI rejected an empty choice and an expired selection before creation. Enter at review did nothing. The lab intercepted **Copy channel link** in memory. The subscriber joined through that link as an Observer and received the owner's **Studio bulletin** post.
+
+The contact received **Studio** as a card in a direct message and sent back a separate channel, **Gallery**. Vena opened the received card, displayed the core's verification result, joined as an Observer, withheld owner controls and received **Gallery news**. Screens were inspected at 345 × 490 in light mode and 1380 × 894 in dark mode.
+
+The name test checked a missing claim and rejected malformed input locally. No registered domain, public directory listing, live domain proof, physical clipboard or operator-side rejection reset was tested. The lab uses neither the personal store nor Guard.
 
 ## File transfers
 

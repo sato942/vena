@@ -10,6 +10,7 @@ pub struct LinkReview {
     known:str=""
     business:bool=false
     relay:bool=false
+    channel:bool=false
     note:bool=false
     verified:bool=false
     incognito:bool=false
@@ -33,7 +34,8 @@ pub fn plan_update(mut d:Desk) needs { Win,Chat } {
     if d.box!=87 {return}
     d.plan=LinkReview {ticket:read(mut d.buffer,0),kind:read(mut d.buffer,1),state:read(mut d.buffer,2),
         name:read(mut d.buffer,3),details:read(mut d.buffer,4),known:read(mut d.buffer,5),
-        business:Chat.number(0)==1,relay:Chat.number(1)==1,note:Chat.number(2)==1,verified:Chat.number(3)==1}
+        business:Chat.number(0)==1,relay:Chat.number(1)==1,note:Chat.number(2)==1,
+        verified:Chat.number(3)==1,channel:Chat.number(4)==1}
     popup(mut d,88)
 }
 priv fn may_connect(p:LinkReview) -> bool {p.state=="ok" || p.state=="contactViaAddress"}
@@ -91,8 +93,8 @@ pub fn plan_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         mid(x,y+64,len,116,t.ink,if d.waiting==4 {"Checking link…"} else {"Connecting…"})
         return
     }
-    let kind=if p.relay {"Public group"} else if group {"Group"} else if p.business {"Business"} else if p.kind=="invitationLink" {"Invitation"} else {"SimpleX address"}
-    let title=if !active {"Link details"} else if group {"Join group?"} else {"Connect?"}
+    let kind=if p.channel {"Channel"} else if p.relay {"Public group"} else if group {"Group"} else if p.business {"Business"} else if p.kind=="invitationLink" {"Invitation"} else {"SimpleX address"}
+    let title=if !active {"Link details"} else if p.channel {"Join channel?"} else if group {"Join group?"} else {"Connect?"}
     label(x,y+17,len-28,120,t.ink,title)
     let name=if p.name.is_empty() {kind.clone()} else {p.name.clone()}
     let note=if p.verified {"Verified card"} else if !p.details.is_empty() {p.details.clone()} else if p.name.is_empty() {"No public profile"} else {kind.clone()}
@@ -115,5 +117,5 @@ pub fn plan_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     }
     if !d.info.is_empty() {label(x,y+bh-100,len,14,t.accent,d.info)}
     action(t,x,y+bh-62,84,2,"Cancel",false)
-    action(t,x+94,y+bh-62,len-94,941,if group {"Join group"} else {"Connect"},true)
+    action(t,x+94,y+bh-62,len-94,941,if p.channel {"Join channel"} else if group {"Join group"} else {"Connect"},true)
 }

@@ -35,7 +35,7 @@ struct Directory {
  string ref,name;
  string details[5];
  Person me;
- bool direct=false,regular=false;
+ bool direct=false,regular=false,channel=false;
  std::vector<Person> people;
  // Check the active account, group and current membership before every update.
  bool fetch(const string& key){
@@ -49,7 +49,8 @@ struct Directory {
    auto dm=get(get(info,"fullGroupPreferences"),"directMessages");
    auto minimum=field(dm,"role");
    int rank=level(me.role);
-   direct=!me.blocked&&rank>=2&&!flag(info,"useRelays")&&field(dm,"enable")=="on"&&
+   channel=flag(info,"useRelays");
+   direct=!me.blocked&&rank>=2&&!channel&&field(dm,"enable")=="on"&&
        (minimum.empty()||(level(minimum)>0&&rank>=level(minimum)));
    regular=digits(me.profile)&&me.profile==me.contactProfile;
    if(rank==6){
@@ -159,6 +160,7 @@ static bool peopleAction(const Job& job){
     candidates.clear();invitation={};
     Directory group;
     if(!group.fetch(ref)||level(group.me.role)<5||group.me.blocked)return fail("Admin access required.");
+    if(group.channel)return fail("Share the channel link instead.");
     if(!group.regular)return fail("Use your regular profile to invite people.");
     invitation={ref,group.name,group.me};
     candidates=contacts();
@@ -179,6 +181,7 @@ static bool peopleAction(const Job& job){
  if(!now.fetch(ref))return fail("Check your membership and try again.");
  string cmd,tag,done,expected;
  if(job.op==18){
+    if(now.channel)return fail("Share the channel link instead.");
     if(action!="invite"||!canGrant(now.me,role))return fail("Check your invitation role.");
     if(!now.regular||invitation.ref!=ref||invitation.name!=now.name||!invitation.me.same(now.me))
        return fail("Group changed. Choose again.");
@@ -243,6 +246,11 @@ static bool groupLinkAction(const Job& job){
  const auto& ref=job.ref;
  auto fail=[&](string why){notice(6,std::move(why),job.op,ref);return false;};
  if(ref!=selected||!target(ref)||ref[0]!='#')return fail("Reopen the group.");
+ Answer check("/_get chat "+ref+" count=1");
+ auto group=get(get(get(check.result,"chat"),"chatInfo"),"groupInfo"),me=get(group,"membership");
+ if(check.tag!="apiChat"||!sameUser(check)||"#"+number(group,"groupId")!=ref||
+    !active(field(me,"memberStatus"))||level(field(me,"memberRole"))<5)return fail("Check your group role.");
+ if(flag(group,"useRelays"))return fail("Share the channel link instead.");
  Answer old("/_get link "+ref);
  bool missing=old.storeError=="groupLinkNotFound";
  if(!missing&&old.tag!="groupLink")return fail("Could not check the link. Check your role.");

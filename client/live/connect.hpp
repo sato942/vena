@@ -3,7 +3,7 @@
 // display fields and a ticket. Never turn pasted text into general commands.
 struct ConnectionReview {
  string ticket,link,source,item,signature,kind,action,full,shortLink,name,details,contact,data,route,known,verification;
- bool business=false,relay=false;
+ bool business=false,relay=false,channel=false;
  void clear(){
     eraseSecret(link);eraseSecret(signature);eraseSecret(full);eraseSecret(shortLink);eraseSecret(data);
     *this={};
@@ -52,6 +52,7 @@ struct ConnectionReview {
     if(!groupInfo)groupInfo=get(state,"groupInfo_");
     auto profile=get(profileData,group?"groupProfile":"profile");
     if(!profile)profile=group?get(groupInfo,"groupProfile"):get(ct,"profile");
+    channel=group&&field(get(profile,"publicGroup"),"groupType")=="channel";
     name=field(profile,"displayName");
     details=field(profile,"fullName");
     if(details.empty())details=field(profile,"shortDescr");
@@ -73,6 +74,7 @@ struct ConnectionReview {
     row.text[0]=ticket;row.text[1]=kind;row.text[2]=action;
     row.text[3]=name;row.text[4]=details;row.text[5]=known;
     row.num[0]=business;row.num[1]=relay;row.num[2]=canWrite();row.num[3]=verification=="verified";
+    row.num[4]=channel;
     publish(std::move(e));
  }
  string connect(bool incognito,const string& note){

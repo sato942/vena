@@ -51,6 +51,19 @@ Some links accept a first message. Leave it empty to connect without one. If the
 
 These actions use your personal SimpleX identity. Guard's Preview setting applies only to the bot. In shared mode, manage the group in SimpleX Desktop.
 
+### Channels
+
+Use a channel to publish posts. Anyone with its link can join. For private conversations, create a group.
+
+1. Open **New chat → Create channel**. Enter a name. Turn on **Incognito owner** to use a random profile.
+2. Choose one or more relays to deliver posts. Each receives the public profile. Check the owner and relay list, then select **Create channel**.
+3. Select **Channel** in the header and check **Relays**. Choose **Refresh** to see which are active. The owner can **Add relays** if other enabled relays are available.
+4. Use **Copy channel link** or [share a card](#sharing). Open a received card to check its link and choose which profile to use before joining. Observers can read posts.
+
+**Registered name** lets you check an existing SimpleX name against the link. An owner can add or clear a claim. Clearing a claim leaves the registration in place. A successful match with a registered name still needs a live test.
+
+Guard moderation and private group invitations are unavailable for channels. Running a channel relay requires a separate relay account.
+
 ### Guard inbox
 
 Open a group you moderate and press **Ctrl G** or choose the shield. [Connect Guard](../../docs/guide.md#connect-vena-personal) using a private room code. This panel acts through the separate bot identity. Check the group, access level and Preview or Live label before deciding. The bot needs no connection to your personal database. Close the panel to return to your draft.
@@ -125,7 +138,7 @@ Choose the chat title or press **Ctrl I**. A direct chat shows the profile they 
 Open **+** beside the message field or press **Ctrl Shift A**. Use the arrow keys and Enter to choose an option.
 
 - **Share my address** prepares your personal profile and reusable SimpleX address. If there’s no short address, open **Address settings** to check it.
-- **Share public group** appears when another public group is available. Search by name. Private groups never appear here.
+- **Share channel** appears when another channel is available. If other public groups are available the label is **Share public chat**. Search by name. Private groups never appear here.
 - Check the destination and select **Send card**. Your draft stays in the composer. Opening a card in the conversation lets you inspect the link before connecting.
 
 ### Files
@@ -176,6 +189,8 @@ Use `--members-network` for [member contacts](RESULTS.md#member-contacts) in bot
 Use `--admission-network` for [owner approval](RESULTS.md#group-permissions) over real relays. A disposable second profile follows the lab group link and checks its role after admission.
 
 Use `--files-network` for [file transfers](RESULTS.md#file-transfers) between two disposable profiles. The lab supplies its own paths and sends random bytes over real relays.
+
+Use `--channels-network` for [channel and card delivery](RESULTS.md#channels). It makes real network connections. The test creates two temporary channel relay identities and three temporary users per case. No external channel links, existing profiles or clipboard access are needed.
 
 Use `--guard-network` in the combined repository to test the room inbox over loopback. Install Guard's Python requirements first and set `SIMPLEX_LIBS_DIR` to the directory of the Guard SDK's core DLLs (7.1.3.0). Keep `PATH_TO_CORE` on 7.1.7.0 for Personal. The test creates temporary profiles and groups on real relays. It leaves Guard in Preview and uses synthetic review data.
 

@@ -6,6 +6,8 @@ pub struct ShareCard {
     name:str=""
     full:str=""
     destination:str=""
+    broadcast:bool=false
+    offer:i32=0
 }
 priv fn public_room(d:Desk,index:i32) -> u64 {
     let n:i32=0
@@ -21,6 +23,14 @@ pub fn composer_menu(mut d:Desk) needs { Win } {
     let i=selected(d)
     if d.shared || d.waiting!=0 || i>=d.rooms.len() || d.key!=d.loaded || d.rooms[i].access!=0 || !d.rooms[i].edit.is_empty() {return}
     popup(mut d,84)
+    // The menu label only needs a snapshot. Resolve the actual source again
+    // from the current chat list on selection and recheck the card on send.
+    d.share.offer=0
+    for n in 0..d.rooms.len() {
+        if !d.rooms[n].shareable || d.rooms[n].key==d.key {continue}
+        if !d.rooms[n].broadcast {d.share.offer=2;break}
+        d.share.offer=1
+    }
     d.choice=0
 }
 pub fn share_update(mut d:Desk) needs { Win,Chat } {
@@ -29,7 +39,7 @@ pub fn share_update(mut d:Desk) needs { Win,Chat } {
     if d.box!=86 || read(mut d.buffer,0)!=d.key {return}
     d.ticket=read(mut d.buffer,1)
     d.share=ShareCard {source:read(mut d.buffer,4),name:read(mut d.buffer,2),
-        full:read(mut d.buffer,5),destination:read(mut d.buffer,3)}
+        full:read(mut d.buffer,5),destination:read(mut d.buffer,3),broadcast:Chat.number(0)==1}
 }
 priv fn review_card(mut d:Desk,source:str) needs { Win,Chat } {
     let key=d.key.clone()
@@ -42,7 +52,7 @@ pub fn share_input(mut d:Desk,id:i32) needs { Win,Chat } {
     let i=selected(d)
     if d.shared || d.waiting!=0 || i>=d.rooms.len() || d.key!=d.loaded || d.rooms[i].access!=0 {return}
     if d.box==84 {
-        let last:i32=if public_room(d,0)<d.rooms.len() {2} else {1}
+        let last:i32=if d.share.offer!=0 {2} else {1}
         if id==24 || id==25 {
             d.choice=if id==24 {(d.choice+last)%(last+1)} else {(d.choice+1)%(last+1)}
         } else if id==78 || (id==3 && d.choice==0) {
@@ -90,8 +100,10 @@ priv fn compose_entry(t:Paint,x:i32,y:i32,id:i32,symbol:i32,text:str,focus:bool)
 }
 pub fn share_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     Win.hit(0,0,w,h,2)
+    let channels=d.share.offer==1
+    let caption=if channels {"Share channel"} else {"Share public chat"}
     if d.box==84 {
-        let group=public_room(d,0)<d.rooms.len()
+        let group=d.share.offer!=0
         let size:i32=if group {140} else {98}
         let ax=left(w)+18
         let ay=h-82-size
@@ -100,7 +112,7 @@ pub fn share_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         Win.hit(ax,ay,257,size,99)
         compose_entry(t,ax+8,ay+8,78,7,"Upload a file",d.choice==0)
         compose_entry(t,ax+8,ay+50,922,10,"Share my address",d.choice==1)
-        if group {compose_entry(t,ax+8,ay+92,923,3,"Share public group",d.choice==2)}
+        if group {compose_entry(t,ax+8,ay+92,923,3,caption,d.choice==2)}
         return
     }
     let bw=smaller(430,w-28)
@@ -114,13 +126,13 @@ pub fn share_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     Win.hit(bx,y,bw,bh,99)
     button(t,bx+bw-46,y+12,2,14,false)
     if d.box==85 {
-        label(x,y+16,len-27,120,t.ink,"Share public group")
-        input_box(t,x,y+61,len,"Find a group",85,d.field)
+        label(x,y+16,len-27,120,t.ink,caption)
+        input_box(t,x,y+61,len,if channels {"Find a channel"} else {"Find a group or channel"},85,d.field)
         let first=larger(0,d.choice-4)
         for n in 0..5 {
             let i=public_room(d,first+n.to_i32())
             if i>=d.rooms.len() {
-                if n==0 {label(x,y+142,len,15,t.soft,"No matching groups")}
+                if n==0 {label(x,y+142,len,15,t.soft,"No matches")}
                 break
             }
             let a=y+124+49*n.to_i32()
@@ -133,7 +145,7 @@ pub fn share_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         return
     }
     let group= !d.share.source.is_empty()
-    label(x,y+16,len-28,120,t.ink,if group {"Share public group?"} else {"Share my address?"})
+    label(x,y+16,len-28,120,t.ink,if !group {"Share my address?"} else if d.share.broadcast {"Share channel?"} else {"Share public chat?"})
     if d.ticket.is_empty() {
         label(x,y+72,len,215,t.body,if d.info.is_empty() {"Preparing card…"} else {d.info})
         if d.waiting==0 {
@@ -146,9 +158,9 @@ pub fn share_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     }
     label(x,y+57,28,114,t.soft,"To")
     label(x+30,y+56,len-30,115,t.accent,d.share.destination)
-    let note=if !d.share.full.is_empty() {d.share.full.clone()} else if group {"Public group"} else {"SimpleX address"}
+    let note=if !d.share.full.is_empty() {d.share.full.clone()} else if d.share.broadcast {"Channel"} else if group {"Public group"} else {"SimpleX address"}
     card_tile(t,x,y+94,len,d.share.name,note,if group {2} else {1},false)
-    label(x,y+174,len,215,t.body,if group {"Anyone with this card can open the public group link."} else {"This shares your personal profile and reusable address. Anyone with the card can contact you."})
+    label(x,y+174,len,215,t.body,if group {"Anyone with this card can join."} else {"This shares your personal profile and reusable address. Anyone with the card can contact you."})
     if d.waiting!=0 {mid(x,y+bh-54,len,115,t.soft,"Sending…");return}
     action(t,x,y+bh-62,86,2,"Cancel",false)
     action(t,x+96,y+bh-62,len-96,924,"Send card",true)

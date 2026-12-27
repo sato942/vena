@@ -174,7 +174,7 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
         let unread=d.rooms[i].unread>0
         label(139,y+5,if unread {138} else {163},115,if unread || sel {t.ink} else {t.body},d.rooms[i].name)
         let draft= !d.rooms[i].draft.is_empty()
-        label(139,y+27,143,13,if draft {t.accent} else {t.soft},if draft {"Draft"} else {role_text(d.rooms[i].role)})
+        label(139,y+27,143,13,if draft {t.accent} else {t.soft},if draft {"Draft"} else if d.rooms[i].broadcast {"Channel"} else {role_text(d.rooms[i].role)})
         if unread {badge(282,y+17,d.rooms[i].unread)}
         Win.hit(82,y,231,smaller(53,h-70-y),id)
         y+=step
@@ -369,7 +369,8 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     let people= !d.shared && member(r.key) && r.access<2 && d.loaded==d.key
     let guard=with_guard(d,r)
     let edge=if guard {w-80} else if people {w-40} else {w}
-    let space=edge-a-(if r.manage {149} else {85})
+    let channel=people && r.relay
+    let space=edge-a-(if r.manage || channel {149} else {85})
     let size=measure(119,r.name)
     let details= !d.shared && d.loaded==r.key && r.access<3
     let title=if details && space>=86 {smaller(size+2,space-21)} else {space}
@@ -381,8 +382,8 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     }
     label(a+33,14,title,119,t.ink,r.name)
     if space-size>149 {label(a+size+70,20,space-size-43,14,t.soft,r.role)}
-    if r.manage {
-        mid(edge-112,19,62,114,t.accent,"Invite")
+    if r.manage || channel {
+        mid(edge-112,19,62,114,t.accent,if !channel {"Invite"} else if r.broadcast {"Channel"} else {"Relays"})
         Win.hit(edge-112,10,62,39,17)
     }
     if guard {button(t,w-128,13,66,20,d.box>=60 && d.box<=69)}
@@ -421,7 +422,7 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     if n==0 && !d.older && !d.posts.is_empty() && y>229 {
         face(t,x+21,y-149,55,r.name,member(r.key))
         label(x+21,y-85,tw+47,124,t.ink,r.name)
-        label(x+21,y-48,tw+47,14,t.soft,if member(r.key) {"Start of the group conversation"} else {"Start of your conversation"})
+        label(x+21,y-48,tw+47,14,t.soft,if r.broadcast {"Start of the channel"} else if member(r.key) {"Start of the group conversation"} else {"Start of your conversation"})
         Win.rect(x+21,y-14,tw+54,1,0,t.line)
     }
     if d.posts.is_empty() {

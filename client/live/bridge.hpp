@@ -237,6 +237,10 @@ static HistoryLookup lookup;
 #include "account.hpp"
 static bool membersChanged=false;
 #include "migration.hpp"
+#ifdef VENA_CHANNEL_LAB
+#include "relay_test.hpp"
+#endif
+#include "channels.hpp"
 #include "guard.hpp"
 #include "hosting.hpp"
 #include "network.hpp"
@@ -279,7 +283,10 @@ static Row describe(J info){
    r.num[2]=member&&(role=="admin"||role=="owner");
    auto personal=number(me,"memberContactProfileId"),profile=number(get(me,"memberProfile"),"profileId");
    r.num[5]=!personal.empty()&&!profile.empty()&&personal!=profile;
-   r.num[4]=member&&!field(get(get(group,"groupProfile"),"publicGroup"),"groupLink").empty();
+   auto published=get(get(group,"groupProfile"),"publicGroup");
+   r.num[4]=member&&!field(published,"groupLink").empty();
+   r.num[6]=member&&flag(group,"useRelays")?(field(published,"groupType")=="channel"?2:1):0;
+   if(r.num[6])r.num[2]=0;
  }else if(kind=="direct"){
    auto c=get(info,"contact"),conn=get(c,"activeConn");
    auto state=field(c,"contactStatus");
@@ -668,6 +675,7 @@ static bool handle(const Job& job){
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return editGroupProfile(job);
  if(op==114||op==115)return permissions::request(job);
+ if(op>=116&&op<=122)return channels::request(job);
  if(op==20){
     if(selected!=ref||ref.size()<2||ref[0]!='?'||!digits(ref.substr(1)))return reject("Select a contact request.");
     Answer r("/_reject "+ref.substr(1));
@@ -688,7 +696,7 @@ static bool handle(const Job& job){
     if(!ref.empty()&&!target(ref)&&!request)return reject("Select a chat.");
 #ifndef VENA_SHARED
     const bool opening=ref!=selected;
-    if(opening){clearPeople();shareReview.clear();conversation={};history={};lookup={};}
+    if(opening){clearPeople();channels::clear();shareReview.clear();conversation={};history={};lookup={};}
     if(ref!=extraChat)extraChat.clear();
 #else
     if(ref!=selected)history=70;
@@ -865,6 +873,9 @@ static void run(){
 #else
     reader.join();
     if(fileWorker.joinable())fileWorker.join();
+#ifdef VENA_CHANNEL_LAB
+    channel_test::close();
+#endif
     connection.clear();
     Answer stop("/_stop");
  }else if(!stopping)notice(8,networkStartupError.empty()?"Startup failed. Reopen Vena to try again.":networkStartupError);
@@ -968,7 +979,7 @@ FN int vena_file_picker(int op,const char* ref,size_t rl,const char* item,size_t
 FN int vena_pop(){
  std::lock_guard<std::mutex> l(sx::lock);
 #ifndef VENA_SHARED
- if(sx::current.kind==15)sx::eraseSecret(sx::current.head.text[6]);
+ if(sx::current.kind==15||sx::current.kind==28)sx::eraseSecret(sx::current.head.text[6]);
 #endif
  if(sx::updates.empty())return 0;
  sx::current=std::move(sx::updates.front());sx::updates.pop_front();
@@ -1003,6 +1014,10 @@ static int copyPrivateText(const char* value,size_t length){
  if(n<1)return 0;
 #ifdef VENA_LAB
  // Synthetic copy checks must leave the actual clipboard alone.
+#ifdef VENA_CHANNEL_LAB
+ if(sx::current.kind==28&&sx::current.head.num[0]==121)
+    return sx::channel_test::copy(value,length);
+#endif
  return std::string(value,length)=="Come in when you're ready.";
 #else
  if(!vena_active())return 0;
