@@ -78,10 +78,19 @@ struct Directory {
 };
 static Directory roster;
 static std::vector<Person> candidates;
+struct InvitationScope {string ref,name;Person me;};
+static InvitationScope invitation;
 static unsigned long long serial=0;
 struct LinkSnapshot {string ref,id,role,ticket;};
 static LinkSnapshot lastLink;
-static void clearPeople(){roster={};candidates.clear();lastLink={};}
+static void clearPeople(){roster={};candidates.clear();invitation={};lastLink={};}
+static bool sameUser(const Answer& a){return number(get(a.result,"user"),"userId")==user;}
+static bool canGrant(const Person& me,const string& role,bool approve=false){
+ const int mine=level(me.role),rank=level(role);
+ // The core can report Author but its memberRole command parser rejects it.
+ if(me.blocked||!active(me.status)||!rank||role=="author")return false;
+ return (mine>=5&&rank<=mine)||(approve&&mine==4&&rank<=3);
+}
 static bool listPeople(const string& ref){
  Directory fresh;
  if(!fresh.fetch(ref)){
@@ -123,18 +132,28 @@ static std::vector<Person> contacts(){
  return result;
 }
 static bool peopleAction(const Job& job){
- const auto& ref=job.ref;const auto& action=job.body;
+ const auto& ref=job.ref;
+ const auto pos=job.body.find(':');
+ const auto action=job.body.substr(0,pos);
+ const auto role=pos==string::npos?string():job.body.substr(pos+1);
  auto fail=[&](string why){notice(6,std::move(why),job.op,ref);return false;};
  if(job.op==16&&ref.empty()){clearPeople();return false;}
  if(ref!=selected||!target(ref)||ref[0]!='#')return fail("Reopen this group.");
  if(job.op==16){listPeople(ref);return false;}
  if(job.op==17){
-    candidates.clear();
+    candidates.clear();invitation={};
     Directory group;
     if(!group.fetch(ref)||level(group.me.role)<5||group.me.blocked)return fail("Admin access required.");
+    if(!group.regular)return fail("Use your regular profile to invite people.");
+    invitation={ref,group.name,group.me};
     candidates=contacts();
     Event e{11};e.head.text[0]=ref;e.head.text[1]=group.name;
+    e.head.num[0]=level(group.me.role);
+    std::unordered_set<string> existing;
+    for(const auto& m:group.people)
+       if(!m.contact.empty()&&(active(m.status)||pending(m)||m.status=="invited"))existing.insert(m.contact);
     for(auto& p:candidates){
+       if(existing.count(p.id))continue;
        Row r;p.ticket=to_string(++serial);r.text[0]=p.ticket;r.text[1]=p.name;
        e.rows.push_back(std::move(r));
     }
@@ -143,15 +162,23 @@ static bool peopleAction(const Job& job){
  if(job.item.empty())return fail("Select a member again.");
  Directory now;
  if(!now.fetch(ref))return fail("Check your membership and try again.");
- string cmd,tag,done;
+ string cmd,tag,done,expected;
  if(job.op==18){
-    if(action!="invite"||level(now.me.role)<5||now.me.blocked)return fail("Admin access required.");
+    if(action!="invite"||!canGrant(now.me,role))return fail("Check your invitation role.");
+    if(!now.regular||invitation.ref!=ref||invitation.name!=now.name||!invitation.me.same(now.me))
+       return fail("Group changed. Choose again.");
     auto current=contacts();
     for(const auto& p:candidates)if(p.ticket==job.item)
-       for(const auto& c:current)if(c.same(p))cmd="/_add "+ref+" "+p.id+" member";
+       for(const auto& c:current)if(c.same(p)){
+          for(const auto& m:now.people)if(m.contact==p.id&&(active(m.status)||pending(m)||m.status=="invited"))
+             return fail("Already invited or in this group.");
+          expected=p.id;cmd="/_add "+ref+" "+p.id+" "+role;
+       }
     if(cmd.empty())return fail("Contact changed. Choose again.");
+    candidates.clear();invitation={};
     tag="sentGroupInvitation";done="Invitation sent.";
  }else{
+    if(pos!=string::npos&&action!="approve")return fail("Check the selected action.");
     auto stale=[&](){listPeople(ref);return fail("Membership changed. Select again.");};
     if(roster.ref!=ref||roster.name!=now.name||!roster.me.same(now.me))return stale();
     const Person* found=nullptr;
@@ -160,27 +187,39 @@ static bool peopleAction(const Job& job){
     const auto& p=*found;
     if(std::none_of(now.people.begin(),now.people.end(),[&](const Person& c){return c.same(p);}))return stale();
     int access=now.access(p);
+    expected=p.id;
     auto target=ref+" "+p.id;
     if(action=="leave"&&access==6){
        cmd="/_leave "+ref;tag="leftMemberUser";done="You left the group.";
-    }else if(action=="approve"&&(access==4||access==5)){
-       cmd="/_accept member "+target+" member";tag="memberAccepted";done="Request approved.";
-    }else if(action=="remove"&&(access==2||access==3||access==5)){
-       cmd="/_remove "+target;tag="userDeletedMembers";
+    }else if(action=="approve"&&(access==4||access==5)&&canGrant(now.me,role,true)){
+       cmd="/_accept member "+target+" "+role;tag="memberAccepted";done="Request approved.";
+    }else if((action=="remove"&&(access==2||access==3||access==5))||(action=="removePosts"&&access==2)){
+       cmd="/_remove "+target+(action=="removePosts"?" messages=on":"");tag="userDeletedMembers";
        done=access==5?"Request declined.":access==3?"Invitation withdrawn.":"Member removed.";
     }else if((access==1||access==2)&&action==(p.blocked?"unblock":"block")){
        cmd="/_block "+target+" blocked="+(p.blocked?"off":"on");
        tag="membersBlockedForAllUser";done=p.blocked?"Member unblocked.":"Member blocked for everyone.";
-    }else if((access==2||access==3)&&level(action)>0&&level(action)<=level(now.me.role)&&action!=p.role){
+    }else if((access==2||access==3)&&canGrant(now.me,action)&&action!=p.role){
        cmd="/_member role "+target+" "+action;tag="membersRoleUser";done="Role changed.";
     }else return fail("That action is unavailable.");
  }
  Answer result(cmd);
- bool ok=result.tag==tag;
- if(ok&&(tag=="membersRoleUser"||tag=="membersBlockedForAllUser"||tag=="userDeletedMembers"))
-    ok=yyjson_arr_size(get(result.result,"members"))==1;
+ bool ok=result.tag==tag&&sameUser(result)&&"#"+number(get(result.result,"groupInfo"),"groupId")==ref;
+ if(ok&&(tag=="membersRoleUser"||tag=="membersBlockedForAllUser"||tag=="userDeletedMembers")){
+    auto members=get(result.result,"members");
+    ok=yyjson_arr_size(members)==1&&number(yyjson_arr_get_first(members),"groupMemberId")==expected;
+    if(tag=="membersRoleUser")ok=ok&&field(result.result,"toRole")==action;
+    if(tag=="membersBlockedForAllUser")ok=ok&&flag(result.result,"blocked")== (action=="block");
+    if(tag=="userDeletedMembers")ok=ok&&flag(result.result,"withMessages")== (action=="removePosts");
+ }else if(ok&&tag=="sentGroupInvitation"){
+    ok=number(get(result.result,"contact"),"contactId")==expected&&field(get(result.result,"member"),"memberRole")==role;
+ }else if(ok&&tag=="memberAccepted"){
+    auto member=get(result.result,"member");
+    ok=number(member,"groupMemberId")==expected;
+    if(field(member,"memberStatus")=="pending_review")done="Sent for moderator review.";
+    else ok=ok&&field(member,"memberRole")==role;
+ }
  if(!ok)return fail("Change unconfirmed. Refresh before trying again.");
- if(job.op==18)candidates.clear();
  if(action=="leave")clearPeople();
  else if(roster.ref==ref)listPeople(ref);
  notice(5,done,job.op,ref);return true;
@@ -205,7 +244,7 @@ static bool groupLinkAction(const Job& job){
        lastLink={};
        notice(5,"Group link revoked.",23,ref);return true;
     }
-    if(job.body!="member"&&job.body!="observer"&&job.body!="author")return fail("Choose a link role.");
+    if(job.body!="member"&&job.body!="observer")return fail("Choose a link role.");
     update.reset(new Answer((missing?"/_create link ":"/_set link role ")+ref+" "+job.body));
     if(update->tag!=(missing?"groupLinkCreated":"groupLink"))return fail("Link change unconfirmed. Check your role.");
     result=get(update->result,"groupLink");

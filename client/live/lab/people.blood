@@ -687,6 +687,11 @@ priv fn member_contacts(mut d:Desk,incoming:bool) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,3)
     frame(mut d)
     if d.box!=39 || d.waiting!=0 || d.target!="Studio" || d.person!="Linden" {return 39}
+    if d.startRole!=3 || Win.click(1170,0)!=1170 {return 61}
+    dispatch(mut d,1170)
+    dispatch(mut d,51)
+    frame(mut d)
+    if d.box!=39 || d.startRole!=1 {return 62}
     let _=Lab.step(192)
     if incoming {
         d.intent="expired"
@@ -1079,6 +1084,26 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.rosterReady {break}
     }
     if d.people.len()!=1 || d.people[0].access!=6 || d.power!=6 {return 5}
+    // A synthetic approval only exercises the review. No request goes to the core.
+    let savedPeers=d.people.clone()
+    d.people.push(Peer {ticket:"placeholder",name:"Linden",role:"member",state:"Request",access:4,blocked:false})
+    d.power=4
+    dispatch(mut d,2000001)
+    dispatch(mut d,45)
+    if d.admission!=28 || d.startRole!=3 {return 253}
+    dispatch(mut d,1170)
+    frame(mut d)
+    if d.box!=27 || Win.click(54,0)==54 || Win.click(52,0)==52 {return 254}
+    dispatch(mut d,56)
+    if d.box!=27 {return 255}
+    dispatch(mut d,51)
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.box!=28 || d.startRole!=1 || d.waiting!=0 {return 246}
+    let _=Lab.step(223)
+    dispatch(mut d,2)
+    d.people=move savedPeers
+    d.power=6
     frame(mut d)
     let _=Lab.step(61)
     dispatch(mut d,39)
@@ -1177,6 +1202,19 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.contacts.len()!=1 || d.contacts[0].name!="Linden" {return 11}
         dispatch(mut d,600)
         if d.box!=28 || d.intent!="invite" {return 12}
+        if d.startRole!=3 || d.roleLimit!=6 {return 241}
+        dispatch(mut d,1170)
+        dispatch(mut d,56)
+        dispatch(mut d,58)
+        frame(mut d)
+        if d.box!=29 || d.waiting!=0 || d.info!="Type OWNER to confirm." {return 242}
+        let _=Lab.step(224)
+        dispatch(mut d,1170)
+        dispatch(mut d,54)
+        dispatch(mut d,3)
+        frame(mut d)
+        if d.box!=28 || d.startRole!=4 || d.waiting!=0 {return 243}
+        let _=Lab.step(225)
         dispatch(mut d,58)
         wait_update(mut d)
         if d.info!="Invitation sent." {return 13}
@@ -1188,7 +1226,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
             if d.people.len()==2 && d.people[1].access==2 {break}
         }
         if d.people.len()!=2 || d.people[1].access!=2 {return 15}
-        if d.people[1].name!="Linden" {return 16}
+        if d.people[1].name!="Linden" || d.people[1].role!="moderator" {return 16}
         let common=shared_group(mut d)
         if common!=0 {return common}
         let posting=Lab.peer(4)
@@ -1248,6 +1286,12 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.info!="Member unblocked." || d.people[1].blocked {return 20}
         dispatch(mut d,2000001)
         dispatch(mut d,44)
+        if d.erasePosts {return 244}
+        dispatch(mut d,1171)
+        dispatch(mut d,3)
+        frame(mut d)
+        if !d.erasePosts || d.waiting!=0 || d.box!=28 {return 245}
+        let _=Lab.step(226)
         dispatch(mut d,58)
         wait_update(mut d)
         if d.info!="Member removed." || d.people.len()!=1 {return 21}

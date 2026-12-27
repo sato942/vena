@@ -18,7 +18,13 @@ The `--members-network` lab joined a group through a link, starting without a di
 
 The narrow light run also substituted an expired destination choice and verified refusal. The flows passed at 1380 × 894 and 420 × 820, then again with reduced windows including 345 × 490. The checks use synthetic input and offscreen rendering. The screenshots omit text in native edit controls.
 
-The destination role is Member. Acceptance of the second group invitation, Incognito, automatic acceptance, recovery from an interrupted send and every combination of roles have not been verified here.
+The receiving profile saw the selected Observer role in the pending invitation. Acceptance of the second group invitation, Incognito, automatic acceptance, recovery from an interrupted send and every combination of roles have not been verified here.
+
+## Starting roles and removal
+
+The Windows `--people-network` lab refused a blank ownership confirmation, invited a contact as Moderator and checked the joined roster. It changed that member to Observer, blocked and unblocked them, then removed them with message deletion enabled. The core returned the chosen deletion flag and the member disappeared from the roster. This does not establish erasure on another device. The moderator approval picker used a synthetic request, with no live approval.
+
+The SDK's role type includes Author and Relay. On the bundled 7.1.7.0 core, a command parsing check with chat stopped returned `commandError` for those roles in direct and cross-group invites, approvals, role changes and group link creation. The other five roles reached `chatNotStarted`. The picker restricts link creation to Observer and Member and omits unsupported assignments.
 
 ## Network settings
 

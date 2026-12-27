@@ -14,7 +14,6 @@ static bool inviteGroupInfo(J group,const string& source,InviteGroup& out){
     !active(me.status)||level(me.role)<5||me.blocked||!digits(me.profile)||me.profile!=me.contactProfile)return false;
  out.me=std::move(me);return true;
 }
-static bool sameUser(const Answer& a){return number(get(a.result,"user"),"userId")==user;}
 static bool memberContactAction(const Job& job){
  const auto& ref=job.ref;
  auto fail=[&](string why){notice(6,std::move(why),job.op,ref);return false;};
@@ -59,12 +58,16 @@ static bool memberContactAction(const Job& job){
     }
     auto options=std::move(inviteGroups);
     inviteGroups.clear();
-    for(const auto& g:options)if(g.ticket==job.body&&g.source==job.item){
+    auto pos=job.body.find(':');
+    if(pos==string::npos)return fail("Choose the group again.");
+    auto role=job.body.substr(pos+1);
+    for(const auto& g:options)if(g.ticket==job.body.substr(0,pos)&&g.source==job.item){
        Answer a("/_members "+g.ref);
        auto dest=get(a.result,"group");
        InviteGroup fresh;
        if(a.tag!="groupMembers"||!sameUser(a)||!inviteGroupInfo(get(dest,"groupInfo"),ref,fresh)||
           g.ref!=fresh.ref||g.name!=fresh.name||!fresh.me.same(g.me))return fail("Group changed. Choose again.");
+       if(!canGrant(fresh.me,role))return fail("Check your invitation role.");
        size_t i,n;J item;
        yyjson_arr_foreach(get(dest,"members"),i,n,item){
           Person member=person(item);
@@ -72,12 +75,12 @@ static bool memberContactAction(const Job& job){
              ((digits(p.contact)&&p.contact==member.contact)||(digits(p.profile)&&member.profile==p.profile)))
              return fail("Already invited or in this group.");
        }
-       Answer sent("/_add "+g.ref+" "+ref+" "+p.id+" member");
+       Answer sent("/_add "+g.ref+" "+ref+" "+p.id+" "+role);
        if(sent.tag!="sentGroupInvitationViaGroup"||!sameUser(sent)||
           "#"+number(get(sent.result,"groupInfo"),"groupId")!=g.ref||
           "#"+number(get(sent.result,"viaGroupInfo"),"groupId")!=ref||
           number(get(sent.result,"viaMember"),"groupMemberId")!=p.id||
-          field(get(sent.result,"member"),"memberRole")!="member")return fail("Invitation unconfirmed. Check the destination.");
+          field(get(sent.result,"member"),"memberRole")!=role)return fail("Invitation unconfirmed. Check the destination.");
        notice(5,"Invitation sent.",job.op,ref);return true;
     }
     return fail("Choose the group again.");

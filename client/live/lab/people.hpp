@@ -215,7 +215,8 @@ static int checkMemberContact(int step){
        size_t i,n;J chat;
        yyjson_arr_foreach(get(r,"chats"),i,n,chat){
           auto info=get(chat,"chatInfo"),g=get(info,"groupInfo"),c=get(info,"contact");
-          if(step==13&&field(g,"localDisplayName")=="Studio"&&field(get(g,"membership"),"memberStatus")=="invited")
+          if(step==13&&field(g,"localDisplayName")=="Studio"&&field(get(g,"membership"),"memberStatus")=="invited"
+             &&field(get(g,"membership"),"memberRole")=="observer")
               return string("invited");
           if(field(c,"localDisplayName")!="Rowan")continue;
           if(step==15&&get(c,"groupDirectInv"))return number(c,"contactId");

@@ -97,6 +97,10 @@ pub struct Desk {
     person:str=""
     ticket:str=""
     intent:str=""
+    admission:i32=0
+    startRole:i32=3
+    roleLimit:i32=0
+    erasePosts:bool=false
     choice:i32=0
     key:str=""
     loaded:str=""
@@ -188,6 +192,10 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.matches.clear()
     d.bookTab=0
     d.intent=""
+    d.admission=0
+    d.startRole=3
+    d.roleLimit=0
+    d.erasePosts=false
     d.contacts.clear()
     let i=selected(d)
     if i<d.rooms.len() {put(d.rooms[i].draft)} else {put("")}

@@ -17,6 +17,7 @@
 #include <wincrypt.h>
 #ifndef VENA_SHARED
 #include <map>
+#include <unordered_set>
 #include <winhttp.h>
 #include "miniz.h"
 #endif
