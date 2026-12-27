@@ -17,14 +17,6 @@ pub struct GuardRecord {
     peers:Vec<Peer>=Vec.new<Peer>()
     actions:Vec<MemberChange>=Vec.new<MemberChange>()
 }
-pub fn valid_warning(text:str) -> bool {
-    let bytes=std.bytes.of_str(text)
-    let count:i32=0
-    for i in 0..bytes.len() {
-        if bytes[i]<128 || bytes[i]>=192 {count+=1}
-    }
-    count>0 && count<=240
-}
 pub fn guard_members_update(mut d:Desk,op:i32) needs { Win,Chat } {
     let room=selected(d)
     if room>=d.rooms.len() || !d.rooms[room].manage || !d.guard.manage {dismiss(mut d);return}

@@ -105,6 +105,7 @@ To [back up a service](../../hosting/README.md#back-up-a-stopped-service), prepa
 
 Choose the chat title or press **Ctrl I**. A direct chat shows the profile they see, groups in common and connection details.
 
+- **+ Note** adds a private reminder to a contact or group. Choose **View note** to edit it. Clear the field and select **Remove note** to delete it. Notes are one line, up to 240 characters. They stay in the local SimpleX database and can travel with backups and migrations. Anyone with access to that profile may see them.
 - **Chat permissions** changes one contact at a time. **Default** follows your profile. **Mutual** allows a feature if the other person also allows it. **Always** lets them use it independently where supported. **Never** denies it. The editor shows who can currently use each feature. These permissions apply in SimpleX even for tools Vena cannot use yet, such as calls.
 - **Manage chat → Clear chat** erases local messages and files. Find the person again under **Ctrl K → Contacts**. **Remove contact** disconnects and keeps read-only history. **Delete both** removes the contact and local chat. Notification is optional.
 - After leaving a group, **Delete local history** removes your local copy. An active owner's **End group** affects everyone. Check the group name, type `DELETE` and choose **End group for everyone** only if you mean to close the group.

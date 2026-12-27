@@ -18,6 +18,8 @@ pub struct ChatFeature {
     forPeer:bool
 }
 pub struct ChatProfile {
+    note:str=""
+    notes:bool=false
     name:str=""
     full:str=""
     bio:str=""
@@ -93,18 +95,22 @@ pub fn catalog_update(mut d:Desk,kind:i32) needs { Win,Chat } {
         filter_results(mut d)
         return
     }
-    if d.key!=key || d.box<90 {return}
+    if d.key!=key || d.box<90 || (op==111 && d.box!=98) {return}
     d.about=ChatProfile {name:read(mut d.buffer,1),full:read(mut d.buffer,2),bio:read(mut d.buffer,3),
         ticket:read(mut d.buffer,4),identity:read(mut d.buffer,5),role:read(mut d.buffer,6),
         state:read(mut d.buffer,7),display:read(mut d.buffer,8),date:read(mut d.buffer,9),
-        writable:Chat.number(1)==1,incognito:Chat.number(2)==1,receive:Chat.number(3),send:Chat.number(4),removal:Chat.number(5)}
+        writable:Chat.number(1)==1,incognito:Chat.number(2)==1,receive:Chat.number(3),send:Chat.number(4),
+        removal:Chat.number(5),notes:Chat.number(6)==1}
     for i in 0..Chat.rows().to_u64() {
         Chat.row(i.to_i32())
-        d.about.features.push(ChatFeature {key:read(mut d.buffer,0),choice:read(mut d.buffer,1),
+        let item=read(mut d.buffer,0)
+        if item=="app.vena.personal.note" {d.about.note=read(mut d.buffer,1);continue}
+        d.about.features.push(ChatFeature {key:move item,choice:read(mut d.buffer,1),
             mine:read(mut d.buffer,2),peer:read(mut d.buffer,3),ttl:read(mut d.buffer,4),
             forMe:Chat.number(0)==1,forPeer:Chat.number(1)==1})
     }
     popup(mut d,if op==95 {91} else {90})
+    if op==111 {d.info=if d.about.note.is_empty() {"Note removed"} else {"Note saved"}}
 }
 priv fn open_book(mut d:Desk,tab:i32) needs { Win,Chat } {
     let key=if tab==3 {d.key.clone()} else {""}
@@ -302,7 +308,20 @@ pub fn catalog_input(mut d:Desk,id:i32) needs { Win,Chat } {
     if i>=d.rooms.len() {return}
     if id==69 && k!=90 {
         popup(mut d,if k==92 || k==93 {91} else if k==95 && d.about.removal==1 {94} else {90})
+    } else if k==98 && id==1164 && d.about.notes {
+        let note=d.field.trim()
+        if note==d.about.note {return}
+        if !note.is_empty() && !valid_short_text(note) {d.info="Use up to 240 characters.";return}
+        let key=d.key.clone()
+        let ticket=d.about.ticket.clone()
+        submit(mut d,111,key,note,ticket)
     } else if k==90 {
+        if id==1163 && d.about.notes {
+            popup(mut d,98)
+            d.field=d.about.note.clone()
+            put(d.field)
+            return
+        }
         if member(d.key) {
             if id==7 && d.rooms[i].access<2 {
                 dismiss(mut d)
@@ -439,7 +458,7 @@ pub fn catalog_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let k=d.box
     let p=d.about
     let bw=smaller(438,w-28)
-    let bh:i32=match k {90=>if p.ticket.is_empty() {158} else {426},91=>436,94=>274,95=>320,96=>351,97=>315,_=>414}
+    let bh:i32=match k {90=>if p.ticket.is_empty() {158} else {426},91=>436,94=>274,95=>320,96=>351,97=>315,98=>299,_=>414}
     let bx=(w-bw)/2
     let y=(h-bh)/2
     let x=bx+22
@@ -456,9 +475,11 @@ pub fn catalog_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     }
     let title=match k {
         90=>if member(d.key) {"Group details"} else {"Contact details"},
-        91=>"Chat permissions",94=>"Manage chat",95=>"Are you sure?",96=>"End group?",97=>"Connection",
+        91=>"Chat permissions",94=>"Manage chat",95=>"Are you sure?",96=>"End group?",97=>"Connection",98=>"Private note",
         _=>if p.editing<p.features.len() {feature_label(p.features[p.editing].key)} else {"Permissions"}}
-    label(a,y+11,bx+bw-43-a,119,t.ink,title)
+    let notes=k==90 && p.notes && d.waiting==0
+    label(a,y+11,bx+bw-43-a-(if notes {81} else {0}),119,t.ink,title)
+    if notes {search_link(t,bx+bw-126,y+16,77,1163,if p.note.is_empty() {"+ Note"} else {"View note"})}
     Win.rect(bx,y+51,bw,1,0,t.line)
     if d.waiting!=0 {
         Win.field(0,0,0,0,0,0)
@@ -466,6 +487,15 @@ pub fn catalog_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         return
     }
     if k==90 {chat_card(t,d,x,y,len)}
+    else if k==98 {
+        label(x,y+67,len,116,t.ink,p.name)
+        label(x,y+98,len,214,t.soft,"Saved in your local profile. No message is sent.")
+        input_box(t,x,y+148,len,"Write a note · 240 characters",98,d.field)
+        if !d.info.is_empty() {label(x,y+201,len,13,t.accent,d.info)}
+        let note=d.field.trim()
+        if note==p.note {action(t,x,y+238,len,69,"Done",false)}
+        else {action(t,x,y+238,len,1164,if note.is_empty() {"Remove note"} else {"Save note"},true)}
+    }
     else if k==91 {
         label(x,y+64,len,115,t.ink,p.name)
         for i in 0..p.features.len() {

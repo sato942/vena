@@ -37,6 +37,13 @@ FN int vena_sample(int count,int turn){
  if(count==0&&turn==17)return arg(L"--history")?1:0;
  if(count==0&&turn==18){mouseX=W-80;mouseY=220;wheel=240;return 1;}
  if(count==0&&turn==19){mouseX=W-80;mouseY=220;wheel=-240;return 1;}
+ if(count==0&&turn==20){
+    const std::string foreign=R"({"other":{"flags":[false,1,null],"ratio":1.000000000000004001,"total":987654321098765432123456}})";
+    std::string added,changed,removed;
+    return sx::mergeNote(foreign,"one",added)&&sx::mergeNote(added,"two",changed)&&
+       sx::mergeNote(changed,"",removed)&&removed==foreign&&
+       !sx::mergeNote("[]","no",added)&&!sx::mergeNote("{}",std::string(241,'x'),added);
+ }
  if(count==0&&turn==13){
     networkFile=CreateFileW((sx::folder+sx::netFile).c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
     return networkFile!=INVALID_HANDLE_VALUE;

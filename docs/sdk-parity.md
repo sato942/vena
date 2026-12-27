@@ -33,7 +33,8 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Member contacts | Partial | `APIAddMemberViaGroup` `APICreateMemberContact` `APISendMemberContactInvitation` | Invite to another group as Member, request a chat with optional text, accept an incoming request or reopen a contact. Other invitation roles, non-text greetings and recovery testing remain. |
 | Group links | Available | `APICreateGroupLink` `APIGroupLinkMemberRole` `APIDeleteGroupLink` `APIGetGroupLink` | Inspect, create, change initial role and revoke. |
 | Channels and domains | Open | `APINewPublicGroup` `APIGetGroupRelays` `APIAddGroupRelays` `APIAllowRelayGroup` `APIVerifyGroupDomain` | Relay-backed channels and group domain verification. Previously deferred, still included in the inventory. |
-| Metadata and services | Open | `APISetGroupCustomData` `APISetContactCustomData` `APISendServiceResponse` | Integration data and service replies. |
+| Chat metadata | Partial | `APISetGroupCustomData` `APISetContactCustomData` | Add, edit or remove a local note in a contact or group. Custom data outside Vena's own note field has no editor. |
+| Services | Open | `APISendServiceResponse` | Responses from service identities. |
 | Network | Partial | `APIGetNetworkConfig` `APISetNetworkConfig` `APIGetUserServers` | Read configured hosts and operators. Edit message proxy, fallback, web port and session grouping. SOCKS, host policies, timeouts, keepalive, concurrency, ping and logging controls remain. |
 | Remote control | Open | `ConnectRemoteCtrl` `VerifyRemoteCtrlSession` | The local Desktop connector uses its own restricted protocol. |
 

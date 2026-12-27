@@ -62,7 +62,7 @@ pub fn guard_load(mut d:Desk,op:i32) needs { Win,Chat } {
             id=d.guard.record.actions[n].token.clone()
             if d.guard.record.actions[n].warning {
                 body=d.field.trim()
-                if !valid_warning(body) {d.info="Enter 1–240 characters.";return}
+                if !valid_short_text(body) {d.info="Enter 1–240 characters.";return}
             }
         }
     }

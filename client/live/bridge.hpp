@@ -33,7 +33,11 @@ static string str(J v){
 }
 static string field(J v,const char*key){return str(get(v,key));}
 static string type(J v){return field(v,"type");}
-static string number(J v,const char*key){return to_string(yyjson_get_uint(get(v,key)));}
+static string number(J v,const char*key){
+ auto value=get(v,key);
+ if(yyjson_is_raw(value))return string(yyjson_get_raw(value),yyjson_get_len(value));
+ return to_string(yyjson_get_uint(value));
+}
 static bool flag(J v,const char*key){return yyjson_get_bool(get(v,key));}
 static string json(const string& s){
  yyjson_mut_doc* d=yyjson_mut_doc_new(nullptr);
@@ -198,13 +202,13 @@ struct Answer {
  yyjson_doc* doc=nullptr;
  J result=nullptr;
  string tag,error,storeError;
- explicit Answer(const string& cmd){
+ explicit Answer(const string& cmd,yyjson_read_flag flags=0){
 #ifdef VENA_SHARED
     auto text=request(cmd);
-    doc=yyjson_read(text.data(),text.size(),0);
+    doc=yyjson_read(text.data(),text.size(),flags);
 #else
     char* text=command(controller,cmd.c_str());if(!text)return;
-    doc=yyjson_read(text,strlen(text),0);releaseResult(text);
+    doc=yyjson_read(text,strlen(text),flags);releaseResult(text);
 #endif
     if(doc){
       auto root=yyjson_doc_get_root(doc);
@@ -622,7 +626,7 @@ static bool handle(const Job& job){
  if(op>=80&&op<=86)return attachmentAction(job);
  if(op==87||op==88)return shareAction(job);
  if(op==4||op==89||op==90)return connectionAction(job);
- if(op>=91&&op<=97)return catalogRequest(job);
+ if((op>=91&&op<=97)||op==111)return catalogRequest(job);
  if(op>=98&&op<=100)return networkRequest(job);
  if(op>=101&&op<=105)return memberContactAction(job);
  if(op>=106&&op<=109)return identityAction(job);

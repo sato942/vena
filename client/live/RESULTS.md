@@ -30,6 +30,10 @@ These checks verify configuration and readback. They do not measure which relay 
 
 ## Chat details and directories
 
+The `--people` and `--people-network` fixtures added, reopened, edited and removed a private note in a disposable group and direct chat. The check included Arabic text, keeping a draft, refusing a stale save and requiring a button press to remove the note. The small layout was also checked at 345 × 490. The core accepted `/_set custom` for each chat type. The worker uses the key `app.vena.personal.note`.
+
+The core replaces the entire custom data object. A separate in-process merge check round-tripped a foreign object containing a nested list, a long integer and a high-precision decimal through adding, editing and removing the Vena key. The direct and group notes were tested with initially empty custom data. External writers and migration of these notes were not exercised.
+
 The standalone 7.1.7.0 lab used fresh stores. `--people` verified search, draft preservation, refusing a direct-chat clear request for a group, removing local history after leaving and ending an empty owner-created group. Lowercase confirmation and Enter did not end the group. The group screens were also inspected at 345 × 490 in light mode.
 
 `--people-network` connected two disposable profiles over real relays. A direct contact showed the expected identity, send and receive queues and a shared group. The test disabled reactions, set a 600-second timer, checked both saved settings, restored defaults and rejected an expired deletion confirmation. It confirmed the separate Incognito identity and deleted that connection and chat. The original contact was still usable after clearing. Disconnecting kept a subsequent message read-only, then local deletion succeeded. Notification stayed off. Ending a group with other members, notification delivery and other individual permissions were not tested.

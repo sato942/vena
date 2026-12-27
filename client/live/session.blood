@@ -139,7 +139,15 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==69 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==69 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96 || box==98}
+pub fn valid_short_text(text:str) -> bool {
+    let bytes=std.bytes.of_str(text)
+    let count:i32=0
+    for i in 0..bytes.len() {
+        if bytes[i]<128 || bytes[i]>=192 {count+=1}
+    }
+    count>0 && count<=240
+}
 pub fn command(mut d:Desk,op:i32,key:str,text:str,item:str) -> bool needs { Chat } {
     if Chat.request(op,std.bytes.of_str(key),std.bytes.of_str(text),std.bytes.of_str(item))==0 {
         d.info="Busy. Try again in a moment."
@@ -151,7 +159,7 @@ pub fn submit(mut d:Desk,op:i32,key:str,text:str,item:str) needs { Chat } {
     if d.waiting!=0 {return}
     if command(mut d,op,key,text,item) {
         d.waiting=op
-        d.submitted=if op==15 || op==102 {""} else {text.clone()}
+        d.submitted=if op==15 || op==102 || op==111 {""} else {text.clone()}
         d.info=""
     }
 }
@@ -213,7 +221,7 @@ pub fn remember(mut d:Desk) needs { Win } {
         let value=buffered_input(mut d.buffer)
         let changed=value!=d.field
         if changed && d.box!=49 {d.choice=0}
-        if changed && (d.box==48 || d.box==49 || d.box==69) {d.info=""}
+        if changed && (d.box==48 || d.box==49 || d.box==69 || d.box==98) {d.info=""}
         d.field=move value
         if changed && d.box==16 {
             d.info=""
@@ -393,6 +401,10 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op==111 {
+        if key==d.key && d.box==98 {d.info=msg.clone()}
+        return
+    }
     if op==110 {
         if key==d.key && d.box==16 && d.submitted==d.field.trim() {d.info=msg.clone()}
         d.submitted=""

@@ -40,19 +40,52 @@ static int prefIndex(const string& key){
  for(int i=0;i<7;i++)if(key==prefKeys[i])return i;
  return -1;
 }
+// Custom data is replaced as a whole. Keep foreign keys (including exact JSON
+// number tokens) on the worker. The UI only sees this client's own string.
+static constexpr char noteKey[]="app.vena.personal.note";
+static bool validNote(const string& text){
+ return text.size()<=960&&text.find_first_of("\n\r\0",0,3)==string::npos&&
+    std::count_if(text.begin(),text.end(),[](unsigned char c){return (c&0xc0)!=0x80;})<=240;
+}
+static bool mergeNote(const string& data,const string& note,string& result){
+ if(!validNote(note)||data.empty())return false;
+ auto src=yyjson_read(data.data(),data.size(),YYJSON_READ_NUMBER_AS_RAW);
+ if(!src)return false;
+ auto d=yyjson_mut_doc_new(nullptr);
+ auto root=yyjson_val_mut_copy(d,yyjson_doc_get_root(src));
+ bool ok=yyjson_mut_is_obj(root);
+ if(ok){
+    yyjson_mut_doc_set_root(d,root);
+    yyjson_mut_obj_remove_key(root,noteKey);
+    if(!note.empty())ok=yyjson_mut_obj_add_str(d,root,noteKey,note.c_str());
+    if(ok&&yyjson_mut_obj_size(root)){
+       auto raw=yyjson_mut_write(d,0,nullptr);
+       if(raw){result=raw;free(raw);}else ok=false;
+    }else result.clear();
+ }
+ yyjson_mut_doc_free(d);yyjson_doc_free(src);
+ return ok;
+}
 struct ConversationData {
  string ref,name,title,full,bio,identity,created,profile,connectionId,role,status,ticket,prefs,memberId;
+ string customData,note;
  bool writable=false,incognito=false,group=false,archived=false;
  int receive=0,send=0,removal=0;
  std::vector<Row> features;
  bool read(const string& key){
     if(!target(key)||key!=selected)return false;
     ref=key;group=key[0]=='#';
-    Answer a(group?"/_get chat "+key+" count=1":"/_info "+key);
+    Answer a(group?"/_get chat "+key+" count=1":"/_info "+key,YYJSON_READ_NUMBER_AS_RAW);
     if(a.tag!=(group?"apiChat":"contactInfo")||number(get(a.result,"user"),"userId")!=user)return false;
     auto info=get(get(a.result,"chat"),"chatInfo");
     auto obj=group?get(info,"groupInfo"):get(a.result,"contact");
     if(number(obj,group?"groupId":"contactId")!=key.substr(1))return false;
+    auto data=get(obj,"customData"),saved=get(data,noteKey);
+    if(!data)customData="{}";
+    else if(yyjson_is_obj(data)&&(!saved||(yyjson_is_str(saved)&&validNote(str(saved))))){
+       customData=encoded(data);
+       note=str(saved);
+    }
     auto p=get(obj,group?"groupProfile":"profile");
     name=field(obj,"localDisplayName");title=field(p,"displayName");full=field(p,"fullName");
     bio=field(p,"shortDescr");if(bio.empty())bio=field(p,"description");
@@ -112,7 +145,12 @@ struct ConversationData {
     h.text[4]=ticket;h.text[5]=identity;h.text[6]=role;h.text[7]=status;h.text[8]=title;
     h.text[9]=created.substr(0,10);
     h.num[0]=op;h.num[1]=writable;h.num[2]=incognito;h.num[3]=receive;h.num[4]=send;h.num[5]=removal;
-    e.rows=features;publish(std::move(e));
+    h.num[6]=!customData.empty();
+    e.rows=features;
+    if(!note.empty()){
+       Row r;r.text[0]=noteKey;r.text[1]=note;e.rows.push_back(std::move(r));
+    }
+    publish(std::move(e));
  }
 };
 static ConversationData conversation;
@@ -193,6 +231,17 @@ static bool catalogRequest(const Job& job){
  if(job.op==94){conversation=std::move(before);conversation.display(job.op);return false;}
  if(job.item.empty()||conversation.ticket!=job.item||!before.matches(conversation))
     return fail("Details changed. Reopen this chat.");
+ if(job.op==111){
+    string data;
+    if(before.customData!=conversation.customData||!mergeNote(before.customData,job.body,data))
+       return fail("Note unavailable or changed. Reopen details.");
+    Answer saved("/_set custom "+job.ref+(data.empty()?"":" "+data));
+    ConversationData after;
+    if(saved.tag!="cmdOk"||!after.read(job.ref)||!before.matches(after)||after.note!=job.body||
+       after.customData.empty())return fail("Save unconfirmed. Reopen details to check.");
+    conversation=std::move(after);conversation.display(job.op);
+    return false;
+ }
  if(job.op==96)return removeConversation(job,before);
  if(job.op!=95||!before.writable||before.group)return fail("This action is unavailable.");
  auto split=job.body.find(' ');
