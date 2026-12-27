@@ -151,7 +151,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     }
     if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
     if d.box!=0 {
-        if d.box>=60 {guard_input(mut d,id)}
+        if d.box>=70 {hosting_input(mut d,id)}
+        else if d.box>=60 {guard_input(mut d,id)}
         else if d.box>=50 {item_input(mut d,id)}
         else if d.box>=40 {settings_input(mut d,id)}
         else if d.box>=24 {people_input(mut d,id)}

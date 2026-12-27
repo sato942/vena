@@ -47,6 +47,10 @@ Select your name below the chat list or press **Ctrl + comma**. On a narrow wind
 - **SimpleX address** creates a reusable way for people to contact you. You can copy it, show or hide it on your profile, change how requests are handled and delete it. Hiding an address leaves existing copies usable. Deleting it keeps your existing contacts. A registered name requires prior registration for that address.
 - **Requests** controls automatic acceptance of member contacts and group invitations separately. A reusable address has its own acceptance setting. Choosing **Auto** skips manual approval.
 
+### Hosting
+
+Open **Settings → Hosting** to check a [prepared Linux server](../../hosting/README.md#prepare-one-host). Enter your SSH login, choose **Check host**, then select Messaging, Files or Guard. Review the exact host, public port or local access before installing. You can start, stop and restart each service independently. Closing Settings forgets your login. The server continues to run.
+
 ## Conversations
 
 - Press **Enter** to send. A message can be queued before the recipient is reachable. The status beside your name comes from the SimpleX engine. A receipt is not proof someone read the text.

@@ -1,5 +1,11 @@
 # Vena Personal verification
 
+## Hosting in Settings
+
+The disposable `--people` flow uses fixture responses with networking and clipboard export disabled for Hosting. It checks invalid logins, a status response, a Files plan, cancelling back to the entered domain, ignoring Enter at confirmation and refusing a changed plan. Desktop dark and compact light layouts were inspected down to 345 × 490.
+
+A separate Windows run used the native SSH worker with test-only identity, port and known-hosts options. A loopback SSH endpoint accepted the temporary key and routed only status and a local SMP installation plan to the Linux operator. Both returned to the Blood UI. The [Docker exercise](../../hosting/README.md#verification) checked actual changes separately. Applying changes through a remote SSH server, public reachability and clipboard export remain unverified.
+
 ## Guard room inbox
 
 The Windows `--guard-network` lab connected two disposable profiles using real SimpleX relays, with core 7.1.7.0 in Personal and 7.1.3.0 in Guard. Personal refused a grant for a different group, retrieved the correct group's synthetic review over loopback, kept the post in Preview and restored the local draft after disconnecting. Both themes were checked at 420 pixels. Guard's web pairing controls were checked in Edge at 320, 370 and 1280 pixels.

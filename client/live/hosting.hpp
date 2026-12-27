@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Run only the fixed Vena operator command on a known SSH host. The worker has
+// no access to chat events, the personal controller or Guard credentials.
+static std::thread hostingWorker;
+static std::atomic<bool> hostingBusy{false};
+static bool operatorLogin(const string& value){
+ auto at=value.find('@');
+ if(!at||at==string::npos||at>64||value.size()>220||value.size()<=at+1||
+    value.front()=='-'||value[at+1]=='-')return false;
+ const char* chars="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-";
+ return value.substr(0,at).find_first_not_of(string(chars)+"_")==string::npos&&
+        value.find_first_not_of(chars,at+1)==string::npos;
+}
+struct HostHandle {
+ HANDLE value=nullptr;
+ void close(){if(value&&value!=INVALID_HANDLE_VALUE)CloseHandle(value);value=nullptr;}
+ ~HostHandle(){close();}
+};
+static bool operatorPipe(const string& login,const string& request,string& reply,bool applying){
+ if(!operatorLogin(login)||request.empty()||request.size()>2047)return false;
+ wchar_t sys[MAX_PATH]={};UINT len=GetSystemDirectoryW(sys,MAX_PATH);
+ if(!len||len>=MAX_PATH)return false;
+ wstring exe=wstring(sys)+L"\\OpenSSH\\ssh.exe";
+ wstring command=L"\""+exe+L"\" -F none -T -o BatchMode=yes -o StrictHostKeyChecking=yes"
+   L" -o UpdateHostKeys=no -o ForwardAgent=no -o ClearAllForwardings=yes -o ConnectTimeout=7"
+   L" -o PreferredAuthentications=publickey -o ServerAliveInterval=10 -o ServerAliveCountMax=2 "
+   +wstring(login.begin(),login.end())+L" python3 -I -B ~/vena/hosting/agent.py";
+ SECURITY_ATTRIBUTES sa={sizeof sa,nullptr,TRUE};
+ HostHandle inRead,inWrite,outRead,outWrite,errors,child;
+ if(!CreatePipe(&inRead.value,&inWrite.value,&sa,4096)||
+    !CreatePipe(&outRead.value,&outWrite.value,&sa,8192)||
+    !SetHandleInformation(inWrite.value,HANDLE_FLAG_INHERIT,0)||
+    !SetHandleInformation(outRead.value,HANDLE_FLAG_INHERIT,0))return false;
+ errors.value=CreateFileW(L"NUL",GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,&sa,OPEN_EXISTING,0,nullptr);
+ if(errors.value==INVALID_HANDLE_VALUE)return false;
+ STARTUPINFOEXW si={};si.StartupInfo.cb=sizeof si;si.StartupInfo.dwFlags=STARTF_USESTDHANDLES;
+ si.StartupInfo.hStdInput=inRead.value;si.StartupInfo.hStdOutput=outWrite.value;si.StartupInfo.hStdError=errors.value;
+ SIZE_T bytes=0;InitializeProcThreadAttributeList(nullptr,1,0,&bytes);
+ std::vector<unsigned char> buf(bytes);
+ si.lpAttributeList=(LPPROC_THREAD_ATTRIBUTE_LIST)buf.data();
+ if(!InitializeProcThreadAttributeList(si.lpAttributeList,1,0,&bytes))return false;
+ HANDLE handles[]={inRead.value,outWrite.value,errors.value};
+ PROCESS_INFORMATION pi={};
+ BOOL ok=UpdateProcThreadAttribute(si.lpAttributeList,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                    handles,sizeof handles,nullptr,nullptr)&&
+   CreateProcessW(exe.c_str(),&command[0],nullptr,nullptr,TRUE,CREATE_NO_WINDOW|EXTENDED_STARTUPINFO_PRESENT,
+                  nullptr,sys,&si.StartupInfo,&pi);
+ DeleteProcThreadAttributeList(si.lpAttributeList);
+ if(!ok)return false;
+ child.value=pi.hProcess;CloseHandle(pi.hThread);inRead.close();outWrite.close();errors.close();
+ DWORD written=0;
+ string line=request+"\n";
+ ok=WriteFile(inWrite.value,line.data(),(DWORD)line.size(),&written,nullptr)&&written==line.size();
+ inWrite.close();
+ auto until=GetTickCount64()+(applying?530000:30000);
+ while(ok&&!stopping&&GetTickCount64()<until){
+    DWORD wait=WaitForSingleObject(child.value,40);
+    if(wait==WAIT_FAILED)break;
+    DWORD n=0;
+    if(PeekNamedPipe(outRead.value,nullptr,0,nullptr,&n,nullptr)&&n){
+       if(reply.size()+n>8192)break;
+       auto begin=reply.size();reply.resize(begin+n);
+       DWORD got=0;
+       if(!ReadFile(outRead.value,&reply[begin],n,&got,nullptr)||got!=n)break;
+    }
+    if(wait==WAIT_OBJECT_0){
+       DWORD code=1;
+       return GetExitCodeProcess(child.value,&code)&&code==0&&!reply.empty();
+    }
+ }
+ // End only this Vena-owned SSH client. A remote change may have completed.
+ TerminateProcess(child.value,1);
+ return false;
+}
+struct OperatorPlan {string login,service,ticket,body;};
+static OperatorPlan reviewed;
+static bool hostService(const string& name){return name=="smp"||name=="xftp"||name=="guard";}
+static void hostingTask(Job job){
+ Event e{15};auto& h=e.head;
+ h.text[0]=job.ref;h.text[5]=job.item;h.num[0]=job.op;
+ auto done=[&](string why=""){
+    h.text[1]=std::move(why);
+    if(!stopping)publish(std::move(e));
+    hostingBusy=false;
+ };
+ if(!operatorLogin(job.ref))return done("Enter your SSH login as user@host.");
+ auto kind=job.item;
+ auto op=job.op;
+ if(op!=70&&!hostService(kind))return done("Choose a service.");
+ string service=",\"service\":"+json(kind);
+ string request,change;
+ if(op==70)request="{\"op\":\"status\"}";
+ else if(op==76){
+    if(reviewed.login!=job.ref||reviewed.service!=kind||reviewed.ticket.empty()||reviewed.ticket!=job.body)
+       return done("Review this change again.");
+    request=reviewed.body;
+ }else if(op==77){
+    if(kind=="guard")return done("Guard uses separate sign-in.");
+    request="{\"op\":\"address\""+service+"}";
+ }else{
+    const char* verbs[]={"install","stop","start","restart","retry"};
+    change=service+",\"action\":"+json(verbs[op-71]);
+    if(op==71&&kind!="guard"){
+       auto sep=job.body.find('|');
+       if(!sep||sep==string::npos||sep>253)return done("Enter a hostname.");
+       change+=",\"name\":"+json(job.body.substr(0,sep));
+       if(kind=="xftp"){
+          auto quota=job.body.substr(sep+1);
+          if(!digits(quota)||quota.size()>4)return done("Choose a file limit.");
+          change+=",\"quota\":"+quota;
+       }
+    }
+    request="{\"op\":\"plan\""+change+"}";
+ }
+ reviewed={};
+ string reply;
+#ifdef VENA_LAB
+ // Never invoke SSH, use real hosts, or write the clipboard in disposable UI tests.
+ if(job.ref!="operator@lab.invalid")return done("Check your SSH key and known host.");
+ if(op==70)reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"smp","name":"chat.example.org","state":"Listening","port":5223,"quota":0},{"id":"guard","name":"127.0.0.1","port":18473,"state":"Responding","quota":0}]})";
+ else if(op==71)reply=R"({"ok":true,"action":"install","service":"xftp","quota":5,"name":"files.example.org","ipv4":"192.0.2.5","port":443,"ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
+ else if(op==76)reply=R"({"ok":false,"error":"Plan changed. Review again."})";
+ else return done("Test request refused.");
+#else
+ if(!operatorPipe(job.ref,request,reply,op==76)){
+    eraseSecret(reply);
+    return done(op==76?"Connection lost. Refresh before retrying.":"Check SSH access and the host setup.");
+ }
+#endif
+ std::unique_ptr<yyjson_doc,decltype(&yyjson_doc_free)> doc(
+     yyjson_read(reply.data(),reply.size(),0),&yyjson_doc_free);
+ eraseSecret(reply);
+ J data=doc?yyjson_doc_get_root(doc.get()):nullptr;
+ if(!flag(data,"ok")){
+    auto why=field(data,"error");
+    if(why.empty()||why.size()>86||why.find_first_not_of(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789., -'")!=string::npos)
+       why="Check your Vena host.";
+    return done(why);
+ }
+ if(op==70||op==76){
+    J list=get(data,"services");
+    if(!yyjson_is_arr(list)||yyjson_arr_size(list)>3)return done("Check the host response.");
+    h.num[1]=(int)yyjson_get_uint(get(data,"free"));
+    h.num[2]=(int)yyjson_get_uint(get(data,"total"));
+    SYSTEMTIME local={};GetLocalTime(&local);
+    char clock[12];sprintf_s(clock,"%02u:%02u",(unsigned)local.wHour,(unsigned)local.wMinute);
+    h.text[2]=clock;
+    size_t i,n;J obj;
+    yyjson_arr_foreach(list,i,n,obj){
+       Row r;r.text[0]=field(obj,"id");r.text[1]=field(obj,"name");r.text[2]=field(obj,"state");
+       r.text[3]=number(obj,"port");r.text[4]=number(obj,"quota");
+       if(!hostService(r.text[0])||r.text[1].size()>253||r.text[2].size()>24)return done("Check the service.");
+       e.rows.push_back(std::move(r));
+    }
+ }else if(op==77){
+    auto addr=field(data,"address");
+    if(addr.rfind(kind+"://",0)!=0||addr.size()>420||
+        addr.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.-_:/@=")!=string::npos){
+       eraseSecret(addr);return done("Check the private address.");
+    }
+    h.text[6]=std::move(addr);
+ }else{
+    auto ticket=field(data,"ticket"),until=number(data,"until");
+    if(ticket.size()!=64||!digits(until)||field(data,"service")!=kind)return done("Check the plan.");
+    h.text[2]=ticket;h.text[3]=field(data,"name");h.text[4]=field(data,"ipv4");
+    h.num[1]=(int)yyjson_get_uint(get(data,"port"));
+    h.num[2]=(int)yyjson_get_uint(get(data,"quota"));
+    reviewed={job.ref,kind,ticket,"{\"op\":\"apply\""+change+",\"ticket\":"+json(ticket)+",\"until\":"+until+"}"};
+ }
+ done();
+}
+static bool hostingRequest(const Job& job){
+ if(hostingBusy){
+    Event e{15};e.head.text[0]=job.ref;e.head.text[1]="A host request is still running.";
+    e.head.num[0]=job.op;publish(std::move(e));return false;
+ }
+ if(hostingWorker.joinable())hostingWorker.join();
+ hostingBusy=true;hostingWorker=std::thread(hostingTask,job);
+ return false;
+}

@@ -58,6 +58,10 @@ pub fn settings_input(mut d:Desk,id:i32) needs { Win,Chat } {
         if id==70 {popup(mut d,41)}
         if id==71 {popup(mut d,42);submit(mut d,41,"","","")}
         if id==72 {popup(mut d,43)}
+        if id==74 {
+            if d.hosting.login.is_empty() {popup(mut d,70)}
+            else {popup(mut d,71)}
+        }
         return
     }
     if d.box==42 && id==23 && !d.settings.address.is_empty() {
@@ -82,7 +86,7 @@ pub fn settings_input(mut d:Desk,id:i32) needs { Win,Chat } {
     popup(mut d,if op>=48 {45} else {44})
     if op>=48 {put(value)}
 }
-priv fn setting_row(t:Paint,x:i32,y:i32,w:i32,id:i32,name:str,value:str) needs { Win } {
+pub fn setting_row(t:Paint,x:i32,y:i32,w:i32,id:i32,name:str,value:str) needs { Win } {
     let sel=Win.hover()==id
     if sel {Win.rect(x-7,y,w+14,46,8,t.field)}
     let tag=smaller(w/2,measure(14,value)+2)
@@ -141,7 +145,7 @@ pub fn settings_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let s=d.settings
     let width=smaller(432,w-28)
     let len=width-44
-    let height:i32=match k {40=>350,41=>315,42=>if s.address.is_empty() {290} else {393},43=>301,44=>275,_=>323}
+    let height:i32=match k {40=>398,41=>315,42=>if s.address.is_empty() {290} else {393},43=>301,44=>275,_=>323}
     let x=(w-width)/2
     let a=x+22
     let y=(h-height)/2
@@ -167,6 +171,7 @@ pub fn settings_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         setting_row(t,a,y+188,len,71,"SimpleX address","")
         setting_row(t,a,y+236,len,72,"Requests","")
         setting_row(t,a,y+284,len,8,"Theme",if d.light {"Light"} else {"Dark"})
+        setting_row(t,a,y+332,len,74,"Hosting","")
     } else if k==41 {
         setting_row(t,a,y+66,len,88,"Display name",s.name)
         setting_row(t,a,y+116,len,89,"Full name",if s.full.is_empty() {"Add"} else {s.full})

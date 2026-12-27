@@ -200,6 +200,7 @@ static int history=70;
 static bool membersChanged=false;
 #include "migration.hpp"
 #include "guard.hpp"
+#include "hosting.hpp"
 static void pump(){
  while(!stopping){
     char* reply=receive(controller,350000);
@@ -378,6 +379,7 @@ static bool handle(const Job& job){
  if(op>=40&&op<=51)return accountAction(job);
  if(op>=52&&op<=54)return inspectItem(job);
  if(op>=60&&op<=65)return guardRequest(job);
+ if(op>=70&&op<=77)return hostingRequest(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -583,6 +585,7 @@ FN void vena_finish(){
  if(sx::engine.joinable())sx::engine.join();
 #ifndef VENA_SHARED
  if(sx::guardWorker.joinable())sx::guardWorker.join();
+ if(sx::hostingWorker.joinable())sx::hostingWorker.join();
  sx::guardSessions.clear();
 #endif
  for(auto& j:sx::jobs)if(j.op>=30 && !j.body.empty())SecureZeroMemory(&j.body[0],j.body.size());
@@ -639,6 +642,9 @@ FN int vena_guard_pair(const char*ref,size_t len){
 }
 FN int vena_pop(){
  std::lock_guard<std::mutex> l(sx::lock);
+#ifndef VENA_SHARED
+ if(sx::current.kind==15)sx::eraseSecret(sx::current.head.text[6]);
+#endif
  if(sx::updates.empty())return 0;
  sx::current=std::move(sx::updates.front());sx::updates.pop_front();
  sx::cursor=&sx::current.head;
@@ -659,6 +665,33 @@ FN int vena_string(int k,char* dest,size_t len){
  return (int)data.size();
 }
 FN int vena_active(){return GetForegroundWindow()==win&&!IsIconic(win);}
+FN int vena_copy_server(){
+#if defined(VENA_SHARED) || defined(VENA_LAB)
+ return 0;
+#else
+ if(sx::current.kind!=15||sx::current.head.num[0]!=77||!vena_active())return 0;
+ auto& secret=sx::current.head.text[6];
+ UINT exclude=RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
+ if(!exclude||secret.empty()||!OpenClipboard(win))return 0;
+ bool ok=false;
+ auto tag=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,sizeof(DWORD));
+ auto text=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,(secret.size()+1)*sizeof(wchar_t));
+ if(tag&&text&&EmptyClipboard()&&SetClipboardData(exclude,tag)){
+    tag=nullptr;
+    auto out=(wchar_t*)GlobalLock(text);
+    if(out){
+       std::copy(secret.begin(),secret.end(),out);
+       GlobalUnlock(text);
+       if(SetClipboardData(CF_UNICODETEXT,text)){text=nullptr;ok=true;}
+    }
+ }
+ if(tag)GlobalFree(tag);
+ if(text)GlobalFree(text);
+ CloseClipboard();
+ sx::eraseSecret(secret);
+ return ok;
+#endif
+}
 FN int vena_copy(){
  if(sx::link.empty()||!OpenClipboard(win))return 0;
  wchar_t str[8192];int len=wide(sx::link.data(),sx::link.size(),str,8192);

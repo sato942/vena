@@ -27,7 +27,7 @@ priv fn wait_update(mut d:Desk) needs { Win,Chat,Lab } {
     for i in 0..1500 {
         let _=Lab.step(0)
         drain(mut d)
-        if d.phase!=0 && d.waiting==0 {break}
+        if d.phase!=0 && d.waiting==0 && d.hosting.busy==0 {break}
     }
     frame(d)
 }
@@ -43,6 +43,50 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.box!=40 || d.settings.name!="Rowan" {return 45}
     let _=Lab.step(65)
+    dispatch(mut d,74)
+    frame(d)
+    let _=Lab.step(90)
+    put("operator@lab.invalid -p 22")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=70 || d.hosting.note.is_empty() {return 90}
+    put("operator@lab.invalid")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=71 || d.hosting.smp.status!="Listening" || d.hosting.guard.status!="Responding" {return 91}
+    let _=Lab.step(91)
+    dispatch(mut d,903)
+    frame(d)
+    let _=Lab.step(92)
+    dispatch(mut d,911)
+    frame(d)
+    let _=Lab.step(93)
+    dispatch(mut d,69)
+    dispatch(mut d,69)
+    dispatch(mut d,904)
+    frame(d)
+    if d.box!=73 {return 92}
+    put("files.example.org")
+    dispatch(mut d,1)
+    frame(d)
+    let _=Lab.step(94)
+    dispatch(mut d,906)
+    wait_update(mut d)
+    if d.box!=74 || d.hosting.port!=443 || d.hosting.quota!=5 {return 93}
+    let _=Lab.step(95)
+    dispatch(mut d,69)
+    dispatch(mut d,1)
+    if d.box!=73 || d.field!="files.example.org" {return 97}
+    dispatch(mut d,906)
+    wait_update(mut d)
+    dispatch(mut d,3)
+    if d.hosting.busy!=0 || d.box!=74 {return 94}
+    dispatch(mut d,913)
+    wait_update(mut d)
+    if d.box!=71 || d.hosting.note!="Plan changed. Review again." {return 95}
+    let _=Lab.step(96)
+    dispatch(mut d,69)
+    if d.box!=40 {return 96}
     dispatch(mut d,70)
     dispatch(mut d,89)
     put("Rowan Test")

@@ -1,6 +1,6 @@
 # Vena · One app for SimpleX communities
 
-**Product plan.** [Personal chat](../../client/README.md) works as a Windows preview. [Vena Guard](../guide.md), formerly Rook, works independently and offers a [room inbox in Personal](../guide.md#connect-vena-personal). The rest of the moderation controls, Hosting and the [illustrated layout](client-layout.html) are integration work.
+**Product plan.** [Personal chat](../../client/README.md) works as a Windows preview. [Vena Guard](../guide.md), formerly Rook, works independently and offers a [room inbox in Personal](../guide.md#connect-vena-personal). [Hosting](../../hosting/README.md) opens in Settings for a prepared Linux server. The remaining controls and [illustrated layout](client-layout.html) are design work.
 
 [Project home](../../README.md) · [Client and performance](desktop-client.md) · [Blood evaluation](blood.md) · [Suggested order](#suggested-order)
 
@@ -142,7 +142,7 @@ Creating a group or link has real effects even in Preview. Keep moderation, auto
 
 1. **Prove the chat client.** Test a personal profile against the official app and measure responsiveness with large histories. Keep the existing bot working independently.
 2. **Connect Guard.** Read-only inbox access and optional review decisions now use one group grant. Continue with room-specific rules and member management. Preserve access checks for every operation and reuse Guard's moderation logic.
-3. **Add Hosting in Settings.** Start with read-only service status. Test a private SMP install on an existing Linux host, then verify restoration, XFTP and optional Guard independently.
+3. **Extend Hosting in Settings.** Service setup, status and lifecycle controls work in the preview. Verify actual message and file delivery, then add backup, recovery and updates.
 4. **Simplify onboarding.** Offer the standalone welcome page and guided community setup. Neither requires self-hosting.
 
 The welcome page can also be tested independently with users of the official apps. Keep the [desktop client experiment](desktop-client.md) usable without an admin service.

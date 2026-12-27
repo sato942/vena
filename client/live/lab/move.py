@@ -73,6 +73,8 @@ def build(root):
                 "item.blood",
                 "guard.hpp",
                 "guard.blood",
+                "hosting.hpp",
+                "hosting.blood",
                 "package.blood",
                 "session.blood",
                 "view.blood",

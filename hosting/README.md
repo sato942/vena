@@ -24,6 +24,15 @@ Use Python 3.11 or newer, local Docker Engine 28+ at `/usr/bin/docker` with the 
 
 Keep the operator key private. Its holder can install and interrupt all three services and retrieve private relay addresses. Remove the key from the server to revoke future access. Guard browser sign-in and room grants are separate.
 
+## Connect Vena Personal
+
+1. Use the Windows OpenSSH client to verify the host key and set up key authentication for the operator. The preview requires the Windows system OpenSSH client, a known host on port 22 and an available public-key identity. It skips SSH configuration files, prompts, agent forwarding and port forwarding.
+2. In standalone Vena, open **Settings → Hosting**. Enter `operator@host` using the actual username and hostname. Choose **Check host**. This is read-only.
+3. Choose **Messaging**, **Files** or **Guard**. For Files, click **File limit** to cycle through the available quotas. Choose **Review setup** and check the host and network exposure. Only the final install button makes changes.
+4. Choose **Refresh** to check progress. Selecting an installed service shows its controls. **Copy private address** asks before placing a password on the Windows clipboard. Clear the clipboard after use.
+
+Closing Settings forgets the selected login. It does not stop a service or cancel a change that has reached the server. Reconnect to check the outcome. No host connection runs at chat startup.
+
 ## Review changes
 
 For a local test use `127.0.0.1`. It only works on the Linux host. A DNS name publishes the selected TCP port on **all IPv4 interfaces**. Verify that its single public IPv4 record points to this host. Review the firewall and [Docker port exposure](https://docs.docker.com/engine/network/port-publishing/) first. Vena checks DNS and port availability. It cannot verify routing, firewall rules or external reachability. No DNS records or firewall rules are configured by Vena.
