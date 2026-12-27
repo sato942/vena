@@ -301,10 +301,27 @@ class Connected(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.rook.waits.state())
 
     async def test_posting_wait_requires_live_and_fresh_join(self):
-        await self.setup_wait(live=False)
-        self.mod.arm(12)
-        await self.rook.event(self.join)
+        now = time.time()
+        with patch("moderation.time.time", return_value=now):
+            await self.setup_wait(live=False)
+            self.mod.arm(12)
+        with patch("moderation.time.time", return_value=now + 1):
+            await self.rook.event(self.join)
         self.api.api_set_members_role.assert_not_awaited()
+        self.assertFalse(self.rook.waits.state())
+
+    async def test_posting_wait_first_seen_after_arm_in_same_tick(self):
+        now = time.time()
+        with patch("moderation.time.time", return_value=now):
+            self.mod.arm(12)
+            await self.setup_wait(live=False)
+            await self.rook.event(self.join)
+        self.api.api_set_members_role.assert_awaited_once_with(12, [31], "observer")
+        wait, = self.rook.waits.state()
+        self.assertEqual(wait["deadline"], now + 600)
+        with patch("posting_wait.time.time", return_value=now + 601):
+            await self.rook.waits.tick()
+        self.assertEqual(self.member["memberRole"], "member")
         self.assertFalse(self.rook.waits.state())
 
     async def test_posting_wait_respects_later_role_changes(self):

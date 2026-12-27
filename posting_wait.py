@@ -108,7 +108,7 @@ class PostingWait:
                 or self.find(gid, mid)):
             return
         first = self.db.execute("SELECT joined FROM arrivals WHERE gid=? AND mid=?", (gid, mid)).fetchone()
-        if first and first[0] < self.mod.live[gid]:
+        if first and (first[0] < self.mod.live[gid] or mid in self.mod.before_live.get(gid, ())):
             return
         if first:
             joined = min(joined, first[0])

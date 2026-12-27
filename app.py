@@ -193,6 +193,7 @@ class Rook:
                 self.mode = "offline"
                 self.mod.api = self.client = self.mod.recipient = None
                 self.mod.live.clear()
+                self.mod.before_live.clear()
                 self.mod.rename_waits.clear()
                 self.replies.reset()
                 self.daily = None
@@ -358,6 +359,7 @@ class Rook:
         op, ident = data.get("op"), data.get("id")
         if op == "quit" and data.get("confirm") is True:
             self.mod.live.clear()
+            self.mod.before_live.clear()
             self.mod.rename_waits.clear()
             self.mod.recipient = None
             self.replies.reset()
@@ -430,7 +432,7 @@ class Rook:
                 self.members.age(time.time())
                 self.mod.reset_window(ident)
                 if ident in self.mod.live:
-                    self.mod.live[ident] = time.time()
+                    self.mod.start_live_window(ident)
                 if any(previous[key] != self.mod.rules.get(ident)[0][key] for key in NAME_RULES):
                     self.mod.cancel_rename(ident)
                     await self.names.scan(ident)

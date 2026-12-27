@@ -233,6 +233,7 @@ class Moderator:
         self.rules = Rules(inbox.db)
         self.groups = {}
         self.live = {}  # group ID -> arm time. Never persisted.
+        self.before_live = {}  # Arrivals already known when the clock ties or moves back.
         self.rename_waits = {}  # (group, member) -> (case, deadline), only during this Live session
         self.recent = {}
         self.members = None
@@ -251,6 +252,7 @@ class Moderator:
     def disarm(self, gid):
         self.cancel_rename(gid)
         self.live.pop(gid, None)
+        self.before_live.pop(gid, None)
         self.reset_window(gid)
 
     def reset_window(self, gid, mid=None):
@@ -261,7 +263,15 @@ class Moderator:
 
     def arm(self, gid):
         self.disarm(gid)
-        self.live[gid] = time.time()
+        self.start_live_window(gid)
+
+    def start_live_window(self, gid):
+        # Under the same lock as joins. The timestamp alone cannot distinguish
+        # two events on one clock tick. Keep only the ambiguous pre-existing IDs.
+        start = time.time()
+        self.before_live[gid] = {row[0] for row in self.inbox.db.execute(
+            "SELECT mid FROM arrivals WHERE gid=? AND joined>=?", (gid, start))}
+        self.live[gid] = start
 
     def prune(self):
         self.inbox.prune()
