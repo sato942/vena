@@ -2,12 +2,13 @@
 """No Docker, SSH, operator profile or network required."""
 from contextlib import nullcontext
 import json
+import tarfile
 from pathlib import Path
 import tempfile
 from unittest import TestCase
 from unittest.mock import patch
 
-from hosting import agent
+from hosting import agent, backup
 
 
 class HostingTests(TestCase):
@@ -62,6 +63,45 @@ class HostingTests(TestCase):
                 self.assertIn("openssl rand", entry["entrypoint"][2])
         with self.assertRaises(agent.Check):
             agent.Service("guard", "bot.example.org", 0, "vena_" + "0"*20)
+
+    def test_backup_rejects_live_storage_and_changed_keys(self):
+        self.home.mkdir()
+        server = agent.Service("smp", "127.0.0.1", 0, "vena_" + "b"*20)
+        agent.save(server)
+        job = dict(op="plan", action="backup", service="smp")
+        state = {"Status": "running", "StartedAt": "start", "FinishedAt": "stop"}
+        row = {"Id": "a"*64, "State": state, "Mounts": []}
+        with patch.object(agent.Service, "inspect", return_value=row), patch.object(
+                agent, "backup_tools", return_value={"fingerprint": lambda home: "a"*40}):
+            with self.assertRaises(agent.Check):
+                agent.dispatch(job)
+            state["Status"] = "exited"
+            with patch.object(agent, "docker", return_value="another container"):
+                with self.assertRaisesRegex(agent.Check, "other users"):
+                    agent.dispatch(job)
+            plan = agent.dispatch(job)
+            review = dict(job, op="apply", ticket=plan["ticket"], until=plan["until"])
+            with patch.object(agent, "backup_tools", return_value={"fingerprint": lambda home: "b"*40}):
+                with self.assertRaisesRegex(agent.Check, "Plan changed"):
+                    agent.dispatch(review)
+            with self.assertRaises(agent.Check):
+                agent.dispatch(dict(job, path="/tmp/path"))
+            with self.assertRaises(agent.Check):
+                agent.dispatch(dict(job, action="restore"))
+            state["StartedAt"] = "new"
+            with self.assertRaisesRegex(agent.Check, "Plan changed"):
+                agent.dispatch(review)
+
+    def test_unsafe_recovery_members_are_refused(self):
+        path = self.home.parent / "archive.tar"
+        for name, kind in (("../escape", tarfile.REGTYPE), ("/absolute", tarfile.REGTYPE),
+                           ("link", tarfile.SYMTYPE), ("hard", tarfile.LNKTYPE), ("pipe", tarfile.FIFOTYPE)):
+            with tarfile.open(path, "w") as target:
+                entry = tarfile.TarInfo(name)
+                entry.type = kind
+                target.addfile(entry)
+            with self.subTest(name=name), self.assertRaises(backup.InvalidBackup):
+                backup.check_tar(path)
 
     def test_foreign_container_and_storage(self):
         s = agent.Service("smp", "127.0.0.1", 0, "vena_" + "a"*20)

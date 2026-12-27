@@ -2,12 +2,14 @@
 namespace vena
 
 pub struct Hosted {
+    backup:str=""
     name:str=""
     status:str=""
     port:str=""
     quota:str=""
 }
 pub struct Hosting {
+    recipient:str=""
     login:str=""
     disk:str=""
     checked:str=""
@@ -44,7 +46,7 @@ priv fn host_send(mut d:Desk,op:i32) needs { Win,Chat } {
     if command(mut d,op,login,body,kind) {
         d.hosting.busy=op
         d.hosting.note=""
-        if op>=71 && op<=75 {d.hosting.op=op}
+        if (op>=71 && op<=75) || op==78 {d.hosting.op=op}
     } else {d.hosting.note="Busy. Try again."}
 }
 pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
@@ -68,12 +70,17 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
         for i in 0..Chat.rows().to_u64() {
             Chat.row(i.to_i32())
             let key=read(mut d.buffer,0)
-            let row=Hosted {name:read(mut d.buffer,1),status:read(mut d.buffer,2),port:read(mut d.buffer,3),quota:read(mut d.buffer,4)}
+            let row=Hosted {name:read(mut d.buffer,1),status:read(mut d.buffer,2),port:read(mut d.buffer,3),
+                quota:read(mut d.buffer,4),backup:read(mut d.buffer,5)}
             if key=="smp" {d.hosting.smp=move row}
             else if key=="xftp" {d.hosting.xftp=move row}
             else {d.hosting.guard=move row}
         }
         popup(mut d,71)
+        if op==76 && d.hosting.op==78 {
+            let latest=hosted_item(d.hosting)
+            d.hosting.note=if latest.backup.is_empty() {"Check backups on the host."} else {"Backup saved on host. Service stays stopped."}
+        }
     } else if op==77 {
         d.hosting.note=if Chat.copy_server()==1 {"Address copied. Keep it private."} else {"Could not copy. Keep Vena in focus."}
         d.box=72
@@ -81,6 +88,7 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
         d.hosting.ticket=read(mut d.buffer,2)
         d.hosting.domain=read(mut d.buffer,3)
         d.hosting.ipv4=read(mut d.buffer,4)
+        d.hosting.recipient=read(mut d.buffer,6)
         d.hosting.port=Chat.number(1)
         d.hosting.quota=Chat.number(2)
         popup(mut d,74)
@@ -120,6 +128,7 @@ pub fn hosting_input(mut d:Desk,id:i32) needs { Win,Chat } {
         if id==909 {host_send(mut d,74)}
         if id==910 {host_send(mut d,75)}
         if id==911 {popup(mut d,75)}
+        if id==915 && hosted_item(d.hosting).status=="Stopped" {host_send(mut d,78)}
     } else if k==73 {
         if id==906 || id==3 {host_send(mut d,71)}
         if id==912 {
@@ -145,7 +154,13 @@ priv fn server_actions(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     let detail=if s.kind=="xftp" {"Port $port · $quota GB limit"} else {"Port $port"}
     label(x,y+1,len,116,t.ink,row.name)
     label(x,y+28,len,14,t.soft,"$state · $detail")
-    if state=="Stopped" {action(t,x,y+219,len,908,"Start",true);return}
+    if state=="Stopped" {
+        let date=row.backup
+        label(x,y+72,len,14,t.soft,if date.is_empty() {"No backup on this host"} else {"Backup · $date"})
+        action(t,x,y+104,len,915,"Back up on host",false)
+        action(t,x,y+219,len,908,"Start",true)
+        return
+    }
     if state=="Incomplete" {action(t,x,y+219,len,910,"Review retry",true);return}
     if s.kind=="guard" {
         label(x,y+64,len,214,t.body,"Open the inbox on the server to check its profile and moderation mode.")
@@ -159,6 +174,16 @@ priv fn server_actions(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     action(t,x+half+10,y+219,len-half-10,907,"Stop",false)
 }
 priv fn review_host(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
+    if s.op==78 {
+        let name=hosted_name(s.kind)
+        label(x,y,len,116,t.ink,"Back up $name")
+        label(x,y+32,len,214,t.body,"Save an encrypted copy on this host. The service stays stopped.")
+        label(x,y+94,len,114,t.soft,"Check the recipient fingerprint")
+        label(x,y+119,len,214,t.ink,s.recipient)
+        action(t,x,y+219,82,69,"Cancel",false)
+        action(t,x+92,y+219,len-92,913,"Create backup",true)
+        return
+    }
     let verb=match s.op {72=>"Stop",73=>"Start",74=>"Restart",75=>"Retry",_=>"Install"}
     let name=hosted_name(s.kind)
     let port=s.port

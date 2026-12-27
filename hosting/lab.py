@@ -2,14 +2,18 @@
 """Opt-in disposable Linux Docker exercise. Never read the operator's manifests."""
 import argparse
 import contextlib
+import hashlib
 import http.client
 import json
 from pathlib import Path
 import socket
+import subprocess
+import tarfile
 import tempfile
 import time
 
 import agent
+import backup
 
 
 def check(condition, note):
@@ -31,6 +35,94 @@ def action(kind, verb, **opts):
     report = agent.dispatch(review)
     check("address" not in json.dumps(report), "Address included in status")
     print(kind, verb, "accepted", flush=True)
+    return report
+
+
+def archive_contents(stream):
+    files = {}
+    with tarfile.open(fileobj=stream, mode="r|") as archive:
+        for entry in archive:
+            if entry.isfile():
+                files[entry.name] = (entry.uid, entry.gid, entry.mode,
+                                     hashlib.file_digest(archive.extractfile(entry), "sha256").digest())
+    return files
+
+
+def restored_contents(image, path):
+    # Rehydrate one throwaway, anonymous volume. Never start a process with
+    # access to it, even if the image contains the same SimpleX service.
+    target = agent.docker("create", "--network", "none", "--read-only", "--pull=never",
+                          "--mount", "type=volume,dst=/restore,volume-nocopy",
+                          "--entrypoint", "/bin/false", image)
+    check(len(target) == 64 and all(c in "0123456789abcdef" for c in target), "Unexpected fixture ID")
+    try:
+        with path.open("rb") as archive:
+            subprocess.run(["/usr/bin/docker", "--host", agent.SOCKET, "cp", "-a", "-", target + ":/restore"],
+                           stdin=archive, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           check=True, timeout=30)
+        with subprocess.Popen(["/usr/bin/docker", "--host", agent.SOCKET, "cp", "-a", target + ":/restore/.", "-"],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as cp:
+            contents = archive_contents(cp.stdout)
+            cp.stdout.read()
+            check(cp.wait(timeout=10) == 0, "Could not read offline restore")
+        check(agent.docker("inspect", "--format", "{{.State.Status}}", target) == "created",
+              "Unexpected restore state")
+        return contents
+    finally:
+        agent.docker("rm", "--volumes", target)
+
+
+def backup_round_trip(service, folder):
+    kind = service.kind
+    keyring = folder / ("keys-" + kind)
+    keyring.mkdir(mode=0o700)
+    keyfile = agent.HOME / "backup-recipient.asc"
+    check(not keyfile.exists() and agent.HOME.parent == folder, "Not a disposable key directory")
+    gpg = ["gpg", "--no-options", "--homedir", str(keyring), "--batch", "--pinentry-mode", "loopback",
+           "--passphrase", ""]
+    try:
+        subprocess.run([*gpg, "--quick-generate-key", "Vena backup lab", "rsa2048", "encr", "1d"],
+                       capture_output=True, check=True)
+        keyfile.write_bytes(subprocess.check_output([*gpg, "--armor", "--export"], stderr=subprocess.DEVNULL))
+        report = action(kind, "backup")
+        tag = next(r["backup"] for r in report["services"] if r["id"] == kind)
+        snapshot = agent.HOME / "backups" / tag
+        check(all(p.suffix == ".gpg" for p in snapshot.iterdir()), "Unexpected plaintext in backup")
+        destination = folder / ("restored-" + kind)
+        check(backup.recover(snapshot, destination, keyring) == kind, "Wrong recovered service")
+        try:
+            backup.recover(snapshot, destination, keyring)
+        except FileExistsError:
+            pass
+        else:
+            raise RuntimeError("Existing recovery destination was accepted")
+        check(json.loads((destination / (kind + ".json")).read_text()) == vars(service), "Wrong manifest")
+        row = service.inspect()
+        check(service.status(row) == "Stopped", "Service started during recovery")
+        count = 0
+        for name, target in agent.VOLUMES[kind].items():
+            actual = restored_contents(row["Image"], destination / (name + ".tar"))
+            with subprocess.Popen(["/usr/bin/docker", "--host", agent.SOCKET, "cp", "-a",
+                                   row["Id"] + ":" + target + "/.", "-"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as cp:
+                expected = archive_contents(cp.stdout)
+                cp.stdout.read()
+                check(cp.wait(timeout=10) == 0 and actual == expected, "Restored files differ")
+            count += len(expected)
+        check(count, "No service files found")
+        encrypted = snapshot / (next(iter(agent.VOLUMES[kind])) + ".tar.gpg")
+        with encrypted.open("ab") as archive:
+            archive.write(b"x")
+        try:
+            backup.recover(snapshot, folder / "reject", keyring)
+        except backup.InvalidBackup:
+            pass
+        else:
+            raise RuntimeError("Corrupted test file accepted")
+        print(kind, count, "files restored offline and matched. Damaged copy refused.", flush=True)
+    finally:
+        subprocess.run(["gpgconf", "--homedir", str(keyring), "--kill", "all"], check=True)
+        keyfile.unlink(missing_ok=True)
 
 
 def guard_state(row):
@@ -109,7 +201,7 @@ def test_delivery():
         agent.docker("network", "rm", net)
 
 
-def exercise(guard=False, delivery=False):
+def exercise(guard=False, delivery=False, backups=False):
     with tempfile.TemporaryDirectory(prefix="vena-lab-") as folder:
         agent.HOME = Path(folder) / "operator"
         reserved = {}
@@ -139,6 +231,8 @@ def exercise(guard=False, delivery=False):
                 services[kind] = ready(s)
                 action(kind, "stop")
                 check(s.status(s.inspect()) == "Stopped", "Stop failed")
+                if backups:
+                    backup_round_trip(s, Path(folder))
                 action(kind, "start")
                 check(ready(s) == services[kind], "Identity changed on start")
                 action(kind, "restart")
@@ -170,5 +264,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--include-guard", action="store_true")
     parser.add_argument("--delivery", action="store_true")
+    parser.add_argument("--backups", action="store_true")
     args = parser.parse_args()
-    exercise(args.include_guard or args.delivery, args.delivery)
+    exercise(args.include_guard or args.delivery or args.backups, args.delivery, args.backups)

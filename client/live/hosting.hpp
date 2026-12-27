@@ -99,7 +99,7 @@ static void hostingTask(Job job){
     request="{\"op\":\"address\""+service+"}";
  }else{
     const char* verbs[]={"install","stop","start","restart","retry"};
-    change=service+",\"action\":"+json(verbs[op-71]);
+    change=service+",\"action\":"+json(op==78?"backup":verbs[op-71]);
     if(op==71&&kind!="guard"){
        auto sep=job.body.find('|');
        if(!sep||sep==string::npos||sep>253)return done("Enter a hostname.");
@@ -119,6 +119,9 @@ static void hostingTask(Job job){
  if(job.ref!="operator@lab.invalid")return done("Check your SSH key and known host.");
  if(op==70)reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"smp","name":"chat.example.org","state":"Listening","port":5223,"quota":0},{"id":"guard","name":"127.0.0.1","port":18473,"state":"Responding","quota":0}]})";
  else if(op==71)reply=R"({"ok":true,"action":"install","service":"xftp","quota":5,"name":"files.example.org","ipv4":"192.0.2.5","port":443,"ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
+ else if(op==78&&kind=="guard")reply=R"({"ok":true,"action":"backup","service":"guard","name":"127.0.0.1","port":18473,"recipient":"0123456789ABCDEF0123456789ABCDEF01234567","ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
+ else if(op==76&&kind=="guard"&&request.find("\"backup\"")!=string::npos)
+    reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"guard","name":"127.0.0.1","port":18473,"state":"Stopped","quota":0,"backup":"guard-20260117T124549Z-bf4b9a0d6b"}]})";
  else if(op==76)reply=R"({"ok":false,"error":"Plan changed. Review again."})";
  else return done("Test request refused.");
 #else
@@ -151,6 +154,14 @@ static void hostingTask(Job job){
        Row r;r.text[0]=field(obj,"id");r.text[1]=field(obj,"name");r.text[2]=field(obj,"state");
        r.text[3]=number(obj,"port");r.text[4]=number(obj,"quota");
        if(!hostService(r.text[0])||r.text[1].size()>253||r.text[2].size()>24)return done("Check the service.");
+       auto tag=field(obj,"backup");
+       auto offset=r.text[0].size()+1;
+       if(tag.size()==offset+27&&tag.rfind(r.text[0]+"-",0)==0){
+          auto date=tag.substr(offset,16);
+          if(date[8]=='T'&&date[15]=='Z'&&date.find_first_not_of("0123456789TZ")==string::npos){
+             r.text[5]=date.substr(0,4)+"-"+date.substr(4,2)+"-"+date.substr(6,2)+"  "+date.substr(9,2)+":"+date.substr(11,2)+" UTC";
+          }
+       }
        e.rows.push_back(std::move(r));
     }
  }else if(op==77){
@@ -164,6 +175,15 @@ static void hostingTask(Job job){
     auto ticket=field(data,"ticket"),until=number(data,"until");
     if(ticket.size()!=64||!digits(until)||field(data,"service")!=kind)return done("Check the plan.");
     h.text[2]=ticket;h.text[3]=field(data,"name");h.text[4]=field(data,"ipv4");
+    if(op==78){
+       auto fp=field(data,"recipient");
+       if(field(data,"action")!="backup"||(fp.size()!=40&&fp.size()!=64)||
+          fp.find_first_not_of("0123456789ABCDEF")!=string::npos)return done("Check the backup key.");
+       for(size_t i=0;i<fp.size();i+=4){
+          if(i)h.text[6]+=" ";
+          h.text[6]+=fp.substr(i,4);
+       }
+    }
     h.num[1]=(int)yyjson_get_uint(get(data,"port"));
     h.num[2]=(int)yyjson_get_uint(get(data,"quota"));
     reviewed={job.ref,kind,ticket,"{\"op\":\"apply\""+change+",\"ticket\":"+json(ticket)+",\"until\":"+until+"}"};

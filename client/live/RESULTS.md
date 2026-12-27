@@ -46,6 +46,8 @@ The lab supplies file paths in place of the Windows picker. It checks dispatch, 
 
 ## Hosting in Settings
 
+The Windows fixture shows the operator login and recipient fingerprint for a stopped service. Enter performed no backup. An explicit click with a simulated successful response showed the UTC backup time and left the service stopped. The Linux operator was tested separately in the [offline recovery drill](../../hosting/README.md#recover-offline).
+
 The disposable `--people` flow uses fixture responses with networking and clipboard export disabled for Hosting. It checks invalid logins, a status response, a Files plan, cancelling back to the entered domain, ignoring Enter at confirmation and refusing a changed plan. Desktop dark and compact light layouts were inspected down to 345 × 490.
 
 A separate Windows run used the native SSH worker with test-only identity, port and known-hosts options. A loopback SSH endpoint accepted the temporary key and routed only status and a local SMP installation plan to the Linux operator. Both returned to the Blood UI. The [Docker exercise](../../hosting/README.md#verification) checked actual changes separately. Applying changes through a remote SSH server, public reachability and clipboard export remain unverified.

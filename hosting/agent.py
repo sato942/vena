@@ -244,14 +244,27 @@ def exclusive():
         yield
 
 
+def last_backup(kind):
+    backups = HOME / "backups"
+    if not backups.is_dir() or backups.is_symlink():
+        return ""
+    return max((p.name for p in backups.glob(kind + "-*")
+                if re.fullmatch(kind + r"-\d{8}T\d{6}Z-[a-f0-9]{10}", p.name)
+                and p.is_dir() and not p.is_symlink() and (p / "manifest.gpg").is_file()), default="")
+
+
 def overview():
     result = preflight()
     services = []
     for kind in PORTS:
         s = load(kind)
         if s:
-            services.append({"id": kind, "name": s.name, "quota": s.quota, "port": BIND[kind],
-                             "state": s.status(s.inspect())})
+            entry = {"id": kind, "name": s.name, "quota": s.quota, "port": BIND[kind],
+                     "state": s.status(s.inspect())}
+            latest = last_backup(kind)
+            if latest:
+                entry["backup"] = latest
+            services.append(entry)
     return dict(result, services=services)
 
 
@@ -286,6 +299,26 @@ def check_port(service):
             raise Check("This port is in use.") from None
 
 
+def backup_tools():
+    # The operator runs with -I. Load only the reviewed sibling, never sys.path.
+    from runpy import run_path
+    path = SOURCE / "hosting" / "backup.py"
+    require(path.is_file() and path.resolve() == path, "Check the Vena backup tool.")
+    return run_path(str(path))
+
+
+def check_stopped(service, spec):
+    row = service.inspect()
+    require(row and row["Id"] == spec["container"] and row["State"]["Status"] == "exited"
+            and row["State"]["StartedAt"] == spec["started"]
+            and row["State"]["FinishedAt"] == spec["finished"], "Service changed. Review again.")
+    for volume, target in VOLUMES[service.kind].items():
+        require(not any(m["Destination"].startswith(target + "/") for m in row["Mounts"]),
+                "Unexpected nested storage.")
+        require(not docker("ps", "--filter", "volume=" + service.project + "_" + volume, "-q"),
+                "Stop other users of this storage.")
+
+
 def plan(request):
     kind = request["service"]
     action = request.get("action")
@@ -297,15 +330,24 @@ def plan(request):
         service = Service(kind, request.get("name", "127.0.0.1"), request.get("quota", 0),
                           "vena_" + "0"*20)
     else:
-        require(service and action in ("start", "restart", "stop", "retry"))
+        require(service and action in ("start", "restart", "stop", "retry", "backup"))
         row = service.inspect()
         if action == "retry":
             require(row is None, "Refresh Hosting.")
         else:
             require(row is not None, "Refresh Hosting.")
-            require((action == "start") == (service.status(row) == "Stopped"), "Refresh Hosting.")
+            require((action in ("start", "backup")) == (service.status(row) == "Stopped"), "Refresh Hosting.")
             spec.update(container=row["Id"], started=row["State"]["StartedAt"],
                         status=row["State"]["Status"])
+            if action == "backup":
+                require(spec["status"] == "exited", "Run this service before backing it up.")
+                spec["finished"] = row["State"]["FinishedAt"]
+                spec["previous"] = last_backup(kind)
+                check_stopped(service, spec)
+                try:
+                    spec["recipient"] = backup_tools()["fingerprint"](HOME)
+                except Exception:
+                    raise Check("Check GnuPG and backup-recipient.asc on this host.") from None
         spec["project"] = service.project
     if action in ("install", "retry"):
         require(service.quota + (3 if kind == "guard" else 2) <= space["free"],
@@ -363,6 +405,14 @@ def dispatch(request):
             if kind == "guard":
                 args.append("--build")
             s.compose(*args, timeout=480, reviewed=spec["image"])
+        elif action == "backup":
+            try:
+                backup_tools()["create"](HOME, dataclasses.asdict(s), VOLUMES[kind], spec["container"],
+                                          spec["recipient"], lambda: check_stopped(s, spec))
+            except Check:
+                raise
+            except Exception:
+                raise Check("Backup failed. Check key, disk space and stopped service.") from None
         else:
             docker(action, spec["container"], timeout=90, error="Check the service and refresh.")
         return overview()

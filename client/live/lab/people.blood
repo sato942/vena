@@ -598,6 +598,24 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.box!=71 || d.hosting.note!="Plan changed. Review again." {return 95}
     let _=Lab.step(96)
+    d.hosting.guard.status="Stopped"
+    dispatch(mut d,905)
+    frame(mut d)
+    if Win.click(915,0)!=915 {return 241}
+    dispatch(mut d,915)
+    wait_update(mut d)
+    if d.box!=74 || d.hosting.op!=78 || d.hosting.recipient.len()!=49 {return 242}
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.hosting.busy!=0 || d.box!=74 {return 243}
+    let _=Lab.step(170)
+    dispatch(mut d,913)
+    wait_update(mut d)
+    if d.box!=71 || d.hosting.guard.backup!="2026-01-17  12:45 UTC" {return 244}
+    dispatch(mut d,905)
+    frame(mut d)
+    let _=Lab.step(171)
+    dispatch(mut d,69)
     dispatch(mut d,69)
     if d.box!=40 {return 96}
     dispatch(mut d,70)

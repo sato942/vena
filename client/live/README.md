@@ -71,6 +71,8 @@ Vena protects the four choices with Windows user protection in `network.prefs` a
 
 Open **Settings → Hosting** to check a [prepared Linux server](../../hosting/README.md#prepare-one-host). Enter your SSH login, choose **Check host**, then select Messaging, Files or Guard. Review the exact host, public port or local access before installing. You can start, stop and restart each service independently. Closing Settings forgets your login. The server continues to run.
 
+To [back up a service](../../hosting/README.md#back-up-a-stopped-service), prepare a public encryption certificate on the host, stop the service and choose **Back up on host**. Verify the recipient fingerprint before creating the backup. Start the service separately. Copy the encrypted folder off the host and check recovery before relying on it.
+
 ## Conversations
 
 - Press **Enter** to send. A message can be queued before the recipient is reachable. The status beside your name comes from the SimpleX engine. A receipt is not proof someone read the text.

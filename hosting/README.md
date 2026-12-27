@@ -43,9 +43,34 @@ Guard builds from [the reviewed source list](../tools/build_release.py). It star
 
 Each change receives a two-minute review. Installation checks disk space, DNS and the proposed Compose configuration again before creating anything. A stop keeps the container and volumes. Restarting Guard turns off live moderation, replies and alerts. If a connection drops, refresh before retrying. The server may have finished the change.
 
-Keep `~/.local/share/vena-host/` and all volumes together. These files identify the installed projects. Do not remove volumes, delete manifests or start another copy of a bot identity. An incomplete install with existing volumes requires manual inspection. There is no automatic replacement, upgrade or backup workflow yet.
+Keep `~/.local/share/vena-host/` and all volumes together. These files identify the installed projects. Do not remove volumes, delete manifests or start another copy of a bot identity. An incomplete install with existing volumes requires manual inspection. Automatic upgrades and replacement remain unavailable.
+
+## Back up a stopped service
+
+1. Use Python 3.11 or newer and GnuPG on Linux. From a trusted computer, export **one public** encryption certificate with `gpg --armor --export FINGERPRINT`. Keep the matching private key on your recovery computer. Verify the fingerprint separately. Install only the public export as `~/.local/share/vena-host/backup-recipient.asc` under the operator account.
+2. In **Settings → Hosting**, choose the service and stop it when downtime is acceptable. Guard starts in Preview after a restart. Stopping Messaging or Files can interrupt delivery.
+3. Choose **Back up on host**. Check the SSH login, service and full recipient fingerprint. Choose **Create backup**. The service stays stopped. Start it separately when ready.
+4. Check the new folder in `~/.local/share/vena-host/backups/`. Securely copy the whole folder off the host using a trusted administrator account. Preserve the folder name. The restricted SSH command cannot export or restore backups. A copy kept only on the same drive cannot protect against losing the host.
+
+The operator streams [Docker volume contents](https://docs.docker.com/reference/cli/docker/container/cp/) to [GnuPG with the reviewed public key](https://www.gnupg.org/documentation/manuals/gnupg/GPG-Key-related-Options.html). The encrypted manifest includes the service configuration and checksums of its encrypted volumes. The folder name reveals the service and creation time. Keep a trusted independent record of the manifest checksum. Anyone with the public certificate could create a new encrypted archive. Recover only copies from a trusted source.
+
+Allow space for a complete copy, including uploaded files, and at least 512 MiB of headroom on the backup drive. The operator limits output and allows about 450 seconds to copy data. Large volumes may exceed this window. If the connection breaks, inspect the host before retrying. Only complete directories appear in Hosting. A partial folder is not a recovery point. There is no automatic retention policy.
+
+### Recover offline
+
+On the trusted recovery computer, verify the manifest against your independent record. With the private key available to GnuPG, run this command from the repository. Choose a **new** destination on protected storage.
+
+```sh
+python3 -I -B hosting/backup.py /path/to/BACKUP_FOLDER /path/to/NEW_DIRECTORY
+```
+
+The command checks the encrypted volume checksums, decrypts the files and checks archive paths and types. It leaves a service JSON file and one plaintext tar archive per volume in a private directory. It does not talk to Docker or activate a profile. Keep the recovered files private.
+
+For a recovery drill, restore each archive with `docker cp -a - CONTAINER:/restore < VOLUME.tar` into a **new, empty** volume mounted at `/restore` on a never-started, network-disabled container. Use a separate empty volume for each archive. Compare the recovered identity and files against trusted records. [The lab](lab.py) demonstrates this without activating any recovered service. A production cutover is still manual. Keep the original stopped and intact, check the age of the backup and never operate two copies of a Guard identity.
 
 ## Verification
+
+`python3 -B hosting/lab.py --backups --delivery` also creates disposable GnuPG keys, tests encrypted copies of all three stopped services and imports recovered archives into fresh, isolated volumes. The Debian 13 run compared contents, owners and modes for 53 Messaging files, 49 Files service files and 3 Guard files. Every recovery container remained in the created state. Altered archives and attempts to reuse a recovery directory were refused. The original disposable services then restarted and passed delivery. This exercise used small volumes and an empty Guard inbox. Remote SSH backup, large uploads and an active cutover to restored volumes remain untested.
 
 Run `python3 -B -m unittest -q hosting.test_agent` from the repository root. For a real disposable Docker exercise, run `python3 -B hosting/lab.py --include-guard`. This downloads images and dependencies as needed and creates a temporary Guard identity with real SimpleX connectivity. It uses random loopback ports and temporary manifests. It removes its own test projects, volumes and local Guard image. Pulled base images and build cache can remain.
 
