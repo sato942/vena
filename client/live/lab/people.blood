@@ -2,6 +2,26 @@
 pub extern service Lab {
     fn step(mode:i32) -> i32 = "vena_fixture"
     fn peer(mode:i32) -> i32 = "vena_peer"
+    fn sample(count:i32,turn:i32) -> i32 = "vena_sample"
+}
+priv fn bench_list(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    for pass in 0..3 {
+        let count:i32=match pass {0=>100,1=>1000,_=>5000}
+        for j in 0..61 {
+            let _=Lab.sample(count,j.to_i32())
+            drain(mut d)
+            if Lab.sample(-count,j.to_i32())==0 || d.rooms.len()!=count.to_u64() {return 41}
+            let idx=locate(d,"#78")
+            if idx>=d.rooms.len() {return 42}
+            if j==0 {
+                d.rooms[idx].draft="keep me"
+                d.rooms[idx].reply="96"
+                d.rooms[idx].offset=127
+            }
+            if d.rooms[idx].draft!="keep me" || d.rooms[idx].reply!="96" || d.rooms[idx].offset!=127 {return 43}
+        }
+    }
+    0
 }
 priv fn wait_update(mut d:Desk) needs { Win,Chat,Lab } {
     for i in 0..1500 {
@@ -184,6 +204,11 @@ pub fn main() -> u8 {
     provide { Win,Chat,Lab } {
         if Win.open()==0 {return 1}
         let d=Desk {rooms:[],posts:[],people:[],contacts:[],buffer:Vec.filled(16384,0)}
+        if Lab.sample(0,0)==1 {
+            let result=bench_list(mut d)
+            let _=Win.close()
+            return result
+        }
         Chat.start()
         let code=test_flow(mut d)
         let _=Lab.peer(3)

@@ -35,6 +35,9 @@ pub extern service Win {
 
 pub fn input() -> str needs { Win } {
     let buf: Vec<u8> = Vec.filled(16384, 0)
+    buffered_input(mut buf)
+}
+pub fn buffered_input(mut buf:Vec<u8>) -> str needs { Win } {
     let size = Win.get(mut buf).to_u64()
     std.text.from_utf8_slice(buf[0..size]) catch { std.Malformed => "�" }
 }

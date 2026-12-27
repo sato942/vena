@@ -5,6 +5,34 @@
 // A second, independent controller connects only to the freshly generated fixture.
 // No externally supplied address, database path or existing identity is accepted.
 static void* peer=nullptr;
+// Measure a decoded snapshot entering the actual Blood list handler. No controller or network.
+FN int vena_sample(int count,int turn){
+ static double started;
+ static std::vector<double> samples;
+ if(!arg(L"--list-bench"))return 0;
+ if(count==0)return 1;
+ if(count>0){
+    sx::Event e{3};e.rows.reserve(count);
+    for(int j=0;j<count;j++){
+       int id=(j+turn*7)%count+1;
+       sx::Row r;r.text[0]="#"+std::to_string(id);r.text[1]="Lab "+std::to_string(id);
+       r.text[2]="member";r.num[1]=id%20;
+       e.rows.push_back(std::move(r));
+    }
+    sx::publish(std::move(e));started=now();return 1;
+ }
+ auto ms=now()-started;
+ if(turn>0)samples.push_back(ms);
+ if(turn==60){
+    std::sort(samples.begin(),samples.end());
+    FILE* f=_wfopen(L"list.csv",L"a");
+    if(!f)return 0;
+    if(count==-100)fprintf(f,"chats,median_ms,p95_ms,worst_ms\n");
+    fprintf(f,"%d,%.4f,%.4f,%.4f\n",-count,samples[29],samples[56],samples.back());
+    fclose(f);samples.clear();
+ }
+ return 1;
+}
 static std::string peerRequest(const std::string& cmd){
  auto raw=sx::command(peer,cmd.c_str());
  if(!raw)return {};

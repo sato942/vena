@@ -23,7 +23,7 @@ if __name__ != "__main__":
 scripts = pathlib.Path(__file__).resolve().parent
 live = scripts.parent
 base = live.parent
-people = sys.argv[-1] in ("--people", "--people-network")
+people = sys.argv[-1] in ("--people", "--people-network", "--list-bench")
 if len(sys.argv) != 4 + int(people):
     raise SystemExit("Expected path to libs, yyjson and miniz")
 libs, yyjson, miniz = [pathlib.Path(s).resolve() for s in sys.argv[1:4]]
@@ -111,6 +111,11 @@ def build(root):
 
 def test_people(root):
     fixture = root / "fixture"
+    if sys.argv[-1] == "--list-bench":
+        subprocess.run([str(fixture / "test.exe"), "--list-bench"], cwd=fixture,
+                       creationflags=subprocess.CREATE_NO_WINDOW, timeout=120, check=True)
+        print((fixture / "list.csv").read_text(encoding="ascii"))
+        return
     cases = [("wide", []), ("small", ["--narrow", "--light"])]
     if sys.argv[-1] == "--people-network":
         cases.append(("network", ["--network"]))

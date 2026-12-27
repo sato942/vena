@@ -49,6 +49,7 @@ pub struct Desk {
     // 0 opening, 1 choose name, 2 ready, 3 failed
     phase:i32=0
     rooms:Vec<Channel>
+    indices:Map<str,u64>=Map.new<str,u64>()
     posts:Vec<Letter>
     people:Vec<Peer>
     contacts:Vec<Peer>
@@ -86,8 +87,7 @@ pub struct Desk {
     buffer:Vec<u8>
 }
 pub fn locate(d:Desk,key:str) -> u64 {
-    for i in 0..d.rooms.len() {if key==d.rooms[i].key {return i}}
-    d.rooms.len()
+    d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
 pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36}
@@ -139,14 +139,14 @@ pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
 }
 pub fn remember(mut d:Desk) needs { Win } {
     if d.phase==1 || has_field(d.box) {
-        let value=input()
+        let value=buffered_input(mut d.buffer)
         if value!=d.field {d.choice=0}
         d.field=move value
         return
     }
     let i=selected(d)
     if d.box==0 && !d.drawer && i<d.rooms.len() && d.rooms[i].access==0 && d.loaded==d.key {
-        d.rooms[i].draft=input()
+        d.rooms[i].draft=buffered_input(mut d.buffer)
     }
 }
 pub fn read(mut b:Vec<u8>,i:i32) -> str needs { Chat } {
@@ -156,6 +156,7 @@ pub fn read(mut b:Vec<u8>,i:i32) -> str needs { Chat } {
 }
 priv fn list_update(mut d:Desk) needs { Win,Chat } {
     let list:Vec<Channel>=[]
+    let indices:Map<str,u64>=Map.new()
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
         let r=Channel {key:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),
@@ -169,6 +170,7 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
             r.prior=d.rooms[old].prior.clone()
             r.offset=d.rooms[old].offset
         }
+        indices.insert(r.key.clone(),j)
         list.push(move r)
     }
     if d.shared && !d.desktop && d.rooms.is_empty() && d.key.is_empty() {
@@ -177,6 +179,7 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
         }
     }
     d.rooms=move list
+    d.indices=move indices
     if !d.key.is_empty() && selected(d)>=d.rooms.len() {activate(mut d,"")}
     if !d.nextKey.is_empty() && locate(d,d.nextKey)<d.rooms.len() {
         let key=d.nextKey.clone()

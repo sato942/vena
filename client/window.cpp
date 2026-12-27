@@ -316,7 +316,7 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM a,LPARAM b){
    int id=at(mouseX,mouseY);
    if(!hover){TRACKMOUSEEVENT ev{sizeof(ev),TME_LEAVE,h,0};TrackMouseEvent(&ev);}
    if(id!=hover){hover=id;dirty=1;}
-   SetCursor(LoadCursor(nullptr,id&&id<1000000?IDC_HAND:IDC_ARROW));
+   SetCursor(LoadCursor(nullptr,(id&&id<1000000)||id>=2000000?IDC_HAND:IDC_ARROW));
    if(msg==WM_LBUTTONDOWN){queued=id?id:2;if(id<100000||id>=400000)hover=0;}
    return 0;}
  case WM_MOUSELEAVE:if(hover){hover=0;dirty=1;}return 0;

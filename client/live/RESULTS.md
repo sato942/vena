@@ -1,4 +1,18 @@
-# Vena Personal 0.2.0 verification
+# Vena Personal verification
+
+## Chat list refresh
+
+Windows x64, Blood 0.0.23 release build. The disposable Windows lab delivers the same rotating snapshots to the live client's list handler, with one warm-up and 60 measured refreshes per size. Each turn checks that the draft, reply and scroll position stay with the same chat. The first run used the linear search in `51ee3df`. The second reused a key-to-row index throughout the session.
+
+| Chats | Median before | Median after | 95th percentile before | 95th percentile after |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 0.0141 ms | 0.0067 ms | 0.0167 ms | 0.0073 ms |
+| 1,000 | 1.0251 ms | 0.1555 ms | 1.1163 ms | 0.1940 ms |
+| 5,000 | 18.6124 ms | 0.8772 ms | 19.4470 ms | 0.9798 ms |
+
+Run `python -B lab/move.py PATH_TO_CORE PATH_TO_YYJSON PATH_TO_MINIZ --list-bench` from `client/live`. Timings start after a synthetic snapshot has been queued and end when Blood finishes applying it. They exclude engine work, network traffic, JSON decoding and painting. This benchmark opens no chat store. Full typing, rendering and memory targets remain separate measurements.
+
+## 0.2.0 verification
 
 These measurements cover the earlier standalone build. See [the 0.2.1 upgrade and linked-mode tests](LINKED.md) for the newer core. The performance measurements below have not been repeated on 0.2.1.
 

@@ -116,7 +116,7 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
         count+=1
         if count<=d.first {continue}
         if y>=h-70 {break}
-        let id=1000+i.to_i32()
+        let id=10000000+i.to_i32()
         let sel=d.rooms[i].key==d.key
         if sel || Win.hover()==id {Win.rect(82,y,231,53,9,if sel {t.select} else {t.hover})}
         face(t,93,y+9,35,d.rooms[i].name,member(d.rooms[i].key))
