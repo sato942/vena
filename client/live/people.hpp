@@ -4,9 +4,12 @@
 struct Person {
  string id,identity,name,role,status,ticket;
  bool blocked=false;
+ string contact,profile,contactProfile;
+ bool connected=false;
  bool same(const Person& other)const{
     return id==other.id && identity==other.identity && name==other.name &&
-           role==other.role && status==other.status && blocked==other.blocked;
+           role==other.role && status==other.status && blocked==other.blocked &&
+           contact==other.contact && profile==other.profile && contactProfile==other.contactProfile;
  }
 };
 static int level(const string& role){
@@ -21,12 +24,16 @@ static bool pending(const Person& p){
  return p.status=="pending_approval"||p.status=="pending_review";
 }
 static Person person(J m){
+ auto state=type(get(get(m,"activeConn"),"connStatus"));
  return {number(m,"groupMemberId"),field(m,"memberId"),field(m,"localDisplayName"),
-         field(m,"memberRole"),field(m,"memberStatus"),"",flag(m,"blockedByAdmin")};
+         field(m,"memberRole"),field(m,"memberStatus"),"",flag(m,"blockedByAdmin"),
+         number(m,"memberContactId"),number(get(m,"memberProfile"),"profileId"),number(m,"memberContactProfileId"),
+         state=="ready"||state=="sndReady"};
 }
 struct Directory {
  string ref,name;
  Person me;
+ bool direct=false,regular=false;
  std::vector<Person> people;
  // Check the active account, group and current membership before every update.
  bool fetch(const string& key){
@@ -37,6 +44,12 @@ struct Directory {
       "#"+number(info,"groupId")!=key||!yyjson_is_arr(get(g,"members")))return false;
    ref=key;name=field(info,"localDisplayName");me=person(get(info,"membership"));
    if(!active(me.status)||!digits(me.id)||!level(me.role))return false;
+   auto dm=get(get(info,"fullGroupPreferences"),"directMessages");
+   auto minimum=field(dm,"role");
+   int rank=level(me.role);
+   direct=!me.blocked&&rank>=2&&!flag(info,"useRelays")&&field(dm,"enable")=="on"&&
+       (minimum.empty()||(level(minimum)>0&&rank>=level(minimum)));
+   regular=digits(me.profile)&&me.profile==me.contactProfile;
    people.push_back(me);
    size_t i,n;J item;
    yyjson_arr_foreach(get(g,"members"),i,n,item){
@@ -47,6 +60,9 @@ struct Directory {
      people.push_back(std::move(p));
    }
    return true;
+ }
+ bool canContact(const Person& p)const{
+   return direct&&p.id!=me.id&&active(p.status)&&p.connected&&!p.blocked&&!p.identity.empty();
  }
  // 0 view, 1 block, 2 manage, 3 invitation, 4 approve, 5 approve or decline, 6 self.
  int access(const Person& p)const{
@@ -85,6 +101,10 @@ static bool listPeople(const string& ref){
     r.text[3]=pending(p)?"Request":p.status=="invited"?"Invited":
         p.blocked?"Blocked":active(p.status)?"":"Connecting";
     r.num[0]=fresh.access(p);r.num[1]=p.blocked;
+    if(p.id!=fresh.me.id&&active(p.status)){
+       r.num[2]=digits(p.contact)?1:fresh.canContact(p)?2:0;
+       r.num[3]=fresh.canContact(p)&&fresh.regular;
+    }
     e.rows.push_back(std::move(r));
  }
  roster=std::move(fresh);publish(std::move(e));return true;

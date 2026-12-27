@@ -38,6 +38,9 @@ Some links accept a first message. Leave it empty to connect without one. If the
 ## Group controls
 
 - Open **Members** in the group header or press **Ctrl U**. Search by name or select someone. The list opens beside the conversation on wide windows and over it on smaller ones. **Esc** closes the current panel.
+- Choose **Message** to request a private chat. Check which profile they’ll see and optionally add a first message. **Open chat** returns to an existing conversation. New requests need direct messages enabled for your group role.
+- For requests from another group member, review the group and sender before selecting **Accept chat**. Your [request settings](#personal-settings) can allow automatic acceptance.
+- **Invite to another group** lets you pick a group you manage and invite this person as a member. Check the destination before sending. Both groups must support this invitation and use regular memberships.
 - Select yourself to leave a group. Owners can also rename it. Select another member for the actions your role allows. Blocking affects the whole group. Removing someone keeps their existing messages. Granting ownership requires typing **OWNER**.
 - Administrators can use **Invite → Invite a contact** or **Invite → Group link**. Checking for a link makes no changes. Choose a role to create one. A role change applies to future joins through that link. Revoking a link leaves current members in place.
 
@@ -138,6 +141,8 @@ $env:BLOOD_CC = (Get-Command clang.exe).Source
 The personal client is AGPL-3.0-only. The local build includes the Vena sources, SimpleX core binaries, yyjson, miniz and their notices. This is a private evaluation build. Review corresponding upstream source and redistribution requirements before any public release.
 
 From this directory, run `python -B lab/move.py PATH_TO_CORE PATH_TO_YYJSON PATH_TO_MINIZ --people` to build a separate, hidden test client. It uses a fresh disposable store and checks both themes, finding yourself, preserving a draft, renaming a group, refusing an outdated confirmation and leaving. Replace `--people` with `--people-network` to also exercise links, an invitation between two disposable profiles, role changes, blocking, unblocking and removal. That option makes real relay connections. Omitting the flag runs the separate [migration test](MIGRATION.md).
+
+Use `--members-network` for [member contacts](RESULTS.md#member-contacts) in both directions, cross-group invitations and a change to the direct message policy. Each direction creates a fresh pair of profiles on real relays.
 
 Use `--files-network` for [file transfers](RESULTS.md#file-transfers) between two disposable profiles. The lab supplies its own paths and sends random bytes over real relays.
 

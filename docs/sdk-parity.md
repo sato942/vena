@@ -30,7 +30,7 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Groups | Available | `APIListMembers` `APIJoinGroup` `APILeaveGroup` | Join, browse the roster and leave. |
 | Create and edit | Partial | `APINewGroup` `APIUpdateGroupProfile` | Create a regular group and rename it as owner. Missing incognito and most profile fields. |
 | Membership | Partial | `APIAddMember` `APIAcceptMember` `APIMembersRole` `APIBlockMembersForAll` `APIRemoveMembers` | Invite or approve as member. Single role, block and removal changes. No batch operations or removal with messages. |
-| Member contacts | Open | `APIAddMemberViaGroup` `APICreateMemberContact` `APISendMemberContactInvitation` | Cross-group invitations and direct contacts from another group. |
+| Member contacts | Partial | `APIAddMemberViaGroup` `APICreateMemberContact` `APISendMemberContactInvitation` | Invite to another group as Member, request a chat with optional text, accept an incoming request or reopen a contact. Other invitation roles, non-text greetings and recovery testing remain. |
 | Group links | Available | `APICreateGroupLink` `APIGroupLinkMemberRole` `APIDeleteGroupLink` `APIGetGroupLink` | Inspect, create, change initial role and revoke. |
 | Channels and domains | Open | `APINewPublicGroup` `APIGetGroupRelays` `APIAddGroupRelays` `APIAllowRelayGroup` `APIVerifyGroupDomain` | Relay-backed channels and group domain verification. Previously deferred, still included in the inventory. |
 | Metadata and services | Open | `APISetGroupCustomData` `APISetContactCustomData` `APISendServiceResponse` | Integration data and service replies. |
@@ -39,6 +39,7 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 
 ## Verification boundaries
 
+- [Member contact checks](../client/live/RESULTS.md#member-contacts) cover two-way direct requests, first-message receipt, an invitation to a second group and policy changes after connecting. Incoming acceptance uses the native core’s separate `/_accept member contact` command.
 - [Network checks](../client/live/RESULTS.md#network-settings) verified persistence, rollback and refusal to start with damaged preferences. Server configuration is distinct from confirmed traffic routing.
 - [Directories and removal](../client/live/RESULTS.md#chat-details-and-directories) cover the tested permissions, archived chats, group roles and confirmation behavior. Untested variants include peer notification, ending a group with other members and the remaining feature policies.
 

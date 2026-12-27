@@ -165,7 +165,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.phase!=2 {return}
     let i=selected(d)
     let key=d.key.clone()
-    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=53 && d.box!=84 && d.box!=85 && d.box!=105 &&
+    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=38 && d.box!=53 && d.box!=84 && d.box!=85 && d.box!=105 &&
         (d.box<60 || d.box>68) {d.info="";return}
     if d.box>=40 && d.box<50 && (id==2 || id==69) {
         if d.box==40 || id==2 {dismiss(mut d);d.info=""}
@@ -270,7 +270,11 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     } else if i<d.rooms.len() && !d.drawer {
         if id==11 {d.rooms[i].offset=0;let _=command(mut d,9,"","","")}
         else if id==17 && d.rooms[i].manage {popup(mut d,17)}
-        else if id==18 && d.rooms[i].access>=2 {submit(mut d,6,key,"","")}
+        else if id==18 && d.rooms[i].access==4 && !d.shared && d.loaded==key {
+            let group=d.rooms[i].origin.clone()
+            submit(mut d,105,key,group,"")
+        }
+        else if id==18 && (d.rooms[i].access==2 || d.rooms[i].access==3) {submit(mut d,6,key,"","")}
         else if id==40 && d.rooms[i].access==3 {popup(mut d,30)}
         else if id==19 {reset_edit(mut d.rooms[i])}
         else if id==24 {let _=command(mut d,14,key,"","")}

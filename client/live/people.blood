@@ -8,6 +8,8 @@ pub struct Peer {
     state:str
     access:i32
     blocked:bool
+    message:i32=0
+    via:bool=false
 }
 pub fn peer_count(h:i32) -> i32 {larger(1,(h-81)/51)}
 pub fn toggle_people(mut d:Desk) needs { Win,Chat } {
@@ -26,16 +28,42 @@ pub fn directory_update(mut d:Desk,kind:i32) needs { Win,Chat } {
     if read(mut d.buffer,0)!=d.key {return}
     if (kind==10 && !d.panel) || (kind==11 && d.box!=25) {return}
     if kind==10 {d.power=Chat.number(0)}
+    let destination=false
+    if kind==10 {
+        for i in 0..d.rooms.len() {
+            if d.rooms[i].manage && d.rooms[i].key!=d.key {destination=true;break}
+        }
+    }
     let list:Vec<Peer>=[]
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
         list.push(Peer {ticket:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),
-            state:read(mut d.buffer,3),access:Chat.number(0),blocked:Chat.number(1)==1})
+            state:read(mut d.buffer,3),access:Chat.number(0),blocked:Chat.number(1)==1,
+            message:Chat.number(2),via:destination && Chat.number(3)==1})
     }
     if kind==11 {d.contacts=move list;return}
     d.people=move list
     d.rosterReady=true
     d.skipPeers=smaller(d.skipPeers,larger(0,d.people.len().to_i32()-peer_count(Win.height())))
+}
+pub fn member_contact_update(mut d:Desk) needs { Win,Chat } {
+    let op=Chat.number(0)
+    if d.waiting!=op {return}
+    d.waiting=0
+    if d.box!=26 || read(mut d.buffer,0)!=d.key || read(mut d.buffer,1)!=d.ticket {return}
+    if op==101 {
+        d.target=read(mut d.buffer,2)
+        popup(mut d,37)
+        return
+    }
+    d.contacts.clear()
+    for j in 0..Chat.rows().to_u64() {
+        Chat.row(j.to_i32())
+        d.contacts.push(Peer {ticket:read(mut d.buffer,0),name:read(mut d.buffer,1),
+            role:read(mut d.buffer,2),access:0,blocked:false,state:""})
+    }
+    d.choice=0
+    popup(mut d,38)
 }
 pub fn role_text(s:str) -> str {
     if s=="owner" {return "Owner"}
@@ -107,7 +135,12 @@ priv fn result_at(list:Vec<Peer>,term:str,index:i32) -> u64 {
     list.len()
 }
 priv fn open_peer(mut d:Desk,n:u64) needs { Win } {
-    if d.box==25 {
+    if d.box==38 {
+        if n>=d.contacts.len() {return}
+        d.target=d.contacts[n].name.clone()
+        d.intent=d.contacts[n].ticket.clone()
+        popup(mut d,39)
+    } else if d.box==25 {
         if n>=d.contacts.len() {return}
         d.ticket=d.contacts[n].ticket.clone()
         d.person=d.contacts[n].name.clone()
@@ -127,20 +160,26 @@ pub fn people_input(mut d:Desk,id:i32) needs { Win,Chat } {
         else if id>=2000000 {open_peer(mut d,(id-2000000).to_u64())}
         return
     }
-    if d.box==24 || d.box==25 {
+    if d.box==24 || d.box==25 || d.box==38 {
         let pos=if id==3 {0} else if id>=600 && id<=604 {id-600} else {-1}
         if id==4 || id==24 || id==25 {
             let next=larger(0,d.choice+(if id==24 || (id==4 && Win.wheel()>0) {-1} else {1}))
-            if d.box==25 {
+            if d.box!=24 {
                 if result_at(d.contacts,d.field,next)<d.contacts.len() {d.choice=next}
             } else if result_at(d.people,d.field,next)<d.people.len() {d.choice=next}
         } else if pos>=0 {
-            let n=if d.box==25 {result_at(d.contacts,d.field,d.choice+pos)} else {result_at(d.people,d.field,d.choice+pos)}
+            let n=if d.box!=24 {result_at(d.contacts,d.field,d.choice+pos)} else {result_at(d.people,d.field,d.choice+pos)}
             open_peer(mut d,n)
         }
         return
     }
     if d.box==26 {
+        if id==1120 || id==1121 {
+            let key=d.key.clone()
+            let ticket=d.ticket.clone()
+            submit(mut d,if id==1120 {101} else {103},key,"",ticket)
+            return
+        }
         if id==49 {
             let i=selected(d)
             if i>=d.rooms.len() {return}
@@ -154,6 +193,11 @@ pub fn people_input(mut d:Desk,id:i32) needs { Win,Chat } {
         if intent.is_empty() {return}
         d.intent=intent.clone()
         popup(mut d,28)
+    } else if (d.box==37 || d.box==39) && id==58 {
+        let key=d.key.clone()
+        let ticket=d.ticket.clone()
+        let value=if d.box==37 {d.field.trim()} else {d.intent.clone()}
+        submit(mut d,if d.box==37 {102} else {104},key,value,ticket)
     } else if d.box==27 && id>=51 && id<=56 {
         d.intent=role_key(id-50)
         popup(mut d,if id==56 {29} else {28})
@@ -189,7 +233,8 @@ priv fn results(t:Paint,list:Vec<Peer>,d:Desk,x:i32,y:i32,w:i32) needs { Win } {
         let n=result_at(list,d.field,d.choice+j.to_i32())
         if n>=list.len() {
             if j==0 {
-                let empty=if d.waiting==17 {"Loading…"} else if d.box==25 && list.is_empty() {"No connected contacts"} else {"No matches"}
+                let empty=if d.waiting==17 {"Loading…"} else if d.box==25 && list.is_empty() {"No connected contacts"}
+                    else if d.box==38 && list.is_empty() {"No other groups you can invite to"} else {"No matches"}
                 mid(x,y+40,w,15,t.soft,empty)
             }
             break
@@ -202,6 +247,12 @@ priv fn member_options(t:Paint,p:Peer,x:i32,y:i32,w:i32) needs { Win } {
     let role=role_text(p.role)
     let state=p.state.clone()
     label(x,y,w,114,t.soft,if state.is_empty() {role.clone()} else {"$role · $state"})
+    let offset=y
+    if p.message!=0 {
+        action(t,x,offset+48,w,1120,if p.message==1 {"Open chat"} else {"Message"},true)
+        offset+=50
+    }
+    if p.via {action(t,x,offset+48,w,1121,"Invite to another group",false);offset+=50}
     if a==6 {
         let top=y+48
         if p.role=="owner" {action(t,x,top,w,49,"Rename group",false);top+=50}
@@ -210,14 +261,14 @@ priv fn member_options(t:Paint,p:Peer,x:i32,y:i32,w:i32) needs { Win } {
         action(t,x,y+48,w,45,"Approve as member",true)
         if a==5 {action(t,x,y+98,w,44,"Decline request",false)}
     } else if a>0 {
-        let top=y+48
+        let top=offset+48
         if a>=2 {action(t,x,top,w,41,"Change role",false);top+=50}
         if a!=3 {
             action(t,x,top,w,if p.blocked {43} else {42},if p.blocked {"Unblock for everyone"} else {"Block for everyone"},false)
             top+=50
         }
         if a>=2 {action(t,x,top,w,44,if a==3 {"Withdraw invitation"} else {"Remove from group"},false)}
-    } else {action(t,x,y+48,w,2,"Close",false)}
+    } else if offset==y {action(t,x,y+48,w,2,"Close",false)}
 }
 priv fn confirm_label(d:Desk) -> str {
     let k=d.intent.clone()
@@ -254,12 +305,15 @@ pub fn people_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let k=d.box
     let i=selected(d)
     if i>=d.rooms.len() {return}
-    let search=k==24 || k==25
+    let search=k==24 || k==25 || k==38
     let n=find_peer(d.people,d.ticket)
     let bw=smaller(w-32,416)
     let bh:i32=if search {421} else if k==33 || k==35 {320} else if k==27 {117+d.power*48} else if k==26 && n<d.people.len() {
-        match d.people[n].access {2=>318,3=>270,5=>270,6=>if d.people[n].role=="owner" {270} else {222},_=>222}
-    } else if k==29 {324} else {260}
+        let p=d.people[n]
+        let extra:i32=(if p.message!=0 {50} else {0})+(if p.via {50} else {0})
+        let size:i32=match p.access {2=>318,3=>270,5=>270,6=>if p.role=="owner" {270} else {222},_=>222}
+        if p.access==0 && extra>0 {size+extra-50} else {size+extra}
+    } else if k==29 || k==37 {324} else if k==39 {282} else {260}
     let x=(w-bw)/2
     let y=(h-bh)/2
     let a=x+21
@@ -269,10 +323,28 @@ pub fn people_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     Win.rect(x,y,bw,bh,14,t.bg)
     Win.hit(x,y,bw,bh,99)
     let title=match k {24=>"Find a member",25=>"Invite a contact",26=>d.person.clone(),27=>"Change role",30=>"Decline request?",
-        33=>"Create group link",34=>"Revoke link?",35=>"Change link role",36=>"Rename group",_=>confirm_label(d)}
+        33=>"Create group link",34=>"Revoke link?",35=>"Change link role",36=>"Rename group",
+        37=>"Request a chat",38=>"Choose a group",39=>"Invite as member?",_=>confirm_label(d)}
     label(a,y+15,len-31,120,t.ink,title)
     button(t,x+bw-48,y+13,2,14,false)
     label(a,y+48,len,114,t.accent,d.rooms[i].name)
+    if k==37 || k==39 {
+        label(a,y+79,len,117,t.ink,d.person)
+        if k==37 {
+            label(a,y+111,len,14,t.soft,"They’ll see your group profile")
+            label(a,y+133,len,115,t.body,d.target)
+            input_box(t,a,y+170,len,"First message (optional)",37,d.field)
+            if !d.info.is_empty() {label(a,y+225,len,214,t.accent,d.info)}
+        } else {
+            label(a,y+112,len,14,t.soft,"Invite to")
+            label(a,y+135,len,117,t.ink,d.target)
+            label(a,y+173,len,214,t.soft,"They’ll see this group’s name and can choose to join.")
+        }
+        action(t,a,y+bh-60,78,2,"Cancel",false)
+        let caption=if k==37 {"Send request"} else {"Send invitation"}
+        action(t,a+86,y+bh-60,len-86,58,if d.waiting!=0 {"Sending…"} else {caption},true)
+        return
+    }
     if k==33 || k==35 {
         label(a,y+82,len,214,t.soft,if k==33 {"Choose a role to create a new invitation link."} else {"Only future joins using this link will change."})
         for j in 1..4 {
@@ -291,8 +363,8 @@ pub fn people_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         return
     }
     if search {
-        input_box(t,a,y+82,len,if k==25 {"Contact name"} else {"Member name"},k,d.field)
-        if k==25 {results(t,d.contacts,d,a,y+146,len)} else {results(t,d.people,d,a,y+146,len)}
+        input_box(t,a,y+82,len,if k==38 {"Group name"} else if k==25 {"Contact name"} else {"Member name"},k,d.field)
+        if k!=24 {results(t,d.contacts,d,a,y+146,len)} else {results(t,d.people,d,a,y+146,len)}
         if !d.info.is_empty() {label(a,y+394,len,13,t.accent,d.info)}
         return
     }

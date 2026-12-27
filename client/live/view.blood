@@ -352,7 +352,7 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
         Win.rect(x+21,y-14,tw+54,1,0,t.line)
     }
     if d.posts.is_empty() {
-        let text=if r.access==2 || r.access==3 {"Invitation"} else if d.loaded!=d.key {"Opening…"} else if d.shared && !d.desktop {"Try sending a message from either window."} else {"No messages yet"}
+        let text=if r.access>=2 {"Invitation"} else if d.loaded!=d.key {"Opening…"} else if d.shared && !d.desktop {"Try sending a message from either window."} else {"No messages yet"}
         mid(x,larger(72,h/2-62),w-x,118,t.soft,text)
     }
     if n==0 && d.older && y>=81 {
@@ -369,7 +369,12 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     let bx=x+19
     let bw=w-x-38
     if !can {
-        if r.access==3 {
+        if r.access==4 {
+            let idx=locate(d,r.origin)
+            let via=if idx<d.rooms.len() {let group=d.rooms[idx].name.clone();"Via $group"} else {"Group member"}
+            label(bx,h-56,bw-140,114,t.soft,via)
+            action(t,bx+bw-132,h-65,132,18,if d.waiting==105 {"Connecting…"} else {"Accept chat"},true)
+        } else if r.access==3 {
             action(t,bx,h-65,101,40,"Decline",false)
             action(t,bx+111,h-65,bw-111,18,"Accept contact",true)
         } else if r.access==2 {

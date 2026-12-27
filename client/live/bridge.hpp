@@ -268,6 +268,13 @@ static Row describe(J info){
    r.text[0]="@"+number(c,"contactId");r.text[1]=field(c,"localDisplayName");
    r.num[0]=!archived&&(status=="ready"||status=="sndReady")?0:1;
    r.text[2]=archived?"History only":r.num[0]?"Connecting":"Direct message";
+#ifndef VENA_SHARED
+   auto invite=get(c,"groupDirectInv");
+   auto group=number(invite,"fromGroupId_");
+   if(invite&&state=="active"&&status=="prepared"&&!flag(invite,"groupDirectInvStartedConnection")&&digits(group)){
+      r.num[0]=4;r.text[2]="Chat request";r.text[5]="#"+group;
+   }
+#endif
  }else if(kind=="contactRequest"){
    auto c=get(info,"contactRequest");
    r.text[0]="?"+number(c,"contactRequestId");r.text[1]=field(c,"localDisplayName");
@@ -464,6 +471,7 @@ static bool validLink(const string& link){
 #include "item.hpp"
 #include "connect.hpp"
 #include "catalog.hpp"
+#include "member_contact.hpp"
 #endif
 static bool handle(const Job& job){
  int op=job.op;
@@ -484,6 +492,7 @@ static bool handle(const Job& job){
  if(op==4||op==89||op==90)return connectionAction(job);
  if(op>=91&&op<=97)return catalogRequest(job);
  if(op>=98&&op<=100)return networkRequest(job);
+ if(op>=101&&op<=105)return memberContactAction(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){

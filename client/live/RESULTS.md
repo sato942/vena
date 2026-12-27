@@ -1,5 +1,17 @@
 # Vena Personal verification
 
+## Member contacts
+
+The `--members-network` lab joined a group through a link, starting without a direct connection. Both scenarios used fresh Windows 7.1.7.0 stores and real relays.
+
+- Outgoing. An ordinary member invited the group owner to a second group they owned. The peer saw a pending invitation to that group. The sender then requested a direct chat. The peer accepted, verified the first message and connected.
+- Incoming. A separate peer requested a chat. The native client showed the sender, group and message before accepting. Both controllers reported a usable connection.
+- In each case the group owner then disabled new direct messages. The existing chat still opened from Members and the group draft survived. The worker refused a cross-group invitation request dispatched after the control disappeared. A separate core check rejected new contact creation under the default disabled policy.
+
+The narrow light run also substituted an expired destination choice and verified refusal. The flows passed at 1380 × 894 and 420 × 820, then again with reduced windows including 345 × 490. The checks use synthetic input and offscreen rendering. The screenshots omit text in native edit controls.
+
+The destination role is Member. Acceptance of the second group invitation, Incognito, automatic acceptance, recovery from an interrupted send and every combination of roles have not been verified here.
+
 ## Network settings
 
 The standalone 7.1.7.0 core accepted `/_network` and returned the changed option from `/network`. Reopening that disposable store in a new controller lost the change. Vena now saves four choices and applies them before `/_start`.

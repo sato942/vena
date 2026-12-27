@@ -32,6 +32,7 @@ static int sampleTranscript(){
 // Measure a decoded snapshot entering the actual Blood list handler. No controller or network.
 FN int vena_sample(int count,int turn){
  static HANDLE networkFile=INVALID_HANDLE_VALUE;
+ if(count==0&&turn==15)return arg(L"--outgoing")?1:arg(L"--incoming")?2:0;
  if(count==0&&turn==13){
     networkFile=CreateFileW((sx::folder+sx::netFile).c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
     return networkFile!=INVALID_HANDLE_VALUE;
@@ -166,11 +167,74 @@ static int incomingSample(){
  }
  return id.empty()?5:6;
 }
+static int checkMemberContact(int step){
+ using namespace sx;
+ auto value=[](string cmd,auto readValue){
+    auto raw=command(peer,cmd.c_str());
+    if(!raw)return string{};
+    auto doc=yyjson_read(raw,strlen(raw),0);releaseResult(raw);
+    if(!doc)return string{};
+    auto result=readValue(get(yyjson_doc_get_root(doc),"result"));
+    yyjson_doc_free(doc);return result;
+ };
+ if(step==12){
+    if(peerRequest("/_group 1 {\"displayName\":\"Print Room\",\"fullName\":\"\",\"groupPreferences\":{\"directMessages\":{\"enable\":\"on\"}}}")!="groupCreated")return 0;
+    auto url=value("/_create link #1 member",[](J r){
+       auto links=get(get(r,"groupLink"),"connLinkContact");
+       auto shortLink=field(links,"connShortLink");
+       return shortLink.empty()?field(links,"connFullLink"):shortLink;
+    });
+    if(url.empty())return 0;
+    vena_put(url.data(),url.size());eraseSecret(url);
+    return 1;
+ }
+ if(step==14){
+    auto id=value("/_members #1",[](J r){
+       auto list=get(get(r,"group"),"members");
+       return yyjson_arr_size(list)==1?number(yyjson_arr_get_first(list),"groupMemberId"):"";
+    });
+    if(!digits(id))return 0;
+    auto target=value("/_create member contact #1 "+id,[](J r){return number(get(r,"contact"),"contactId");});
+    return digits(target)&&peerRequest("/_invite member contact @"+target+" json {\"type\":\"text\",\"text\":\"Private hello\"}")=="newMemberContactSentInv";
+ }
+ if(step==17)return peerRequest("/_group_profile #1 {\"displayName\":\"Print Room\",\"fullName\":\"\",\"groupPreferences\":{\"directMessages\":{\"enable\":\"off\"}}}")=="groupUpdated";
+ auto end=GetTickCount64()+25000;
+ while(GetTickCount64()<end){
+    auto found=value("/_get chats 1 {\"type\":\"filters\",\"favorite\":false,\"unread\":false}",[&](J r){
+       size_t i,n;J chat;
+       yyjson_arr_foreach(get(r,"chats"),i,n,chat){
+          auto info=get(chat,"chatInfo"),g=get(info,"groupInfo"),c=get(info,"contact");
+          if(step==13&&field(g,"localDisplayName")=="Studio"&&field(get(g,"membership"),"memberStatus")=="invited")
+              return string("invited");
+          if(field(c,"localDisplayName")!="Rowan")continue;
+          if(step==15&&get(c,"groupDirectInv"))return number(c,"contactId");
+          if(step==16&&type(get(get(c,"activeConn"),"connStatus"))=="ready")return number(c,"contactId");
+       }
+       return string{};
+    });
+    if(step==13&&found=="invited")return 1;
+    if(step==15&&digits(found)){
+       if(peerRequest("/_accept member contact @"+found)!="memberContactAccepted")return 0;
+       auto body=value("/_get chat @"+found+" count=5",[](J r){
+          size_t i,n;J post;
+          yyjson_arr_foreach(get(get(r,"chat"),"chatItems"),i,n,post){
+             auto msg=get(get(post,"content"),"msgContent");
+             if(field(msg,"text")=="Private hello")return string("seen");
+          }
+          return string{};
+       });
+       return body=="seen";
+    }
+    if(step==16&&digits(found))return 1;
+    Sleep(100);
+ }
+ return 0;
+}
 FN int vena_peer(int step){
  static std::string lastInvitation;
  if(!arg(L"--network"))return 0;
  if(step==0)return 1;
- if(step==1||step==7){
+ if(step==1||step==7||step==12){
    if(peer||(step==1&&sx::link.empty()))return 0;
    if(sx::diskFile(sx::folder+L"\\export.bin")||sx::diskFile(sx::managedFiles+L"\\sample.bin"))return 0;
    // Use a short-lived random database key. Both fixtures live next to the lab executable.
@@ -186,6 +250,7 @@ FN int vena_peer(int step){
    if(peerRequest("/_start main=on")!="chatStarted")return 0;
    if(step==1)return !peerRequest("/connect "+sx::link).empty();
  }
+ if(step>=12&&step<=17&&peer)return checkMemberContact(step);
  if(step==9&&peer&&!lastInvitation.empty()){
     vena_put(lastInvitation.data(),lastInvitation.size());
     sx::eraseSecret(lastInvitation);return 1;

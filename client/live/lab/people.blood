@@ -578,6 +578,134 @@ priv fn check_restart(mut d:Desk,mode:i32) -> u8 needs { Win,Chat,Lab } {
     if d.network.current!="0010" {return 236}
     0
 }
+priv fn member_contacts(mut d:Desk,incoming:bool) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,10)
+    dispatch(mut d,22)
+    put("Studio")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if !wait_chat(mut d,"#1") {return 30}
+    dispatch(mut d,21)
+    frame(mut d)
+    if Lab.peer(12)!=1 {return 31}
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=88 || d.plan.kind!="groupLink" || d.plan.state!="ok" {return 32}
+    dispatch(mut d,941)
+    wait_update(mut d)
+    if d.info!="Connection started." {return 33}
+    for j in 0..2000 {
+        let _=Lab.step(0)
+        drain(mut d)
+        let k=locate(d,"#2")
+        if k<d.rooms.len() && d.rooms[k].role=="member" {break}
+        if j%100==99 {dispatch(mut d,9)}
+    }
+    activate(mut d,"#2")
+    if !wait_chat(mut d,"#2") {return 34}
+    put("Still writing")
+    dispatch(mut d,7)
+    for j in 0..500 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.people.len()==2 && d.people[0].message==2 {break}
+        if j%75==74 {dispatch(mut d,9)}
+    }
+    if d.people.len()!=2 || d.people[0].name!="Linden" {return 35}
+    if d.people[0].message!=2 || !d.people[0].via {return 36}
+    dispatch(mut d,2000000)
+    frame(mut d)
+    let _=Lab.step(190)
+    if Win.click(1121,0)!=1121 {return 37}
+    dispatch(mut d,1121)
+    wait_update(mut d)
+    if d.box!=38 || d.contacts.len()!=1 || d.contacts[0].name!="Studio" {return 38}
+    put("stud")
+    dispatch(mut d,1)
+    frame(mut d)
+    let _=Lab.step(191)
+    dispatch(mut d,3)
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.box!=39 || d.waiting!=0 || d.target!="Studio" || d.person!="Linden" {return 39}
+    let _=Lab.step(192)
+    if incoming {
+        d.intent="expired"
+        dispatch(mut d,58)
+        wait_update(mut d)
+        if d.box!=0 || d.info!="Choose the group again." {return 57}
+        dispatch(mut d,7)
+        if Lab.peer(14)!=1 {return 40}
+        for j in 0..1600 {
+            let _=Lab.step(0)
+            drain(mut d)
+            for k in 0..d.rooms.len() {
+                if d.rooms[k].access==4 {
+                    if d.rooms[k].origin!="#2" {return 41}
+                    choose(mut d,k)
+                    break
+                }
+            }
+            if d.key.starts_with("@") {break}
+        }
+        if !d.key.starts_with("@") || !wait_chat(mut d,d.key.clone()) {return 42}
+        frame(mut d)
+        let _=Lab.step(193)
+        if Win.click(18,0)!=18 {return 43}
+        dispatch(mut d,18)
+        wait_update(mut d)
+        if Lab.peer(16)!=1 {return 44}
+    } else {
+        dispatch(mut d,58)
+        wait_update(mut d)
+        if d.box!=0 || d.info!="Invitation sent." {return 45}
+        if Lab.peer(13)!=1 {return 46}
+        dispatch(mut d,2000000)
+        dispatch(mut d,1120)
+        wait_update(mut d)
+        if d.box!=37 || d.target!="Rowan" {return 47}
+        put("Private hello")
+        dispatch(mut d,3)
+        frame(mut d)
+        if d.waiting!=0 || d.box!=37 {return 48}
+        let _=Lab.step(194)
+        dispatch(mut d,58)
+        wait_update(mut d)
+        if d.box!=0 {return 49}
+        if Lab.peer(15)!=1 {return 50}
+    }
+    for j in 0..1500 {
+        let _=Lab.step(0)
+        drain(mut d)
+        let k=selected(d)
+        if k<d.rooms.len() && d.key.starts_with("@") && d.loaded==d.key && d.rooms[k].access==0 {break}
+    }
+    if !d.key.starts_with("@") || selected(d)>=d.rooms.len() || d.rooms[selected(d)].access!=0 {return 51}
+    let connected=d.key.clone()
+    if Lab.peer(17)!=1 {return 52}
+    activate(mut d,"#2")
+    if !wait_chat(mut d,"#2") || input()!="Still writing" {return 53}
+    dispatch(mut d,7)
+    for j in 0..800 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.people.len()==2 && d.people[0].message==1 && !d.people[0].via {break}
+        if j%100==99 {dispatch(mut d,9)}
+    }
+    if d.people.len()!=2 || d.people[0].message!=1 || d.people[0].via {return 54}
+    dispatch(mut d,2000000)
+    frame(mut d)
+    let _=Lab.step(195)
+    if Win.click(1121,1)==1121 {return 55}
+    // Bypass presentation to verify the worker enforces the source policy too.
+    dispatch(mut d,1121)
+    wait_update(mut d)
+    if d.box!=26 || d.info!="You can’t invite through this group." {return 58}
+    dispatch(mut d,1120)
+    wait_update(mut d)
+    if !wait_chat(mut d,connected) {return 56}
+    0
+}
 priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=1 {return 2}
@@ -586,6 +714,8 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=2 || d.profile!="Rowan" || !d.rooms.is_empty() {return 3}
     if Lab.step(3)==1 {dispatch(mut d,8)}
+    let contact=Lab.sample(0,15)
+    if contact!=0 {return member_contacts(mut d,contact==2)}
     dispatch(mut d,68)
     wait_update(mut d)
     if d.box!=40 || d.settings.name!="Rowan" {return 45}
