@@ -24,7 +24,8 @@ scripts = pathlib.Path(__file__).resolve().parent
 live = scripts.parent
 base = live.parent
 guard = sys.argv[-1] == "--guard-network"
-people = guard or sys.argv[-1] in ("--people", "--people-network", "--list-bench")
+files = sys.argv[-1] == "--files-network"
+people = guard or files or sys.argv[-1] in ("--people", "--people-network", "--list-bench")
 if len(sys.argv) != 4 + int(people):
     raise SystemExit("Expected path to libs, yyjson and miniz")
 libs, yyjson, miniz = [pathlib.Path(s).resolve() for s in sys.argv[1:4]]
@@ -75,6 +76,8 @@ def build(root):
                 "guard.blood",
                 "hosting.hpp",
                 "hosting.blood",
+                "attachment.hpp",
+                "attachment.blood",
                 "package.blood",
                 "session.blood",
                 "view.blood",
@@ -101,7 +104,7 @@ def build(root):
         "main.blood",
         code(live / "main.blood").split("pub fn main()")[0]
         + "\n"
-        + code(scripts / ("guard.blood" if guard else "people.blood" if people else "driver.blood")),
+        + code(scripts / ("guard.blood" if guard else "files.blood" if files else "people.blood" if people else "driver.blood")),
     )
     cpp = code(base / "window.cpp")
     assert "headless=false;" in cpp
@@ -128,9 +131,13 @@ def test_people(root):
     cases = [("wide", []), ("small", ["--narrow", "--light"])]
     if sys.argv[-1] == "--people-network":
         cases.append(("network", ["--network"]))
+    if files:
+        cases = [("files", ["--network"])]
     for name, flags in cases:
         lab = root / name
         lab.mkdir()
+        sample = secrets.token_bytes(384 * 1024)
+        (lab / "Studio sample.bin").write_bytes(sample)
         shutil.copyfile(fixture / "test.exe", lab / "test.exe")
         shutil.copytree(fixture / "core", lab / "core")
         p = subprocess.run(
@@ -141,6 +148,13 @@ def test_people(root):
         print("Members", name, p.returncode, flush=True)
         if p.returncode:
             raise RuntimeError("Members " + name + " failed")
+        if files:
+            for output in ("Studio sample.bin", "Export.bin", "Received.bin"):
+                assert (lab / output).read_bytes() == sample, "Attachment data mismatch"
+            managed = list((lab / "Disposable" / "simplex_v1_files").glob("*.bin"))
+            assert len(managed) >= 2
+            assert all(p.read_bytes() != sample for p in managed)
+            print("Both directions matched. Both local copies differ from plaintext.")
 
 
 if people:

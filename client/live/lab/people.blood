@@ -163,6 +163,15 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     if d.loaded!="#1" {return 4}
     frame(d)
+    put("A caption")
+    dispatch(mut d,78)
+    wait_update(mut d)
+    if d.box!=81 || d.attachment.name!="Studio sample.bin" {return 98}
+    let _=Lab.step(97)
+    dispatch(mut d,3)
+    if d.waiting!=0 || d.field!="A caption" {return 99}
+    dispatch(mut d,2)
+    if d.box!=0 || d.rooms[selected(d)].draft!="A caption" {return 100}
     put("First version")
     dispatch(mut d,3)
     wait_update(mut d)

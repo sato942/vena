@@ -1,5 +1,11 @@
 # Vena Personal verification
 
+## File transfers
+
+On Windows x64, the `--files-network` lab connected two fresh 7.1.7.0 profiles over real relays. Personal sent a 384 KiB random file with a caption. The peer downloaded and sent the same bytes back. The original, peer download and exported copy matched byte for byte. The two managed copies differed from the original. A second export to the same name was refused. Confirming **Stop sharing** changed the sender's completed XFTP upload to **Cancelled**. Server deletion was not independently checked.
+
+The lab supplies file paths in place of the Windows picker. It checks dispatch, review and cancellation controls. The system picker, interrupted downloads, group transfers and migrated attachments remain unverified. On this core, cancelling an unopened XFTP offer left the offer available. Vena omits a permanent decline action.
+
 ## Hosting in Settings
 
 The disposable `--people` flow uses fixture responses with networking and clipboard export disabled for Hosting. It checks invalid logins, a status response, a Files plan, cancelling back to the entered domain, ignoring Enter at confirmation and refusing a changed plan. Desktop dark and compact light layouts were inspected down to 345 × 490.

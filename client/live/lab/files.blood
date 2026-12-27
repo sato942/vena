@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+pub extern service Lab {
+    fn step(mode:i32) -> i32 = "vena_fixture"
+    fn peer(mode:i32) -> i32 = "vena_peer"
+}
+priv fn settle_file(mut d:Desk) needs { Win,Chat,Lab } {
+    for i in 0..1600 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.phase!=0 && d.waiting==0 {break}
+    }
+    frame(d)
+}
+priv fn offer(mut d:Desk,text:str,state:str) -> i32 needs { Win,Chat,Lab } {
+    for i in 0..2200 {
+        let _=Lab.step(0)
+        drain(mut d)
+        for j in 0..d.posts.len() {
+            if d.posts[j].body==text && !d.posts[j].file.is_empty() && fits(d.posts[j].transfer,state) {
+                frame(d)
+                return 60000+j.to_i32()
+            }
+        }
+        if i%150==149 {dispatch(mut d,9)}
+    }
+    0
+}
+priv fn files_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    settle_file(mut d)
+    if d.phase!=1 {return 2}
+    put("Rowan")
+    dispatch(mut d,3)
+    settle_file(mut d)
+    if d.phase!=2 || !d.rooms.is_empty() {return 3}
+    dispatch(mut d,20)
+    settle_file(mut d)
+    if d.box!=13 || Lab.peer(1)!=1 {return 4}
+    dispatch(mut d,2)
+    for i in 0..2200 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.rooms.len()==1 && d.rooms[0].name=="Linden" && d.rooms[0].access==0 {break}
+    }
+    if d.rooms.len()!=1 || d.rooms[0].name!="Linden" || d.rooms[0].access!=0 {return 5}
+    choose(mut d,0)
+    for i in 0..400 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.loaded==d.key {break}
+    }
+    frame(d)
+    if Win.click(78,0)!=78 {return 6}
+    put("Test caption")
+    dispatch(mut d,78)
+    settle_file(mut d)
+    if d.box!=81 || d.field!="Test caption" {return 7}
+    let _=Lab.step(100)
+    dispatch(mut d,920)
+    settle_file(mut d)
+    if d.box!=0 || !d.rooms[0].draft.is_empty() {let _=Lab.step(109);return 8}
+    let peer=Lab.peer(5)
+    if peer!=1 {drain(mut d);frame(d);let _=Lab.step(109);return (20+peer).to_u8()}
+    let first=offer(mut d,"Sample reply","Download")
+    if first==0 {let _=Lab.step(109);return 9}
+    let _=Lab.step(101)
+    dispatch(mut d,first)
+    settle_file(mut d)
+    if d.box!=82 || d.attachment.op!=83 {let _=Lab.step(109);return 10}
+    let _=Lab.step(102)
+    dispatch(mut d,3)
+    if d.waiting!=0 {return 11}
+    dispatch(mut d,920)
+    settle_file(mut d)
+    if d.box!=0 {let _=Lab.step(109);return 12}
+    let done=offer(mut d,"Sample reply","Save a copy")
+    if done==0 {let _=Lab.step(109);return 13}
+    dispatch(mut d,done)
+    settle_file(mut d)
+    if d.attachment.op!=85 {return 14}
+    dispatch(mut d,920)
+    settle_file(mut d)
+    if d.info!="Copy saved." {let _=Lab.step(109);return 15}
+    dispatch(mut d,done)
+    settle_file(mut d)
+    dispatch(mut d,920)
+    settle_file(mut d)
+    if d.box!=82 || d.info.is_empty() {return 16}
+    dispatch(mut d,2)
+    let second=offer(mut d,"Test caption","Save a copy")
+    if second==0 {return 17}
+    dispatch(mut d,second)
+    settle_file(mut d)
+    dispatch(mut d,921)
+    dispatch(mut d,3)
+    if d.box!=83 || d.waiting!=0 {return 18}
+    dispatch(mut d,920)
+    settle_file(mut d)
+    if d.info!="Stop sharing requested." {let _=Lab.step(109);return 19}
+    if offer(mut d,"Test caption","Cancelled")==0 {return 27}
+    dispatch(mut d,25)
+    dispatch(mut d,9)
+    for i in 0..25 {let _=Lab.step(0);drain(mut d)}
+    frame(d)
+    let _=Lab.step(103)
+    dispatch(mut d,8)
+    frame(d)
+    let _=Lab.step(104)
+    0
+}
+pub fn main() -> u8 {
+    provide { Win,Chat,Lab } {
+        if Win.open()==0 {return 1}
+        let d=Desk {rooms:[],posts:[],people:[],contacts:[],buffer:Vec.filled(16384,0)}
+        Chat.start()
+        let code=files_flow(mut d)
+        let _=Lab.peer(3)
+        Chat.finish()
+        let _=Win.close()
+        code
+    }
+}

@@ -140,7 +140,9 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
     button(t,276,h-51,8,if d.light {12} else {11},false)
 }
 pub fn letter_height(p:Letter,w:i32) -> i32 needs { Win } {
-    let ht:i32=Win.text(0,0,w,216,-1,std.bytes.of_str(p.body))+46
+    let ht:i32=46
+    if !p.body.is_empty() {ht+=Win.text(0,0,w,216,-1,std.bytes.of_str(p.body))}
+    if !p.file.is_empty() {ht+=69}
     if !p.quote.is_empty() {ht+=24}
     if p.hearts>0 || !p.reactions.is_empty() {ht+=33}
     ht
@@ -148,7 +150,7 @@ pub fn letter_height(p:Letter,w:i32) -> i32 needs { Win } {
 priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,shared:bool) needs { Win } {
     let top=larger(y,59)
     let id=Win.hover()
-    let hover=id==1000000+i || (id>=10000 && id<60000 && id%10000==i)
+    let hover=id==1000000+i || (id>=10000 && id<70000 && id%10000==i)
     if hover {Win.rect(x,y,w+96,h,0,t.hover)}
     Win.hit(x,top,w+96,smaller(y+h,b)-top,1000000+i)
     let a=x+76
@@ -164,7 +166,15 @@ priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,sha
     let tag=if p.status.is_empty() {p.stamp.clone()} else {let stamp=p.stamp.clone();let state=p.status.clone();"$stamp  ·  $state"}
     label(a+length+11,sy+1,w-length-12,12,if p.status=="Failed" {t.accent} else {t.dim},tag)
     sy+=22
-    sy+=Win.text(a,sy,w,216,if p.side==2 {t.soft} else {t.body},std.bytes.of_str(p.body))
+    if !p.body.is_empty() {sy+=Win.text(a,sy,w,216,if p.side==2 {t.soft} else {t.body},std.bytes.of_str(p.body))}
+    if !p.file.is_empty() {
+        let size=smaller(w,365)
+        file_tile(t,a,sy+7,size,p.file,p.transfer,id==60000+i)
+        let start=larger(59,sy+7)
+        let end=smaller(b,sy+69)
+        if end>start && !shared {Win.hit(a,start,size,end-start,60000+i)}
+        sy+=69
+    }
     if p.hearts>0 {
         let n=p.hearts
         Win.rect(a,sy+7,60,26,8,if p.reacted {t.tint} else {t.field})
@@ -288,13 +298,20 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
         button(t,w-58,h-106,19,14,false)
     }
     Win.rect(bx,h-74,bw,54,11,t.field)
+    let attach= !d.shared && r.edit.is_empty()
+    let gap:i32=if attach {35} else {0}
+    if attach {
+        Win.rect(bx+12,h-59,24,24,12,if Win.hover()==78 {t.accent} else {t.soft})
+        icon((if d.light {100} else {200})+7,bx+14,h-57,20)
+        Win.hit(bx+2,h-68,43,42,78)
+    }
     let name=r.name.clone()
     let cue="Message $name"
-    if r.draft.is_empty() {label(bx+18,h-59,bw-84,16,t.soft,cue)}
-    else if !active {label(bx+18,h-59,bw-84,16,t.body,r.draft)}
+    if r.draft.is_empty() {label(bx+18+gap,h-59,bw-84-gap,16,t.soft,cue)}
+    else if !active {label(bx+18+gap,h-59,bw-84-gap,16,t.body,r.draft)}
     if active {
         Win.cue(std.bytes.of_str(cue),t.soft)
-        Win.field(bx+18,h-59,bw-84,t.field,t.ink,1)
+        Win.field(bx+18+gap,h-59,bw-84-gap,t.field,t.ink,1)
     }
     let ready= !r.draft.is_empty() && d.waiting==0
     Win.rect(w-65,h-64,35,35,10,if ready {0xce402c} else {t.select})
@@ -348,6 +365,11 @@ pub fn frame(d:Desk) needs { Win } {
         side(t,d,h)
     }
     if d.box!=0 {sheet(t,d,w,h)}
+    else if Win.hover()==78 && !d.drawer {
+        let a=left(w)+19
+        Win.rect(a,h-117,168,34,7,t.rail)
+        mid(a,h-110,168,114,t.ink,"Attach file    Ctrl O")
+    }
     else if Win.hover()==66 && !d.drawer {
         let a=room_edge(d,w)-202
         Win.rect(a,52,172,34,7,t.rail)
@@ -365,7 +387,7 @@ pub fn frame(d:Desk) needs { Win } {
         Win.rect(74,y,len,34,7,t.rail)
         mid(74,y+7,len,114,t.ink,tip)
     }
-    if !d.info.is_empty() && d.box!=18 && (d.box==0 || !has_field(d.box)) {
+    if !d.info.is_empty() && d.box!=18 && d.box<80 && (d.box==0 || !has_field(d.box)) {
         let edge=if d.box==0 {room_edge(d,w)} else {w}
         let start=if d.box==0 {left(w)} else {0}
         let width=smaller(measure(114,d.info)+55,edge-start-22)

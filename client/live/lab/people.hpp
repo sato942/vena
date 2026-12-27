@@ -40,11 +40,50 @@ static std::string peerRequest(const std::string& cmd){
  auto result=sx::type(sx::get(yyjson_doc_get_root(doc),"result"));
  yyjson_doc_free(doc);return result;
 }
+static int incomingSample(){
+ auto root=sx::folder.substr(0,sx::folder.find_last_of(L'\\'));
+ auto dest=sx::utf(root+L"\\Received.bin");
+ auto end=GetTickCount64()+45000;
+ std::string id,ref;
+ while(GetTickCount64()<end){
+    auto raw=sx::receive(peer,300000);
+    if(!raw)return 0;
+    auto doc=yyjson_read(raw,strlen(raw),0);
+    sx::releaseResult(raw);
+    if(!doc)continue;
+    auto event=sx::get(yyjson_doc_get_root(doc),"event");
+    if(!event)event=sx::get(yyjson_doc_get_root(doc),"result");
+    auto tag=sx::type(event);
+    if(tag=="newChatItems"&&id.empty()){
+       size_t i,n;sx::J v;
+       yyjson_arr_foreach(sx::get(event,"chatItems"),i,n,v){
+          auto item=sx::get(v,"chatItem"),file=sx::get(item,"file");
+          if(sx::field(file,"fileName")!="Studio sample.bin"||
+             sx::field(sx::get(sx::get(item,"content"),"msgContent"),"text")!="Test caption")continue;
+          id=sx::number(file,"fileId");
+          ref=sx::describe(sx::get(v,"chatInfo")).text[0];
+       }
+       if(!id.empty()&&peerRequest("/freceive "+id+" approved_relays=on encrypt=off "+dest)!="rcvFileAccepted"){
+          yyjson_doc_free(doc);return 2;
+       }
+    }
+    yyjson_doc_free(doc);
+    if(tag=="rcvFileComplete"&&sx::target(ref)){
+       auto sent=peerRequest("/_send "+ref+" json [{\"fileSource\":{\"filePath\":"+sx::json(dest)+
+          "},\"msgContent\":{\"type\":\"file\",\"text\":\"Sample reply\"},\"mentions\":{}}]");
+       if(sent!="newChatItems")return 3;
+       return 1;
+    }
+    if(tag=="rcvFileError")return 4;
+ }
+ return id.empty()?5:6;
+}
 FN int vena_peer(int step){
  if(!arg(L"--network"))return 0;
  if(step==0)return 1;
  if(step==1){
    if(peer||sx::link.empty())return 0;
+   if(sx::diskFile(sx::folder+L"\\export.bin")||sx::diskFile(sx::managedFiles+L"\\sample.bin"))return 0;
    // Use a short-lived random database key. Both fixtures live next to the lab executable.
    BYTE key[32];char secret[65]={};
    if(BCryptGenRandom(nullptr,key,sizeof key,BCRYPT_USE_SYSTEM_PREFERRED_RNG))return 0;
@@ -77,5 +116,6 @@ FN int vena_peer(int step){
  if(step==4&&peer){
     return peerRequest("/_send #1 json [{\"msgContent\":{\"type\":\"text\",\"text\":\"Check this post\"},\"mentions\":{}}]")=="newChatItems";
  }
+ if(step==5&&peer)return incomingSample();
  return 0;
 }

@@ -21,10 +21,11 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Conversations | Partial | `APIGetChats` `APIGetChat` `APIChatItemsRead` | Direct chats and main group threads, unread items and up to 700 recent items. Other chat types, arbitrary paging, filters and full-history search remain. |
 | Contacts | Partial | `APIListContacts` | Invite connected contacts. No complete contacts directory. |
 | Conversation details | Open | `APIContactInfo` `APIListGroups` `APIDeleteChat` `APISetContactPrefs` | Inspect, configure and remove conversations. |
-| Message details | Partial | `APIGetChatItemInfo` | Browse versions and timestamps. Delivery breakdowns, forwarding context and file servers remain. |
-| Messages | Partial | `APISendMessages` `APIUpdateChatItem` `APIDeleteChatItem` `APIChatItemReaction` | Single text messages, quotes, edits, local and broadcast deletion and six reaction choices. Missing other content, bulk operations, other deletion modes, signing, live and timed messages and mentions. |
+| Message details | Partial | `APIGetChatItemInfo` | Browse versions and timestamps. Review file server names when supplied. Delivery breakdowns and forwarding context remain. |
+| Messages | Partial | `APISendMessages` `APIUpdateChatItem` `APIDeleteChatItem` `APIChatItemReaction` | Single text messages, files with captions, quotes, edits, local and broadcast deletion and six reaction choices. Missing other content, bulk operations, other deletion modes, signing, live and timed messages and mentions. |
 | Message moderation | Partial | `APIDeleteMemberChatItem` | Moderate one eligible post as the current user. Bulk selection remains. |
-| Sharing and attachments | Open | `APIShareMyAddress` `APIShareChatMsgContent` `ReceiveFile` `CancelFile` | Sharing, file requests, transfer and cancellation. Archive migration uses a different flow. |
+| Sharing | Open | `APIShareMyAddress` `APIShareChatMsgContent` | Share address and public group cards. |
+| Attachments | Partial | `ReceiveFile` `CancelFile` | Encrypted downloads, explicit export, cancellation and Stop sharing. No inline media or selection of download encryption mode. |
 | Groups | Available | `APIListMembers` `APIJoinGroup` `APILeaveGroup` | Join, browse the roster and leave. |
 | Create and edit | Partial | `APINewGroup` `APIUpdateGroupProfile` | Create a regular group and rename it as owner. Missing incognito and most profile fields. |
 | Membership | Partial | `APIAddMember` `APIAcceptMember` `APIMembersRole` `APIBlockMembersForAll` `APIRemoveMembers` | Invite or approve as member. Single role, block and removal changes. No batch operations or removal with messages. |
@@ -36,6 +37,8 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Remote control | Open | `ConnectRemoteCtrl` `VerifyRemoteCtrlSession` | The local Desktop connector uses its own restricted protocol. |
 
 ## Verification boundaries
+
+- [Personal file lab](../client/live/RESULTS.md#file-transfers) checks a real round trip with two temporary Windows core profiles, non-overwrite and sender cancellation. The native picker is substituted.
 
 - [Hosting delivery lab](../hosting/delivery.py) verified two temporary Python SDK profiles on isolated SMP and XFTP servers. The running 7.1.3 core returned `xftp` in `fileProtocol` while the generated type lists `XFTP`. Use completion events and byte comparisons for transfer tests. Server changes required the chat controller to be running. These checks do not establish a Personal attachment workflow.
 

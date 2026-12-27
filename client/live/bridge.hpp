@@ -64,9 +64,9 @@ static string shortTime(const string& s){
  return buf;
 }
 // The UI gets immutable snapshots, never pointers into the engine or its JSON.
-struct Row {string text[7];int num[5]={};};
+struct Row {string text[9];int num[5]={};};
 struct Event {int kind; Row head;std::vector<Row> rows;};
-struct Job {int op;string ref,body,item;};
+struct Job {int op;string ref,body,item;wstring path;};
 static std::deque<Job> jobs;
 static std::deque<Event> updates;
 static std::mutex lock;
@@ -142,6 +142,8 @@ static char* (*command)(void*,const char*);
 static char* (*receive)(void*,int);
 static char* (*closeStore)(void*);
 static void* controller;
+static char* (*encryptFile)(void*,const char*,const char*);
+static char* (*decryptFile)(const char*,const char*,const char*,const char*);
 static char* (*openStore)(const char*,const char*,const char*,void**);
 static bool migrated=false;
 static bool init(){
@@ -155,6 +157,8 @@ static bool init(){
  command=(decltype(command))GetProcAddress(dll,"chat_send_cmd");
  receive=(decltype(receive))GetProcAddress(dll,"chat_recv_msg_wait");
  closeStore=(decltype(closeStore))GetProcAddress(dll,"chat_close_store");
+ encryptFile=(decltype(encryptFile))GetProcAddress(dll,"chat_encrypt_file");
+ decryptFile=(decltype(decryptFile))GetProcAddress(dll,"chat_decrypt_file");
  releaseResult=(void(*)(void*))GetProcAddress(GetModuleHandleW(L"ucrtbase.dll"),"free");
  if(!boot||!openStore||!command||!receive||!closeStore||!releaseResult)return false;
  char a[]="vena",b[]="+RTS",c[]="-A4m",d[]="-H16m",e[]="--install-signal-handlers=no";
@@ -270,6 +274,9 @@ static bool chats(){
  }
  publish(std::move(out));return true;
 }
+#ifndef VENA_SHARED
+#include "attachment.hpp"
+#endif
 static bool messageRow(Row& r,J item,const string& contact){
  auto meta=get(item,"meta"),dir=get(item,"chatDir"),content=get(item,"content");
  auto k=type(dir);
@@ -289,8 +296,14 @@ static bool messageRow(Row& r,J item,const string& contact){
     return false;
  }
  r.text[3]=field(msg,"text");
+#ifndef VENA_SHARED
+ if(get(item,"file"))describeFile(r,get(item,"file"));
+ else
+#endif
+ {
  if(type(msg)!="text")r.text[3]="["+type(msg)+"] "+r.text[3];
  if(r.text[3].empty())r.text[3]="Unsupported message";
+ }
  if(get(item,"quotedItem"))r.text[4]=field(get(get(item,"quotedItem"),"content"),"text");
  if(flag(meta,"itemEdited"))r.text[2]+="  ·  edited";
  auto status=type(get(meta,"itemStatus"));
@@ -349,7 +362,8 @@ static bool startSession(){
 #elif defined(VENA_SHARED)
  notice(1,field(me,"localDisplayName"),2);
 #else
- Answer start("/_start main=on snd_files=off");
+ initFiles();
+ Answer start("/_start main=on snd_files=on");
  if(start.tag!="chatStarted"&&start.tag!="chatRunning")return false;
  notice(1,field(me,"localDisplayName"),exists(L"\\light")?1:0);
 #endif
@@ -380,6 +394,7 @@ static bool handle(const Job& job){
  if(op>=52&&op<=54)return inspectItem(job);
  if(op>=60&&op<=65)return guardRequest(job);
  if(op>=70&&op<=77)return hostingRequest(job);
+ if(op>=80&&op<=86)return attachmentAction(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -543,7 +558,7 @@ static void run(){
        }
        if(job.op)refresh=handle(job)||refresh;
 #ifndef VENA_SHARED
-       if(job.op==61)eraseSecret(job.body);
+       if(job.op==61||job.op==86)eraseSecret(job.body);
        if((refreshPeople||job.op==9)&&!roster.ref.empty()&&!stopping)listPeople(selected);
 #endif
        if(refresh&&!stopping){
@@ -560,6 +575,7 @@ static void run(){
  reader.join();
 #else
     reader.join();
+    if(fileWorker.joinable())fileWorker.join();
     Answer stop("/_stop");
  }else if(!stopping)notice(8,"Startup failed. Reopen Vena to try again.");
  if(controller){
@@ -640,6 +656,20 @@ FN int vena_guard_pair(const char*ref,size_t len){
  SecureZeroMemory(value,sizeof value);return ok;
 #endif
 }
+FN int vena_file_picker(int op,const char* ref,size_t rl,const char* item,size_t il,
+                        const char* token,size_t tl,const char* name,size_t nl){
+#ifdef VENA_SHARED
+ return -1;
+#else
+ if(op!=80&&op!=85)return -1;
+ auto path=sx::chooseDiskFile(op==85,std::string(name,nl));
+ if(path.empty())return 0;
+ std::lock_guard<std::mutex> guard(sx::lock);
+ if(sx::jobs.size()>=32||sx::stopping)return -1;
+ sx::jobs.push_back({op,std::string(ref,rl),std::string(token,tl),std::string(item,il),std::move(path)});
+ sx::cv.notify_one();return 1;
+#endif
+}
 FN int vena_pop(){
  std::lock_guard<std::mutex> l(sx::lock);
 #ifndef VENA_SHARED
@@ -658,7 +688,7 @@ FN void vena_row(int i){
 }
 FN int vena_number(int k){return k<0||k>=5?0:sx::cursor->num[k];}
 FN int vena_string(int k,char* dest,size_t len){
- if(k<0||k>=7)return 0;
+ if(k<0||k>=9)return 0;
  const auto& data=sx::cursor->text[k];
  if(data.size()>len)return -1;
  if(!data.empty())memcpy(dest,data.data(),data.size());

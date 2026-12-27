@@ -44,6 +44,11 @@ priv fn interact(mut d:Desk,id:i32,i:u64) needs { Win,Chat } {
     let op=id/10000
     let key=d.key.clone()
     let msg=d.posts[idx].id.clone()
+    if op==6 && !d.shared && !d.posts[idx].file.is_empty() {
+        popup(mut d,80)
+        submit(mut d,82,key,"",msg)
+        return
+    }
     if op==5 && !d.shared && d.posts[idx].side!=2 {
         popup(mut d,50)
         d.target=msg.clone()
@@ -54,7 +59,7 @@ priv fn interact(mut d:Desk,id:i32,i:u64) needs { Win,Chat } {
     if op==1 {
         reset_edit(mut d.rooms[i])
         let name=d.posts[idx].name.clone()
-        let body=d.posts[idx].body.clone()
+        let body=if d.posts[idx].body.is_empty() {d.posts[idx].file.clone()} else {d.posts[idx].body.clone()}
         d.rooms[i].reply=msg.clone()
         d.rooms[i].quote="$name    $body"
     } else if op==2 {
@@ -151,7 +156,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     }
     if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
     if d.box!=0 {
-        if d.box>=70 {hosting_input(mut d,id)}
+        if d.box>=80 {attachment_input(mut d,id)}
+        else if d.box>=70 {hosting_input(mut d,id)}
         else if d.box>=60 {guard_input(mut d,id)}
         else if d.box>=50 {item_input(mut d,id)}
         else if d.box>=40 {settings_input(mut d,id)}
@@ -214,7 +220,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         else if id==40 && d.rooms[i].access==3 {popup(mut d,30)}
         else if id==19 {reset_edit(mut d.rooms[i])}
         else if id==24 {let _=command(mut d,14,key,"","")}
-        else if id>=10000 && id<60000 {interact(mut d,id,i)}
+        else if id>=10000 && id<70000 {interact(mut d,id,i)}
+        else if id==78 {pick_upload(mut d)}
         else if id==3 && d.rooms[i].access==0 && d.loaded==key && d.waiting==0 {
             let text=d.rooms[i].draft.trim()
             if text.is_empty() {return}

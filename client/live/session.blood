@@ -15,6 +15,7 @@ pub extern service Chat {
     fn transfer(op:i32) -> i32 = "vena_transfer"
     fn guard_pair(key:[u8]) -> i32 = "vena_guard_pair"
     fn copy_server() -> i32 = "vena_copy_server"
+    fn file_picker(op:i32,key:[u8],item:[u8],token:[u8],name:[u8]) -> i32 = "vena_file_picker"
 }
 pub struct Letter {
     id:str
@@ -29,6 +30,8 @@ pub struct Letter {
     remove:bool
     hearts:i32
     reacted:bool
+    file:str=""
+    transfer:str=""
 }
 pub struct Channel {
     key:str
@@ -50,6 +53,7 @@ pub struct Desk {
     detail:Detail=Detail {}
     guard:GuardInbox=GuardInbox {}
     hosting:Hosting=Hosting {}
+    attachment:Attachment=Attachment {}
     shared:bool=false
     desktop:bool=false
     light:bool=false
@@ -86,6 +90,7 @@ pub struct Desk {
     // 50 message details, 51 delete for me, 52 moderate
     // 60 Guard, 61 guarded pairing field, 62 keep, 63 remove, 64 disconnect
     // 70 SSH login, 71 services, 72 manage, 73 server name, 74 review, 75 copy
+    // 80 inspecting file, 81 upload, 82 transfer and export, 83 stop sharing
     box:i32=0
     transferText:str=""
     field:str=""
@@ -101,7 +106,7 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==45 || box==70 || box==73}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==45 || box==70 || box==73 || box==81}
 pub fn command(mut d:Desk,op:i32,key:str,text:str,item:str) -> bool needs { Chat } {
     if Chat.request(op,std.bytes.of_str(key),std.bytes.of_str(text),std.bytes.of_str(item))==0 {
         d.info="Busy. Try again in a moment."
@@ -131,6 +136,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.detail=Detail {}
     d.guard=GuardInbox {}
     d.hosting=Hosting {}
+    d.attachment=Attachment {}
     d.intent=""
     d.contacts.clear()
     let i=selected(d)
@@ -232,6 +238,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
         Chat.row(j.to_i32())
         let p=Letter {id:read(mut d.buffer,0),name:read(mut d.buffer,1),stamp:read(mut d.buffer,2),
             body:read(mut d.buffer,3),quote:read(mut d.buffer,4),status:read(mut d.buffer,5),reactions:read(mut d.buffer,6),
+            file:read(mut d.buffer,7),transfer:read(mut d.buffer,8),
             side:Chat.number(0),edit:Chat.number(1)==1,remove:Chat.number(2)==1,hearts:Chat.number(3),reacted:Chat.number(4)==1}
         if d.rooms[k].offset>0 && after {delta+=letter_height(p,w)}
         if p.id==old {after=true}
@@ -256,6 +263,8 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
     if kind==6 {
+        if (op==80 || op==82) && d.box==80 {dismiss(mut d)}
+        if op>=80 && op<=85 && key!=d.key {d.submitted="";return}
         if op==40 || op==41 {d.settings=Settings {}}
         if op==16 {
             if d.key!=key || !d.panel {return}
@@ -285,6 +294,23 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
         d.ticket=read(mut d.buffer,3)
         d.info=""
         d.target=key.clone()
+        return
+    }
+    if op>=81 && op<=85 {
+        if key==d.key && d.box>=80 && d.box<=83 {
+            if op==81 {
+                let i=selected(d)
+                if i<d.rooms.len() {
+                    d.rooms[i].draft=""
+                    d.rooms[i].reply=""
+                    d.rooms[i].quote=""
+                    d.rooms[i].offset=0
+                }
+            }
+            dismiss(mut d)
+        }
+        d.submitted=""
+        if key==d.key {d.info=msg.clone()}
         return
     }
     if op==5 || op==7 {
@@ -340,6 +366,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==13 {item_update(mut d)}
         else if kind==14 {guard_update(mut d)}
         else if kind==15 {hosting_update(mut d)}
+        else if kind==16 {attachment_update(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

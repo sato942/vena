@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct Attachment {
+    name:str=""
+    size:str=""
+    status:str=""
+    servers:str=""
+    op:i32=0
+    incoming:bool=false
+    revoke:bool=false
+}
+pub fn pick_upload(mut d:Desk) needs { Win,Chat } {
+    let i=selected(d)
+    if d.shared || d.waiting!=0 || i>=d.rooms.len() || d.key!=d.loaded || d.rooms[i].access!=0 || !d.rooms[i].edit.is_empty() {return}
+    let picked=Chat.file_picker(80,std.bytes.of_str(d.key),std.bytes.of_str(d.rooms[i].reply),
+        std.bytes.of_str(""),std.bytes.of_str(""))
+    if picked==1 {
+        popup(mut d,80)
+        d.waiting=80
+    } else if picked<0 {d.info="Try again."}
+}
+pub fn attachment_update(mut d:Desk) needs { Win,Chat } {
+    let op=Chat.number(0)
+    if d.waiting!=op {return}
+    d.waiting=0
+    let i=selected(d)
+    if d.box!=80 || i>=d.rooms.len() || d.key!=read(mut d.buffer,0) {return}
+    d.attachment=Attachment {name:read(mut d.buffer,2),size:read(mut d.buffer,3),op:Chat.number(1),
+        status:read(mut d.buffer,5),servers:read(mut d.buffer,6),incoming:Chat.number(2)==1,revoke:Chat.number(3)==1}
+    d.ticket=read(mut d.buffer,1)
+    d.target=read(mut d.buffer,4)
+    popup(mut d,if op==80 {81} else {82})
+    if op==80 {d.field=d.rooms[i].draft.clone();put(d.field)}
+}
+pub fn attachment_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.waiting!=0 {return}
+    if d.box==82 && d.attachment.revoke && id==921 {d.box=83;return}
+    if d.box==83 && id==69 {d.box=82;return}
+    if id!=920 {return}
+    let key=d.key.clone()
+    let ticket=d.ticket.clone()
+    if d.shared || d.key!=d.loaded || ticket.is_empty() {return}
+    let op=d.attachment.op
+    if d.box==81 && op==81 {
+        let i=selected(d)
+        if i>=d.rooms.len() || d.rooms[i].reply!=d.target || d.rooms[i].access!=0 {
+            dismiss(mut d)
+            d.info="Reopen this chat."
+            return
+        }
+        let caption=d.field.trim()
+        submit(mut d,81,key,caption,ticket)
+    } else if d.box==83 && d.attachment.revoke {
+        let item=d.target.clone()
+        submit(mut d,84,key,ticket,item)
+    } else if d.box==82 && (op==83 || op==84) {
+        let item=d.target.clone()
+        submit(mut d,op,key,ticket,item)
+    } else if d.box==82 && op==85 {
+        let picked=Chat.file_picker(85,std.bytes.of_str(key),std.bytes.of_str(d.target),
+            std.bytes.of_str(ticket),std.bytes.of_str(d.attachment.name))
+        if picked==1 {d.waiting=85;d.info=""}
+        else if picked<0 {d.info="Try again."}
+    }
+}
+pub fn file_tile(t:Paint,x:i32,y:i32,w:i32,name:str,note:str,hover:bool) needs { Win } {
+    Win.rect(x,y,w,62,10,if hover {t.select} else {t.field})
+    Win.rect(x+11,y+12,34,38,7,t.tint)
+    Win.rect(x+20,y+20,16,22,3,t.accent)
+    Win.rect(x+22,y+22,12,18,1,t.tint)
+    Win.rect(x+24,y+26,8,2,1,t.accent)
+    Win.rect(x+24,y+31,6,2,1,t.accent)
+    label(x+56,y+9,w-72,115,t.ink,name)
+    label(x+56,y+33,w-66,13,if hover {t.accent} else {t.soft},note)
+}
+pub fn attachment_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let i=selected(d)
+    if i>=d.rooms.len() {return}
+    let f=d.attachment
+    let op=f.op
+    let bw=smaller(454,w-28)
+    let bh:i32=if d.box==80 {179} else if op==83 && !f.servers.is_empty() {404} else {356}
+    let left=(w-bw)/2
+    let x=left+22
+    let y=(h-bh)/2
+    let len=bw-44
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(left,y,bw,bh,15,t.bg)
+    Win.hit(left,y,bw,bh,99)
+    button(t,left+bw-46,y+12,2,14,false)
+    if d.box==80 {mid(x,y+77,len,115,t.soft,"Checking file…");return}
+    let title=if d.box==83 {"Stop sharing?"} else {match op {81=>"Send file",83=>"Download file?",84=>"Cancel transfer?",85=>"Save a copy",_=>"Attachment"}}
+    label(x,y+15,len-32,120,t.ink,title)
+    label(x,y+49,len,114,t.accent,d.rooms[i].name)
+    file_tile(t,x,y+87,len,f.name,f.size,false)
+    if op==81 {
+        label(x,y+167,len,114,t.soft,if d.target.is_empty() {"Caption"} else {"Reply with file"})
+        input_box(t,x,y+196,len,"Add a caption",81,d.field)
+    } else if d.box==83 {
+        label(x,y+168,len,215,t.body,"Ask SimpleX to remove the upload from file servers. People may already have a copy.")
+    } else if op==83 {
+        label(x,y+168,len,214,t.body,"Download an encrypted copy to Vena. The sender’s file server may see your IP address.")
+        if !f.servers.is_empty() {
+            label(x,y+245,len,113,t.soft,"File servers")
+            label(x,y+266,len,14,t.body,f.servers)
+        }
+    } else if op==84 {
+        label(x,y+177,len,215,t.body,if f.incoming {"Stop downloading this file."} else {"Stop sending this file. Others may already have a copy."})
+    } else if op==85 {
+        label(x,y+177,len,215,t.body,"Save an unencrypted copy on this PC. Only open files you trust.")
+    } else {label(x,y+177,len,215,t.body,f.status)}
+    if !d.info.is_empty() {label(x,y+bh-107,len,213,t.accent,d.info)}
+    let by=y+bh-62
+    if op==0 {action(t,x,by,len,2,"Close",true);return}
+    let caption=match op {81=>"Send file",83=>"Download",84=>"Cancel transfer",_=>"Save a copy"}
+    let state=match op {81=>"Preparing…",85=>"Saving…",_=>"Please wait…"}
+    if d.waiting!=0 {mid(x,by+8,len,115,t.soft,state);return}
+    if f.revoke {
+        let half=(len-10)/2
+        action(t,x,by,half,if d.box==83 {69} else {921},if d.box==83 {"Back"} else {"Stop sharing"},false)
+        action(t,x+half+10,by,len-half-10,920,if d.box==83 {"Stop sharing"} else {"Save a copy"},true)
+        return
+    }
+    action(t,x,by,87,2,if op==84 {"Go back"} else {"Cancel"},false)
+    action(t,x+97,by,len-97,920,caption,true)
+}

@@ -1,6 +1,6 @@
 # Vena Personal 0.2.2 · Windows x64
 
-This experimental Blood client sends and receives **real SimpleX text messages**. The offline prototype and Guard run independently.
+This experimental Blood client sends and receives **real SimpleX messages**. The offline prototype and Guard run independently. Features described here refer to the current source checkout.
 
 **Upgrading?** Quit the older Vena Personal window and open the new build from its own folder. Keep the new `core` folder beside the executable. Existing Vena profiles reopen normally.
 
@@ -8,7 +8,7 @@ This experimental Blood client sends and receives **real SimpleX text messages**
 
 **Choose one setup.** To use both windows together, keep the separate **SimpleX and Vena** launcher. Migration makes Vena Personal the only active client for the transferred profile. [SimpleX warns that running both copies can break message decryption](https://simplex.chat/docs/guide/managing-data.html#migrate-to-another-device).
 
-This is a private preview. Use it only for a single visible personal profile, with a compatible database version and direct network access. Existing Vena profiles cannot be replaced or merged. The archive limit is 512 MiB compressed and 1 GiB expanded. Support for reading attachments, calls and moving back to SimpleX from Vena is still missing. Keep a current protected export before moving. A stale backup can disrupt active conversations.
+This is a private preview. Use it only for a single visible personal profile, with a compatible database version and direct network access. Existing Vena profiles cannot be replaced or merged. The archive limit is 512 MiB compressed and 1 GiB expanded. Access to older attachments after migration is unverified. Calls and moving back to SimpleX from Vena are still missing. Keep a current protected export before moving. A stale backup can disrupt active conversations.
 
 1. On **Welcome to Vena**, choose **Migrate from SimpleX** or press **Ctrl M**. Leave the display name empty.
 2. In SimpleX, open **Settings → Migrate to another device**. Set or confirm your database passphrase and choose **Archive and upload**. Keep chat stopped there.
@@ -61,6 +61,13 @@ Open **Settings → Hosting** to check a [prepared Linux server](../../hosting/R
 - **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.
 - Opening a conversation in the foreground at the latest message marks loaded items read. SimpleX settings can allow receipts. The view is read-only when your group role prevents posting.
 
+### Files
+
+- Select **+** beside the message field or press **Ctrl O**. Choose a local file, check the chat and caption, then select **Send file**. Vena prepares an encrypted copy and leaves the original alone.
+- Select an incoming file to review the offer. **Download** connects to the sender's file service, which may see your IP address. Vena keeps the download encrypted. It never launches the file.
+- **Save a copy** writes an unencrypted file. Choose a new name on a local NTFS drive outside Vena's profile. Existing files stay intact.
+- During a transfer, select the file to see whether cancellation is available. On a completed XFTP upload, **Stop sharing** asks SimpleX to remove the upload. Recipients can keep copies they already saved.
+
 ## Profile and privacy
 
 New profiles use a random database key protected by the current Windows account through [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Imported databases keep their original passphrase. Vena checks it before each launch. Neither mode locks automatically after opening. Protect your Windows session.
@@ -71,7 +78,7 @@ Only one Vena instance can open this profile. The client uses the bundled Simple
 
 ## Current scope
 
-This unsigned local preview supports one Windows identity and text messaging. There is no phone linking, backup wizard, file transfer in chats, calling, OS notification service or complete group administration. Media and some system messages are omitted or reduced to labels. Check [migration tests and limits](MIGRATION.md) and the [earlier measurements](RESULTS.md).
+This unsigned local preview supports one Windows identity, text and individual file transfers. Phone linking, a backup wizard, calling, OS notifications and complete group administration remain open. Inline media and some system messages are omitted or reduced to labels. Check [migration tests and limits](MIGRATION.md) and the [earlier measurements](RESULTS.md).
 
 ## Build from source
 
@@ -90,5 +97,7 @@ $env:BLOOD_CC = (Get-Command clang.exe).Source
 The personal client is AGPL-3.0-only. The local build includes the Vena sources, SimpleX core binaries, yyjson, miniz and their notices. This is a private evaluation build. Review corresponding upstream source and redistribution requirements before any public release.
 
 From this directory, run `python -B lab/move.py PATH_TO_CORE PATH_TO_YYJSON PATH_TO_MINIZ --people` to build a separate, hidden test client. It uses a fresh disposable store and checks both themes, finding yourself, preserving a draft, renaming a group, refusing an outdated confirmation and leaving. Replace `--people` with `--people-network` to also exercise links, an invitation between two disposable profiles, role changes, blocking, unblocking and removal. That option makes real relay connections. Omitting the flag runs the separate [migration test](MIGRATION.md).
+
+Use `--files-network` for [file transfers](RESULTS.md#file-transfers) between two disposable profiles. The lab supplies its own paths and sends random bytes over real relays.
 
 Use `--guard-network` in the combined repository to test the room inbox over loopback. Install Guard's Python requirements first and set `SIMPLEX_LIBS_DIR` to the directory of the Guard SDK's core DLLs (7.1.3.0). Keep `PATH_TO_CORE` on 7.1.7.0 for Personal. The test creates two temporary profiles and two groups on real relays. It leaves Guard in Preview and uses synthetic review data. See [the results](RESULTS.md#guard-room-inbox).
