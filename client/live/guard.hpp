@@ -198,18 +198,24 @@ static void reviewRoom(Job job,Directory group){
        return finish(-1,job.op==67?"Change unconfirmed. Check Guard before retrying.":"Could not load rules.");
     }
     h.num[1]=flag(result,"live");h.num[2]=1;h.num[5]=1;
-    size_t i,n;J rule;
-    yyjson_arr_foreach(get(result,"rules"),i,n,rule){
+    for(auto key:{"rules","steps"}){
+      auto rules=get(result,key);
+      if(!rules)continue;
+      if(!yyjson_is_arr(rules))return finish(-1,"Unexpected rule data.");
+      size_t i,n;J rule;
+      yyjson_arr_foreach(rules,i,n,rule){
        size_t j,m;J option;
        yyjson_arr_foreach(get(rule,"choices"),j,m,option){
           Row r;
           r.text[0]=field(rule,"area");r.text[1]=field(rule,"label");r.text[2]=field(rule,"value");
           r.text[3]=field(option,"label");r.text[4]=field(option,"token");r.text[5]=field(option,"hint");
+          r.text[6]=field(rule,"section");r.text[7]=field(rule,"subject");r.text[8]=field(rule,"summary");
           r.num[0]=flag(option,"current");
           if(i>=96||j>=24||r.text[0].empty()||r.text[1].empty()||r.text[2].empty()||r.text[3].empty())
              return finish(-1,"Unexpected rule data.");
           e.rows.push_back(std::move(r));
        }
+      }
     }
     if(e.rows.empty())return finish(-1,"No rules available.");
     return finish(1);
@@ -254,6 +260,7 @@ static bool guardRequest(const Job& job){
  Directory group;
  if(job.ref!=selected||!group.fetch(job.ref)||group.me.identity.empty()||group.me.blocked||level(group.me.role)<4)
     return fail("Check your moderator role.");
+ if(group.channel)return fail("Guard is unavailable for channels.");
  if(guardWorker.joinable())guardWorker.join();
  guardBusy=true;
  guardWorker=std::thread(reviewRoom,job,std::move(group));

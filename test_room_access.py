@@ -228,6 +228,66 @@ class RoomTests(IsolatedAsyncioTestCase):
         await self.room(key, "applyPolicy", 409, **change)
         self.assertFalse(self.r.mod.live)
 
+    async def test_scoped_escalation_edits_keep_other_steps_and_counts(self):
+        key = await self.pair(True, True)
+        mod = self.r.mod
+        mod.rules.save(91, dict(escalate=True, links_action="warn", escalation_mode="per_rule",
+                                escalation_custom={"flood": ["warn", "strike", "repeat"]}), 0)
+        policy = await self.room(key, "policy")
+
+        def choice(rule, field, label):
+            row = next(r for r in policy["steps"] if r["subject"] == rule and r["label"] == field)
+            return next(c["token"] for c in row["choices"] if c["label"] == label)
+
+        async def update(token):
+            self.assertTrue(token)
+            return await self.room(key, "applyPolicy", choice=token, confirm=True, live=False)
+
+        self.assertEqual({r["subject"] for r in policy["steps"]}, {"", "All links", "Identical links"})
+        old = choice("", "Second offense", "Private strike")
+        policy = await update(choice("All links", "Count toward escalation", "On"))
+        await self.room(key, "applyPolicy", 409, choice=old, confirm=True, live=False)
+        policy = await self.room(key, "policy")
+        policy = await update(choice("All links", "Steps", "Custom"))
+        policy = await update(choice("All links", "Second offense", "Block for 1 day"))
+        policy = await update(choice("", "First offense", "Private strike"))
+        policy = await update(choice("Identical links", "Count toward escalation", "Off"))
+        policy = await update(self.option(policy, "Count offenses", "Shared")["token"])
+        self.assertFalse(any(r["subject"] and r["label"] == "Steps" for r in policy["steps"]))
+        config, revision = mod.rules.get(91)
+        self.assertEqual(revision, 7)
+        self.assertEqual(config["escalation_steps"], ["strike", "ban_3600", "repeat"])
+        self.assertEqual(config["escalation_custom"], {"flood": ["warn", "strike", "repeat"],
+                                                    "links": ["warn", "ban_86400", "repeat"]})
+        self.assertEqual(config["escalation_warn"], ["links"])
+        self.assertEqual(config["escalation_skip"], ["flood"])
+        policy = await update(self.option(policy, "Count offenses", "Per rule")["token"])
+        policy = await update(choice("All links", "Steps", "Group defaults"))
+        self.assertEqual(mod.rules.get(91)[0]["escalation_custom"], {"flood": ["warn", "strike", "repeat"]})
+        self.assertEqual(mod.rules.get(92)[1], 0)
+        self.assertFalse(mod.live)
+
+    async def test_escalation_removal_needs_admin_and_explicit_confirmation(self):
+        key = await self.pair(True, True)
+        mod = self.r.mod
+        mod.rules.save(91, dict(escalate=True), 0)
+        bot = mod.api.api_get_chat.return_value["chatInfo"]["groupInfo"]["membership"]
+        bot["memberRole"] = "moderator"
+        policy = await self.room(key, "policy")
+        def removal():
+            step = next(r for r in policy["steps"] if r["label"] == "Third and later")
+            return next(c for c in step["choices"] if c["label"] == "Remove member")
+        self.assertFalse(removal()["token"])
+        self.assertIn("Admin", removal()["hint"])
+        bot["memberRole"] = "admin"
+        policy = await self.room(key, "policy")
+        self.assertTrue(removal()["token"])
+        await self.room(key, "applyPolicy", 409, choice=removal()["token"], live=False, confirm=False)
+        self.assertEqual(mod.rules.get(91)[1], 1)
+        policy = await self.room(key, "policy")
+        await self.room(key, "applyPolicy", choice=removal()["token"], live=False, confirm=True)
+        self.assertEqual(mod.rules.get(91)[0]["escalation_steps"], ["warn", "ban_3600", "kick"])
+
     async def test_rule_review_expires_on_revision_role_and_live_window(self):
         key = await self.pair(True, True)
         mod = self.r.mod

@@ -10,6 +10,50 @@ priv fn settle(mut d:Desk) needs { Win,Chat,Lab } {
     }
     frame(mut d)
 }
+priv fn save_step(mut d:Desk,setting:i32,option:i32,value:str) -> bool needs { Win,Chat,Lab } {
+    dispatch(mut d,setting)
+    if d.box!=67 {return false}
+    dispatch(mut d,option)
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.box!=68 || d.guard.live || d.guard.busy || d.guard.options[d.guard.picked].label!=value {return false}
+    if value=="Block for 1 day" {let _=Lab.step(262)}
+    dispatch(mut d,813)
+    settle(mut d)
+    d.box==66 && d.guard.note=="Saved" && !d.guard.live
+}
+priv fn custom_steps(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,69)
+    dispatch(mut d,826)
+    frame(mut d)
+    if d.box!=66 || d.guard.area!="Escalation" || d.guard.menu.len()!=5 {return 81}
+    let _=Lab.step(259)
+    dispatch(mut d,822)
+    if d.guard.section!="Timing" || d.guard.menu.len()!=3 {return 82}
+    dispatch(mut d,69)
+    dispatch(mut d,823)
+    if d.guard.section!="Default steps" || d.guard.menu.len()!=3 {return 83}
+    dispatch(mut d,69)
+    if !save_step(mut d,820,821,"On") || !save_step(mut d,821,821,"Per rule") {return 84}
+    dispatch(mut d,824)
+    frame(mut d)
+    if d.guard.section!="Rules that count" || d.guard.menu.len()!=2 {return 85}
+    let _=Lab.step(260)
+    dispatch(mut d,820)
+    if d.guard.subject!="All links" || d.guard.menu.len()!=1 {return 86}
+    if !save_step(mut d,820,821,"On") || d.guard.menu.len()!=2 {return 87}
+    if !save_step(mut d,821,821,"Custom") || d.guard.menu.len()!=5 {return 88}
+    if !save_step(mut d,823,824,"Block for 1 day") || d.guard.subject!="All links" {return 89}
+    if d.guard.options[d.guard.menu[3]].value!="Block for 1 day" {return 90}
+    let _=Lab.step(261)
+    dispatch(mut d,69)
+    dispatch(mut d,821)
+    if d.guard.subject!="Identical links" || d.guard.menu.len()!=2 {return 91}
+    dispatch(mut d,69)
+    dispatch(mut d,69)
+    if !d.guard.section.is_empty() || !d.guard.subject.is_empty() || d.box!=66 {return 92}
+    0
+}
 priv fn open_record(mut d:Desk) -> bool needs { Win,Chat,Lab } {
     dispatch(mut d,814)
     settle(mut d)
@@ -214,6 +258,10 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     settle(mut d)
     if d.box!=66 || d.guard.note!="Saved" || d.guard.live {return 33}
     if d.guard.options[d.guard.menu[0]].value!="Warn" {return 34}
+    if Lab.step(7)==0 {
+        let code=custom_steps(mut d)
+        if code!=0 {return code}
+    }
     dispatch(mut d,69)
     dispatch(mut d,69)
     settle(mut d)

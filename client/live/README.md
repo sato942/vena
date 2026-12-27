@@ -70,7 +70,8 @@ Open a group you moderate and press **Ctrl G** or choose the shield. [Connect Gu
 
 An Admin or Owner can pair with rule access, member access or both. Existing codes retain their original permissions.
 
-- **Rules** opens categories. Choose a setting and option. Check the group and change, then save. Preview stays in Preview. Live changes take effect immediately. Use Guard's full editor for blocked lists, custom values and escalation steps.
+- **Rules** opens categories. Choose a setting and option. Check the group and change, then save. Preview stays in Preview. Live changes take effect immediately. Use Guard's full editor for blocked lists, custom limits and simulations.
+- **Rules → Escalation** lets you edit **Default steps**, **Timing** and **Rules that count**. In **Per rule** mode, select a participating rule and choose **Steps → Custom** to give it different penalties. All rules still share one cooldown per member.
 - **Members** opens a searchable list of active non-staff members. Preview shows counts and block status. Live allows public warnings, private strikes, undo, escalation resets and posting blocks. Check the group and person on the confirmation screen. Press Esc to return to chat.
 
 ## Personal settings

@@ -148,8 +148,15 @@ async def exercise(root):
         assert not r.mod.live
         assert r.mod.inbox.get(review)["status"] == "kept"
         assert r.mod.inbox.get(private)["status"] == "pending"
-        assert r.mod.rules.get(gid)[0]["links_action"] == "warn"
-        assert r.mod.rules.get(gid)[1] == 1
+        saved, revision = r.mod.rules.get(gid)
+        assert saved["links_action"] == "warn"
+        assert revision == (1 if actions else 6)
+        if not actions:
+            assert saved["escalate"] and saved["escalation_mode"] == "per_rule"
+            assert saved["escalation_warn"] == ["links"] and not saved["escalation_skip"]
+            assert saved["escalation_custom"] == {"links": ["warn", "ban_86400", "repeat"]}
+            assert saved["escalation_steps"] == ["warn", "ban_3600", "repeat"]
+            print("PASS: custom link steps saved in Preview, defaults and other rules unchanged")
         assert r.mod.rules.get(other["groupId"])[1] == 0
         assert not any(g.group == gid for g in r.room_access.sessions.values())
         print("PASS: wrong room refused, scoped review, Admin rule change in Preview, draft restored, disconnect verified")

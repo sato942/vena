@@ -6,10 +6,16 @@ import secrets
 from moderation import REQUIRED_ROLES, full_delete, role_issue
 from rules import (
     DURATIONS, NAME_ACTIONS, POST_ACTIONS, STEP_RULES, ReviewError, block_length,
-    counts_for_escalation, post_duration, rule_role, steps_for, wait_duration,
+    counts_for_escalation, escalation_rules, post_duration, rule_role, steps_for, wait_duration,
 )
 
 ON_OFF = {False: "Off", True: "On"}
+PENALTIES = {
+    "warn": "Warn publicly", "strike": "Private strike",
+    **{f"ban_{seconds}": f"Block for {duration}" for seconds, duration in DURATIONS.items() if seconds},
+}
+LATER = {"repeat": "Repeat second", **PENALTIES, "kick": "Remove member"}
+TIMING = {"offense_seconds", "offense_days", "expire_days"}
 LIMITS = {
     "limit": ("Speed limit", (0, 3, 5, 10, 15, 20, 30), "posts"),
     "seconds": ("Speed window", (5, 10, 15, 30, 60, 120), "sec"),
@@ -101,7 +107,7 @@ def consequence(config, key, value, full):
     if key == "expire_days" and value:
         return "Older active strikes can expire as soon as you save, even in Preview."
     if key == "escalate" and value:
-        return "Use the steps saved in Guard for participating rules. Later offenses may block posting or remove a member."
+        return "Use the saved steps for rules that count. Later offenses may block posting or remove a member."
     if key == "raid_approval" and value:
         return "Require approval during a raid. Guard needs Owner."
     if key == "raid_wait" and value:
@@ -109,9 +115,12 @@ def consequence(config, key, value, full):
     if key in ("name_action", "name_disguises") and value in ("warn_ban", "ban", "kick"):
         return "Removes the member." if value == "kick" else "Block posting " + block_length(config["name_block_for"]) + "."
     if key == "escalation_mode":
-        return "Count across rules." if value == "shared" else "Each rule counts separately."
+        return ("Combine recent offenses. Use default steps and keep custom steps for later." if value == "shared"
+                else "Count each rule separately and use its saved steps. The cooldown stays shared.")
     if key == "offense_seconds":
-        return "One shared cooldown across all rules."
+        return "During the cooldown, more posts from the same member can be removed but count only once."
+    if key == "offense_days":
+        return "Keep all offenses." if not value else "Only offenses within this period count toward the next step."
     return "Applies to this group only."
 
 
@@ -127,6 +136,71 @@ def inactive_reason(config, key):
     if key in ("name_action", "name_disguises") and not (config["protect_staff"] or config["reserved_names"]):
         return "Protect staff or reserve names first."
     return ""
+
+
+def penalty_rows(config, source=""):
+    custom = config["escalation_custom"]
+    field = "escalation_custom" if source else "escalation_steps"
+    steps = custom[source] if source else config[field]
+    for slot, label in enumerate(("First offense", "Second offense", "Third and later")):
+        choices = []
+        for action, title in (LATER if slot == 2 else PENALTIES).items():
+            updated = steps.copy()
+            updated[slot] = action
+            value = {**custom, source: updated} if source else updated
+            scope = "Only this rule." if source else "Applies to rules using the default steps."
+            if action == "repeat":
+                hint = f"Repeat the second step · {PENALTIES[steps[1]]}."
+            elif action == "kick":
+                hint = "Remove the member from the group. Guard needs Admin."
+            elif action.startswith("ban_"):
+                hint = f"Block posting for {DURATIONS[int(action[4:])]}."
+            elif action == "strike":
+                hint = "Record a strike without posting a warning."
+            else:
+                hint = "Post a warning in the group."
+            choices.append((value, title, hint + " " + scope))
+        yield label, field, choices
+
+
+def escalation_fields(config):
+    """Offer only edits to one participation flag or one step at a time."""
+    for label, field, options in penalty_rows(config):
+        yield "Default steps", "", "First, second and later", label, field, options
+    separate = config["escalation_mode"] == "per_rule"
+    custom = config["escalation_custom"]
+    for source, rule in escalation_rules(config).items():
+        warning = config[STEP_RULES[source][0]] == "warn"
+        field = "escalation_warn" if warning else "escalation_skip"
+        current = config[field]
+        counts = (source in current) == warning
+        changed = [k for k in current if k != source] if source in current else [*current, source]
+        on = ("Use the next step instead of a regular warning." if warning
+              else "Remove the post and use the next step.")
+        off = "Keep warning without advancing." if warning else "Remove the post without advancing."
+        if not config["escalate"]:
+            on += " Turn on Escalation to start counting."
+        if counts:
+            summary = "Counts · " + ("Custom steps" if separate and source in custom else "Default steps")
+        else:
+            summary = "Doesn’t count · " + ("Warn only" if warning else "Remove only")
+        section = "Rules that count"
+        yield section, rule, summary, "Count toward escalation", field, [
+            (changed if counts else current, "Off", off),
+            (current if counts else changed, "On", on),
+        ]
+        if not (counts and separate):
+            continue
+        field = "escalation_custom"
+        defaults = {k: v for k, v in custom.items() if k != source}
+        local = custom if source in custom else {**custom, source: config["escalation_steps"].copy()}
+        yield section, rule, summary, "Steps", field, [
+            (defaults, "Group defaults", "Use the default steps. Any custom steps for this rule will be removed."),
+            (local, "Custom", "Start with the group defaults and edit each step for this rule."),
+        ]
+        if source in custom:
+            for label, field, options in penalty_rows(config, source):
+                yield section, rule, summary, label, field, options
 
 
 @dataclass
@@ -145,11 +219,14 @@ class PolicyReview:
         current = cls.snapshot(mod, group, actor)
         review = cls(current, {})
         config, _ = mod.rules.get(group["groupId"])
-        rows = []
-        for area, key, field, label, values in fields(config):
-            selected = config[field]
+
+        def offer(area, key, field, label, options, **navigation):
             choices = []
-            for value, title in values.items():
+            selected = config[field]
+            selected_label = ""
+            for value, title, hint in options:
+                if value == selected:
+                    selected_label = title
                 proposed = {**config, field: value}
                 required = rule_role(proposed)
                 issue = role_issue(group["membership"]["memberRole"], required)
@@ -161,9 +238,19 @@ class PolicyReview:
                     token = secrets.token_urlsafe(16)
                     review.choices[token] = (field, value)
                 choices.append(dict(label=title, token=token, current=value == selected,
-                                    hint=why or consequence(proposed, key, value, current[-1])))
-            rows.append(dict(area=area, label=label, value=values[selected], choices=choices))
-        return review, dict(live=current[2], rules=rows)
+                                    hint=why or hint or consequence(proposed, key, value, current[-1])))
+            return dict(area=area, label=label, value=selected_label, choices=choices, **navigation)
+
+        rows = []
+        for area, key, field, label, values in fields(config):
+            nav = dict(section="Timing", summary="Cooldown and expiry") if key in TIMING else {}
+            rows.append(offer(area, key, field, label, ((v, t, "") for v, t in values.items()), **nav))
+        # Older Personal clients read the original flat list. Keep nested
+        # controls separate so equal step labels can never mix across rules.
+        steps = [offer("Escalation", "", field, label, options, section=section,
+                       subject=subject, summary=summary)
+                 for section, subject, summary, label, field, options in escalation_fields(config)]
+        return review, dict(live=current[2], rules=rows, steps=steps)
 
     async def apply(self, rook, group, actor, request):
         key = request.get("choice")
