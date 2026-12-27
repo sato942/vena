@@ -48,6 +48,7 @@ Some links accept a first message. Leave it empty to connect without one. If the
 - **Invite to another group** lets you pick a group you manage. Check the destination before sending. Both groups must support this invitation and use regular memberships.
 - **Starting role** defaults to Member for contact invitations, invitations through another group and join approvals. Choose it to review the available roles. Moderators can approve as Observer or Member. Granting ownership requires typing **OWNER**.
 - Select yourself to leave a group. Select another member for the actions your role allows. Blocking affects the whole group. Removal keeps existing messages by default. Choose **Delete their messages → Yes** to request group-wide deletion when removing someone.
+- To manage several people, choose **Members → Select**. Check names, then **Continue**. Search keeps your selections. Review the group and names before confirming. If you select both blocked and unblocked people, separate them to change blocking. **Select** appears when you can manage at least two active members.
 - Administrators can use **Invite → Invite a contact** or **Invite → Group link**. Checking for a link makes no changes. Choose a role to create one. A role change applies to future joins through that link. Revoking a link leaves current members in place.
 
 These actions use your personal SimpleX identity. Guard's Preview setting applies only to the bot. In shared mode, manage the group in SimpleX Desktop.
@@ -216,6 +217,8 @@ Use `--unread-network` to open a backlog of 76 direct messages exchanged between
 Use `--members-network` for [member contacts](RESULTS.md#member-contacts) in both directions, cross-group invitations and a change to the direct message policy. Each direction creates a fresh pair of profiles on real relays.
 
 Use `--admission-network` for [owner approval](RESULTS.md#group-permissions) over real relays. A disposable second profile follows the lab group link and checks its role after admission.
+
+Use `--bulk-network` for [multi-member actions](RESULTS.md#starting-roles-and-removal). Each run creates one temporary owner and two temporary members over real relays. The group and all actions stay within that fixture.
 
 Use `--files-network` for [file transfers](RESULTS.md#file-transfers) between two disposable profiles. The lab supplies its own paths and sends random bytes over real relays.
 

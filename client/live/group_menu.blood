@@ -186,11 +186,6 @@ pub fn group_menu_input(mut d:Desk,id:i32) needs { Win,Chat } {
         } else {start_entry(mut d,index,false)}
     }
 }
-priv fn menu_link(t:Paint,x:i32,y:i32,width:i32,id:i32,title:str) needs { Win } {
-    if Win.hover()==id {Win.rect(x,y,width,32,7,t.field)}
-    mid(x,y+5,width,114,t.accent,title)
-    Win.hit(x,y,width,32,id)
-}
 priv fn menu_list(t:Paint,m:GroupMenu,x:i32,y:i32,w:i32,height:i32) needs { Win } {
     let current=m.nodes[m.page]
     let total=current.children

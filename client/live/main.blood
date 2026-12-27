@@ -203,6 +203,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         return
     }
     if d.phase!=2 {return}
+    if d.box>=140 && d.box<=144 {batch_input(mut d,id);return}
     if d.box==130 {picture_input(mut d,id);return}
     if d.box>=114 && d.box<=116 {group_menu_input(mut d,id);return}
     let i=selected(d)
@@ -233,7 +234,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         let _=command(mut d,12,"",value,"")
         return
     }
-    if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
+    if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id!=1400 && id<2000000 {return}
     if d.box!=0 {
         if d.box>=120 {channel_input(mut d,id)}
         else if d.box>=110 {permissions_input(mut d,id)}
@@ -307,6 +308,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         submit(mut d,40,"","","")
     }
     else if id==7 && !d.shared && !d.drawer && i<d.rooms.len() && member(key) && d.loaded==key && d.rooms[i].access<2 {toggle_people(mut d)}
+    else if !d.drawer && d.panel && id==1400 {open_batch(mut d)}
     else if !d.drawer && d.panel && (id==39 || (id>=2000000 && id<10000000)) {people_input(mut d,id)}
     else if id==15 {d.drawer=true}
     else if id==10 && !d.shared {popup(mut d,10)}

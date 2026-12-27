@@ -67,6 +67,8 @@ pub struct Desk {
     picture:Picture=Picture {}
     shortcuts:Shortcuts=Shortcuts {}
     groupMenu:GroupMenu=GroupMenu {}
+    batch:MemberBatch=MemberBatch {}
+    multiReady:bool=false
     groupImage:i32=0
     groupHasImage:bool=false
     groupTicket:str=""
@@ -158,6 +160,7 @@ pub struct Desk {
     // 120 channel, 121 relay picker, 122 review, 123 details, 124 relay status
     // 125 domain, 126 edit domain, 127 review name, 128 verify name
     // 130 picture preview
+    // 140 member selection, 141 actions, 142 roles, 143 review, 144 owner confirmation
     box:i32=0
     transferText:str=""
     field:str=""
@@ -173,7 +176,7 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==69 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96 || box==98 || box==113 || box==115 || box==120 || box==126}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==69 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96 || box==98 || box==113 || box==115 || box==120 || box==126 || box==140 || box==144}
 pub fn valid_short_text(text:str) -> bool {
     let bytes=std.bytes.of_str(text)
     let count:i32=0
@@ -222,6 +225,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.network=Network {}
     d.permissions=Permissions {}
     d.groupMenu=GroupMenu {}
+    d.batch=MemberBatch {}
     d.channel=ChannelPanel {}
     d.popover=MessageMenu {}
     d.book.clear()
@@ -269,6 +273,7 @@ pub fn remember(mut d:Desk) needs { Win } {
         if changed && d.box!=49 {d.choice=0}
         if changed && (d.box==36 || d.box==45 || d.box==48 || d.box==49 || d.box==69 || d.box==98 || d.box==113) {d.info=""}
         d.field=move value
+        if changed && d.box==140 {batch_filter(mut d)}
         if changed && d.box==115 && d.waiting==0 {menu_text(mut d)}
         if changed && d.box==16 {
             d.info=""
@@ -467,6 +472,14 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op==131 {
+        d.submitted=""
+        if key==d.key && d.box>=140 && d.box<=144 {
+            dismiss(mut d)
+            d.info=msg.clone()
+        }
+        return
+    }
     if op>=127 && op<=130 {
         d.submitted=""
         if key==d.key && d.box>=114 && d.box<=116 {

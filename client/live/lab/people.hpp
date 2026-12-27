@@ -5,6 +5,7 @@
 // A second, independent controller connects only to the freshly generated fixture.
 // No externally supplied address, database path or existing identity is accepted.
 static void* peer=nullptr;
+static void* firstPeer=nullptr;
 // Local projection fixture. Run before the lab starts either controller.
 static int sampleTranscript(){
  sx::Event e{4};e.head.text[0]="#7";e.head.text[2]="member";
@@ -121,6 +122,7 @@ FN int vena_sample(int count,int turn){
  if(count==0&&turn==16)return arg(L"--profiles")?1:arg(L"--profiles-restart")?2:0;
  if(count==0&&turn==17)return arg(L"--history")?1:0;
  if(count==0&&turn==28)return arg(L"--admission")?1:0;
+ if(count==0&&turn==44)return arg(L"--bulk")?1:0;
  if(count==0&&turn==29)return arg(L"--unread")?1:0;
  if(count==0&&turn==30)return arg(L"--channels")?1:0;
  if(count==0&&turn==18){mouseX=W-80;mouseY=220;wheel=240;return 1;}
@@ -368,13 +370,14 @@ static int checkMemberContact(int step){
     }
     return 0;
  }
- if(step==18){
+ if(step==18||step==29){
     for(int i=0;i<300;i++){
        auto status=value("/_members #1",[](J r){
           auto me=get(get(get(r,"group"),"groupInfo"),"membership");
           return active(field(me,"memberStatus"))?field(me,"memberRole"):"";
        });
-       if(!status.empty())return status=="observer";
+       if(status=="observer")return 1;
+       if(step==18&&!status.empty())return 0;
        Sleep(100);
     }
     return 0;
@@ -442,6 +445,16 @@ FN int vena_peer(int step){
     "/_send #1 json [{\"msgContent\":{\"type\":\"text\",\"text\":\"Gallery news\"},\"mentions\":{}}]")=="newChatItems";
 #endif
  if(step==0)return 1;
+ if(step==28&&arg(L"--bulk")&&peer&&!firstPeer){
+    firstPeer=peer;peer=nullptr;step=1;
+ }
+ if(step==29&&arg(L"--bulk")&&peer&&firstPeer){
+    bool ok=checkMemberContact(step);
+    std::swap(peer,firstPeer);
+    ok=ok&&checkMemberContact(step);
+    std::swap(peer,firstPeer);
+    return ok;
+ }
  if(step==1||step==7||step==12){
    if(peer||(step==1&&sx::link.empty()))return 0;
    if(sx::diskFile(sx::folder+L"\\export.bin")||sx::diskFile(sx::managedFiles+L"\\sample.bin"))return 0;
@@ -450,7 +463,7 @@ FN int vena_peer(int step){
    if(BCryptGenRandom(nullptr,key,sizeof key,BCRYPT_USE_SYSTEM_PREFERRED_RNG))return 0;
    for(size_t i=0;i<sizeof key;i++)sprintf_s(secret+2*i,3,"%02x",key[i]);
    SecureZeroMemory(key,sizeof key);
-   char* raw=sx::openStore(sx::utf(sx::folder+L"\\peer").c_str(),secret,"yesUp",&peer);
+   char* raw=sx::openStore(sx::utf(sx::folder+(firstPeer?L"\\peer2":L"\\peer")).c_str(),secret,"yesUp",&peer);
    SecureZeroMemory(secret,sizeof secret);
    if(!raw)return 0;
    sx::releaseResult(raw);
@@ -463,7 +476,8 @@ FN int vena_peer(int step){
       photo=",\"image\":"+sx::json(jpeg);
       photo+=R"(,"preferences":{"commands":[{"type":"command","label":"Studio schedule","keyword":"schedule"}]})";
    }
-   if(!peer||peerRequest("/_create user {\"profile\":{\"displayName\":\"Linden\",\"fullName\":\"\""+photo+"},\"pastTimestamp\":false,\"userChatRelay\":false,\"clientService\":false}")!="activeUser")return 0;
+   auto name=sx::json(firstPeer?"Cedar":"Linden");
+   if(!peer||peerRequest("/_create user {\"profile\":{\"displayName\":"+name+",\"fullName\":\"\""+photo+"},\"pastTimestamp\":false,\"userChatRelay\":false,\"clientService\":false}")!="activeUser")return 0;
    if(peerRequest("/_start main=on")!="chatStarted")return 0;
    if(step==1)return !peerRequest("/connect "+sx::link).empty();
  }
@@ -498,11 +512,15 @@ FN int vena_peer(int step){
        if(invitation)return peerRequest("/_join #1")=="userAcceptedGroupSent";
     }
  }
- if(step==3&&peer){
+ if(step==3&&(peer||firstPeer)){
     sx::eraseSecret(lastInvitation);
-    peerRequest("/_stop");
-    char* raw=sx::closeStore(peer);peer=nullptr;
-    bool ok=raw&&!*raw;if(raw)sx::releaseResult(raw);
+    bool ok=true;
+    while(peer||firstPeer){
+       if(!peer)std::swap(peer,firstPeer);
+       peerRequest("/_stop");
+       char* raw=sx::closeStore(peer);peer=nullptr;
+       ok=ok&&raw&&!*raw;if(raw)sx::releaseResult(raw);
+    }
     return ok;
  }
  if(step==4&&peer){

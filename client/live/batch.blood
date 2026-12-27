@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+// Freeze the rows while the picker is open. A background refresh must never
+// transfer a checkmark to the person who moved into that row.
+pub struct MemberBatch {
+    group:str=""
+    rows:Vec<Peer>=Vec.new<Peer>()
+    hits:Vec<u64>=Vec.new<u64>()
+    review:Vec<u64>=Vec.new<u64>()
+    roles:Vec<i32>=Vec.new<i32>()
+    count:i32=0
+    blocked:i32=0
+    manage:bool=false
+    action:str=""
+    offset:i32=0
+}
+pub fn batch_filter(mut d:Desk) {
+    d.choice=0
+    d.batch.hits.clear()
+    for i in 0..d.batch.rows.len() {
+        if d.field.is_empty() || fits(d.batch.rows[i].name,d.field) {d.batch.hits.push(i)}
+    }
+}
+pub fn open_batch(mut d:Desk) needs { Win } {
+    let n=selected(d)
+    if d.shared || !d.panel || !d.rosterReady || !d.multiReady || d.waiting!=0 || n>=d.rooms.len() {return}
+    let batch=MemberBatch {group:d.rooms[n].name.clone()}
+    for i in 0..d.people.len() {
+        if d.people[i].access==1 || d.people[i].access==2 {batch.rows.push(d.people[i].clone())}
+    }
+    if batch.rows.len()<2 {return}
+    d.batch=move batch
+    popup(mut d,140)
+    batch_filter(mut d)
+}
+priv fn batch_actions(mut d:Desk) needs { Win } {
+    d.batch.review.clear()
+    d.batch.roles.clear()
+    d.batch.blocked=0
+    d.batch.manage=d.power>=5
+    for i in 0..d.batch.rows.len() {
+        let p=d.batch.rows[i]
+        if !p.picked {continue}
+        d.batch.review.push(i)
+        if p.blocked {d.batch.blocked+=1}
+        if p.access!=2 {d.batch.manage=false}
+    }
+    if d.batch.review.len()<2 {return}
+    if d.batch.manage {
+        for j in 1..d.power.to_u64() {
+            let rank=if j==1 {1} else {j.to_i32()+1}
+            let role=role_key(rank)
+            let current=for i in 0..d.batch.review.len() {
+                if d.batch.rows[d.batch.review[i]].role==role {break true}
+            } else {false}
+            if !current {d.batch.roles.push(rank)}
+        }
+    }
+    popup(mut d,141)
+}
+priv fn batch_review(mut d:Desk,action:str) needs { Win } {
+    d.batch.action=action.clone()
+    d.batch.offset=0
+    d.erasePosts=false
+    popup(mut d,if action=="owner" {144} else {143})
+}
+pub fn batch_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.waiting!=0 {return}
+    let k=d.box
+    if id==2 {dismiss(mut d);return}
+    if id==69 && k!=140 {
+        if k==141 {popup(mut d,140);batch_filter(mut d)}
+        else if k==142 || d.batch.action=="block" || d.batch.action=="unblock" || d.batch.action=="remove" {popup(mut d,141)}
+        else {popup(mut d,142)}
+        return
+    }
+    let up=id==24 || id==1407 || (id==4 && Win.wheel()>0)
+    let scroll=id==24 || id==25 || id==4 || id==1407 || id==1408
+    let step:i32=if id==1407 || id==1408 || id==4 {4} else {1}
+    if k==140 {
+        if scroll {
+            d.choice=larger(0,smaller(d.batch.hits.len().to_i32()-1,d.choice+(if up {-step} else {step})))
+        } else if id==3 || (id>=1401 && id<=1404) {
+            let pos=if id==3 {d.choice} else {(d.choice/4)*4+id-1401}
+            if pos.to_u64()>=d.batch.hits.len() {return}
+            let index=d.batch.hits[pos.to_u64()]
+            let picked= !d.batch.rows[index].picked
+            d.batch.rows[index].picked=picked
+            d.batch.count+=if picked {1} else {-1}
+        } else if id==1405 && d.batch.count>=2 {batch_actions(mut d)}
+        return
+    }
+    if d.batch.review.len()<2 {return}
+    if k==141 {
+        if id==1410 && !d.batch.roles.is_empty() {popup(mut d,142)}
+        else if id==1411 && d.batch.blocked==0 {batch_review(mut d,"block")}
+        else if id==1412 && d.batch.blocked==d.batch.count {batch_review(mut d,"unblock")}
+        else if id==1413 && d.batch.manage {batch_review(mut d,"remove")}
+        return
+    }
+    if k==142 {
+        for i in 0..d.batch.roles.len() {
+            let rank=d.batch.roles[i]
+            if id==1420+rank {batch_review(mut d,role_key(rank));return}
+        }
+        return
+    }
+    if scroll {
+        let jump=smaller(step,3)
+        d.batch.offset=larger(0,smaller(d.batch.count-3,d.batch.offset+(if up {-jump} else {jump})))
+    } else if id==1431 && d.batch.action=="remove" {d.erasePosts= !d.erasePosts}
+    else if id==1430 && (k!=144 || d.field=="OWNER") {
+        let tokens:Vec<str>=[]
+        for i in 0..d.batch.review.len() {
+            tokens.push(d.batch.rows[d.batch.review[i]].batchTicket.clone())
+        }
+        let action=if k==144 {"owner:OWNER"} else if d.batch.action=="remove" && d.erasePosts {"removePosts"}
+            else {d.batch.action.clone()}
+        let key=d.key.clone()
+        submit(mut d,131,key,action,std.text.join(tokens,","))
+    }
+}
+priv fn batch_page(t:Paint,x:i32,y:i32,w:i32,first:i32,total:i32,limit:i32) needs { Win } {
+    if total<=limit {return}
+    let start=first+1
+    let end=smaller(first+limit,total)
+    mid(x+w-131,y+5,65,13,t.soft,"$start–$end/$total")
+    if first>0 {menu_link(t,x+w-65,y,32,1407,"↑")}
+    if end<total {menu_link(t,x+w-31,y,32,1408,"↓")}
+}
+priv fn batch_picker(t:Paint,d:Desk,x:i32,y:i32,w:i32,height:i32) needs { Win } {
+    let b=d.batch
+    let first=(d.choice/4)*4
+    let total=b.hits.len().to_i32()
+    input_box(t,x,y+80,w,"Find a member",140,d.field)
+    if total==0 {mid(x,y+157,w,15,t.soft,"No matches")}
+    for j in 0..4 {
+        let pos=first+j.to_i32()
+        if pos>=total {break}
+        let p=b.rows[b.hits[pos.to_u64()]]
+        let top=y+138+j.to_i32()*50
+        let id=1401+j.to_i32()
+        peer_row(t,p,x,top,w-28,id,pos==d.choice)
+        Win.rect(x+w-22,top+13,20,20,5,if p.picked {t.accent} else {t.dim})
+        if p.picked {mid(x+w-22,top+11,20,115,t.bg,"✓")}
+        else {Win.rect(x+w-20,top+15,16,16,4,t.bg)}
+        Win.hit(x+w-28,top,28,47,id)
+    }
+    let count=b.count
+    let bottom=y+height-59
+    if count<2 {label(x,bottom+9,w,14,t.soft,"Select at least 2 members")}
+    else {
+        label(x,bottom+10,w-118,114,t.ink,"$count selected")
+        action(t,x+w-112,bottom,112,1405,"Continue",true)
+    }
+}
+priv fn batch_confirm(t:Paint,d:Desk,x:i32,y:i32,w:i32,height:i32) needs { Win } {
+    let b=d.batch
+    let a=b.action
+    let count=b.count
+    let labelText=if a=="block" {"Block for everyone"} else if a=="unblock" {"Unblock for everyone"}
+        else if a=="remove" {"Remove"} else {let name=role_text(a);"Set role to $name"}
+    let explain=if a=="block" {"Others won’t see new messages from these members."}
+        else if a=="unblock" {"Others will see new messages from these members again."}
+        else if a=="remove" && d.erasePosts {"They’ll lose access. Their messages will also be deleted."}
+        else {consequence(a)}
+    label(x,y+78,w-133,114,t.soft,"$count members")
+    batch_page(t,x,y+72,w,b.offset,count,3)
+    for j in 0..3 {
+        let pos=b.offset+j.to_i32()
+        if pos>=count {break}
+        let p=b.rows[b.review[pos.to_u64()]]
+        let top=y+108+j.to_i32()*37
+        profile_face(t,x,top,30,p.name,false,p.avatar)
+        label(x+40,top+4,w-129,115,t.ink,p.name)
+        label(x+w-81,top+5,81,14,t.soft,role_text(p.role))
+    }
+    let next=y+110+smaller(count,3)*37
+    label(x,next+6,w,215,t.body,explain)
+    if a=="remove" {setting_row(t,x,next+63,w,1431,"Delete their messages",if d.erasePosts {"Yes"} else {"No"})}
+    if a=="owner" {input_box(t,x,next+64,w,"Type OWNER to confirm",144,d.field)}
+    let bottom=y+height-60
+    action(t,x,bottom,73,69,"Back",false)
+    if a=="owner" && d.field!="OWNER" {mid(x+82,bottom+9,w-82,114,t.soft,labelText)}
+    else {action(t,x+82,bottom,w-82,1430,if d.waiting!=0 {"Please wait…"} else {labelText.clone()},true)}
+}
+pub fn batch_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let b=d.batch
+    let k=d.box
+    let width=smaller(w-28,438)
+    let len=width-42
+    let x=(w-width)/2+21
+    let count=b.count
+    let mixed=b.blocked!=0 && b.blocked!=count
+    let hasRole= !b.roles.is_empty()
+    let height:i32=if k==140 {211+50*smaller(4,b.rows.len().to_i32())}
+        else if k==141 {195+(if hasRole {49} else {0})+(if b.manage {49} else {0})}
+        else if k==142 {143+49*b.roles.len().to_i32()}
+        else {247+smaller(count,3)*37+(if k==144 || b.action=="remove" {56} else {0})}
+    let y=(h-height)/2
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(x-21,y,width,height,14,t.bg)
+    Win.hit(x-21,y,width,height,99)
+    let title=if k==140 {"Select members"} else if k==141 {"$count members selected"} else if k==142 {"Choose a role"}
+        else if b.action=="remove" {"Remove from group?"} else if b.action=="block" {"Block for everyone?"}
+        else if b.action=="unblock" {"Unblock for everyone?"} else {let name=role_text(b.action);"Set role to $name?"}
+    label(x,y+12,len-32,119,t.ink,title)
+    button(t,x+len-25,y+9,2,14,false)
+    let pages=k==140 && b.hits.len()>4
+    label(x,y+43,len-(if pages {137} else {0}),114,t.accent,b.group)
+    if pages {batch_page(t,x,y+37,len,(d.choice/4)*4,b.hits.len().to_i32(),4)}
+    Win.rect(x-21,y+70,width,1,0,t.line)
+    if k==140 {batch_picker(t,d,x,y,len,height);return}
+    if k==141 || k==142 {
+        let top=y+86
+        if k==141 {
+            if hasRole {action(t,x,top,len,1410,"Change role",false);top+=49}
+            if !mixed {
+                action(t,x,top,len,if b.blocked==0 {1411} else {1412},if b.blocked==0 {"Block for everyone"} else {"Unblock for everyone"},false)
+            } else {label(x,top,len,214,t.soft,"To block or unblock, select members with the same block status.")}
+            if b.manage {action(t,x,top+49,len,1413,"Remove from group",false)}
+        } else {
+            for i in 0..b.roles.len() {
+                let rank=b.roles[i]
+                action(t,x,top,len,1420+rank,role_text(role_key(rank)),false)
+                top+=49
+            }
+        }
+        menu_link(t,x-6,y+height-47,66,69,"‹ Back")
+        return
+    }
+    batch_confirm(t,d,x,y,len,height)
+}

@@ -17,6 +17,7 @@
 #include <wincrypt.h>
 #ifndef VENA_SHARED
 #include <map>
+#include <unordered_map>
 #include <unordered_set>
 #include <winhttp.h>
 #include "miniz.h"
@@ -697,7 +698,7 @@ static bool handle(const Job& job){
  if(op==12)return false;
  if(op!=3&&op!=5&&op!=9&&op!=14)return reject("Use SimpleX Desktop for this action.");
 #else
- if(op>=16&&op<=19)return peopleAction(job);
+ if((op>=16&&op<=19)||op==131)return peopleAction(job);
  if((op>=40&&op<=51)||op==126)return accountAction(job);
  if(op==15||(op>=52&&op<=54))return inspectItem(job);
  if((op>=60&&op<=69)||op==79)return guardRequest(job);

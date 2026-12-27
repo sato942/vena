@@ -1468,6 +1468,156 @@ priv fn test_shortcuts(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     191
 }
+// Exercise several pages and a Moderator view without submitting any action.
+priv fn bulk_pages(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    let before=d.people.clone()
+    for i in 0..9 {
+        d.people.push(Peer {ticket:"row$i",name:"Workshop member $i",role:"member",access:1,
+            state:if i==8 {"Blocked"} else {""},blocked:i==8})
+    }
+    d.multiReady=true
+    dispatch(mut d,1400)
+    if d.batch.hits.len()!=9 {return 116}
+    for j in 0..4 {dispatch(mut d,1401+j.to_i32())}
+    dispatch(mut d,1408)
+    dispatch(mut d,3)
+    frame(mut d)
+    let _=Lab.step(306)
+    if d.choice!=4 || d.batch.count!=5 {return 117}
+    dispatch(mut d,1408)
+    dispatch(mut d,3)
+    dispatch(mut d,1405)
+    if d.batch.blocked!=1 || d.batch.manage || d.batch.count!=6 {return 118}
+    dispatch(mut d,1410)
+    dispatch(mut d,1411)
+    dispatch(mut d,1413)
+    if d.box!=141 || d.waiting!=0 {return 119}
+    dispatch(mut d,69)
+    dispatch(mut d,1408)
+    dispatch(mut d,1408)
+    dispatch(mut d,3)
+    dispatch(mut d,1405)
+    dispatch(mut d,1411)
+    if d.box!=143 || d.batch.count!=5 {return 120}
+    dispatch(mut d,1408)
+    frame(mut d)
+    let _=Lab.step(307)
+    if d.batch.offset!=2 || d.batch.review.len()!=5 {return 121}
+    dispatch(mut d,2)
+    d.people=move before
+    d.multiReady=false
+    0
+}
+priv fn bulk_select(mut d:Desk) -> bool needs { Win,Chat,Lab } {
+    dispatch(mut d,1400)
+    if d.box!=140 || d.batch.hits.len()!=2 {return false}
+    dispatch(mut d,1401)
+    dispatch(mut d,1402)
+    dispatch(mut d,1405)
+    d.box==141 && d.batch.review.len()==2
+}
+priv fn bulk_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    if !profile_room(mut d) {return 4}
+    dispatch(mut d,17)
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=33 {return 5}
+    dispatch(mut d,53)
+    wait_update(mut d)
+    if d.box!=13 || d.linkRole!="member" || d.link.is_empty() {return 6}
+    if Lab.peer(1)!=1 || Lab.peer(28)!=1 {return 7}
+    dispatch(mut d,2)
+    dispatch(mut d,7)
+    for j in 0..2500 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.people.len()==3 && d.multiReady {break}
+        if j%100==99 {let _=command(mut d,16,d.key.clone(),"","")}
+    }
+    if !d.multiReady || d.people.len()!=3 || d.people[0].access!=6 {return 8}
+    if d.people[1].role!="member" || d.people[2].role!="member" {return 9}
+    frame(mut d)
+    let _=Lab.step(300)
+    if Win.click(1400,0)!=1400 {return 10}
+    put("Draft preserved")
+    dispatch(mut d,1400)
+    if d.box!=140 || d.batch.hits.len()!=2 {return 11}
+    put("ced")
+    dispatch(mut d,3)
+    dispatch(mut d,1405)
+    if d.box!=140 || d.batch.count!=1 || d.batch.hits.len()!=1 {return 12}
+    put("lin")
+    dispatch(mut d,3)
+    put("")
+    dispatch(mut d,99)
+    frame(mut d)
+    let _=Lab.step(301)
+    if d.batch.hits.len()!=2 || d.batch.count!=2 || Win.click(1405,0)!=1405 {return 13}
+    dispatch(mut d,1405)
+    frame(mut d)
+    let _=Lab.step(302)
+    if d.box!=141 || d.batch.roles.len()!=4 || d.batch.blocked!=0 {return 14}
+    dispatch(mut d,1410)
+    dispatch(mut d,1423)
+    if d.box!=142 {return 15}
+    dispatch(mut d,1426)
+    frame(mut d)
+    let _=Lab.step(303)
+    put("owner")
+    dispatch(mut d,1430)
+    if d.box!=144 || d.waiting!=0 {return 16}
+    put("OWNER")
+    dispatch(mut d,3)
+    if d.waiting!=0 {return 17}
+    dispatch(mut d,69)
+    dispatch(mut d,1421)
+    if d.box!=143 || d.batch.action!="observer" {return 18}
+    let first=d.people[1].batchTicket.clone()
+    let second=d.people[2].batchTicket.clone()
+    let key=d.key.clone()
+    submit(mut d,131,key,"observer","$first,$first")
+    wait_update(mut d)
+    if d.box!=0 || !d.info.starts_with("Membership changed") || d.people[1].role!="member" || d.people[2].role!="member" {return 19}
+    if input()!="Draft preserved" || !bulk_select(mut d) {return 20}
+    dispatch(mut d,1410)
+    dispatch(mut d,1421)
+    frame(mut d)
+    let _=Lab.step(304)
+    let _=command(mut d,16,key,"","")
+    dispatch(mut d,1430)
+    wait_update(mut d)
+    if d.box!=0 || d.info!="Roles changed." {return 21}
+    if d.people.len()!=3 || d.people[1].role!="observer" || d.people[2].role!="observer" {return 22}
+    if Lab.peer(29)!=1 {return 23}
+    if !bulk_select(mut d) {return 24}
+    let current=d.people[1].batchTicket.clone()
+    submit(mut d,131,key,"block","$current,$second")
+    wait_update(mut d)
+    if !d.info.starts_with("Membership changed") || d.people[1].blocked || d.people[2].blocked {return 25}
+    if !bulk_select(mut d) {return 26}
+    dispatch(mut d,1411)
+    dispatch(mut d,1430)
+    wait_update(mut d)
+    if d.info!="Members blocked for everyone." || !d.people[1].blocked || !d.people[2].blocked {return 27}
+    if !bulk_select(mut d) {return 28}
+    dispatch(mut d,1412)
+    dispatch(mut d,1430)
+    wait_update(mut d)
+    if d.info!="Members unblocked." || d.people[1].blocked || d.people[2].blocked {return 29}
+    if !bulk_select(mut d) {return 30}
+    dispatch(mut d,1413)
+    if d.erasePosts {return 31}
+    dispatch(mut d,1431)
+    frame(mut d)
+    let _=Lab.step(305)
+    dispatch(mut d,3)
+    if !d.erasePosts || d.waiting!=0 {return 32}
+    dispatch(mut d,1430)
+    wait_update(mut d)
+    if d.info!="Members removed." || d.people.len()!=1 || d.multiReady {return 33}
+    if input()!="Draft preserved" {return 34}
+    0
+}
 priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=1 {return 2}
@@ -1478,6 +1628,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.step(3)==1 {dispatch(mut d,8)}
     if Lab.sample(0,17)==1 {return history_flow(mut d)}
     if Lab.sample(0,28)==1 {return admission_flow(mut d)}
+    if Lab.sample(0,44)==1 {return bulk_flow(mut d)}
     if Lab.sample(0,29)==1 {return unread_flow(mut d)}
     if Lab.sample(0,30)==1 {return channel_flow(mut d)}
     let contact=Lab.sample(0,15)
@@ -1889,6 +2040,8 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.box!=28 || d.startRole!=1 || d.waiting!=0 {return 246}
     let _=Lab.step(223)
     dispatch(mut d,2)
+    let pages=bulk_pages(mut d)
+    if pages!=0 {return pages}
     d.people=move savedPeers
     d.power=6
     frame(mut d)

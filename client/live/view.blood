@@ -32,6 +32,11 @@ pub fn fits(s:str,term:str) -> bool {
     }
     false
 }
+pub fn menu_link(t:Paint,x:i32,y:i32,width:i32,id:i32,title:str) needs { Win } {
+    if Win.hover()==id {Win.rect(x,y,width,32,7,t.field)}
+    mid(x,y+5,width,114,t.accent,title)
+    Win.hit(x,y,width,32,id)
+}
 pub fn action(t:Paint,x:i32,y:i32,w:i32,id:i32,caption:str,primary:bool) needs { Win } {
     let over=Win.hover()==id
     let bg=if primary {if over {0xbd341f} else {0xcd402c}} else if over {t.select} else {t.field}

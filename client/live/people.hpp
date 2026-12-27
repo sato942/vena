@@ -7,6 +7,7 @@ struct Person {
  string contact,profile,contactProfile;
  bool connected=false;
  int portrait=0;
+ string batchTicket;
  bool same(const Person& other)const{
     return id==other.id && identity==other.identity && name==other.name &&
            role==other.role && status==other.status && blocked==other.blocked &&
@@ -129,6 +130,11 @@ static bool listPeople(const string& ref){
        else e.head.text[i+2]=value;
     }
  }
+ // Keep single-person confirmations bound to one roster refresh. During a
+ // longer multi-selection, an unrelated join can leave unchanged rows valid.
+ std::unordered_map<string,const Person*> prior;
+ if(fresh.ref==roster.ref&&fresh.name==roster.name&&fresh.me.same(roster.me)&&fresh.channel==roster.channel)
+    for(const auto& p:roster.people)if(!p.batchTicket.empty())prior.emplace(p.id,&p);
  for(auto& p:fresh.people){
     Row r;
     p.ticket=to_string(++serial);
@@ -136,6 +142,11 @@ static bool listPeople(const string& ref){
     r.text[3]=pending(p)?"Request":p.status=="invited"?"Invited":
         p.blocked?"Blocked":active(p.status)?"":"Connecting";
     r.num[0]=fresh.access(p);r.num[1]=p.blocked;
+    if(r.num[0]==1||r.num[0]==2){
+       auto old=prior.find(p.id);
+       p.batchTicket=old!=prior.end()&&old->second->same(p)?old->second->batchTicket:to_string(++serial);
+       r.text[4]=p.batchTicket;
+    }
     r.num[8]=p.portrait;
     if(p.id!=fresh.me.id&&active(p.status)){
        r.num[2]=digits(p.contact)?1:fresh.canContact(p)?2:0;
@@ -157,6 +168,68 @@ static std::vector<Person> contacts(){
        result.push_back({id,number(item,"contactProfileId"),field(item,"localDisplayName"),"member","contact",""});
  }
  return result;
+}
+// A batch is a single SDK operation. Validate the entire selection before sending
+// and match the exact set of returned members, in any order, before reporting success.
+static bool membersConfirmed(J result,const string& tag,const string& action,std::unordered_set<string> expected){
+ auto members=get(result,"members");
+ if(expected.empty()||yyjson_arr_size(members)!=expected.size())return false;
+ size_t i,n;J m;
+ yyjson_arr_foreach(members,i,n,m)if(!expected.erase(number(m,"groupMemberId")))return false;
+ if(tag=="membersRoleUser")return field(result,"toRole")==action;
+ if(tag=="membersBlockedForAllUser")return yyjson_is_bool(get(result,"blocked"))&&flag(result,"blocked")== (action=="block");
+ return tag=="userDeletedMembers"&&yyjson_is_bool(get(result,"withMessages"))&&flag(result,"withMessages")== (action=="removePosts");
+}
+static bool batchAction(const Job& job,const Directory& now){
+ const auto& ref=job.ref;
+ auto reject=[&](const string& why){
+    listPeople(ref);notice(6,why,job.op,ref);return false;
+ };
+ auto stale=[&](){return reject("Membership changed. Select again.");};
+ if(roster.ref!=ref||roster.name!=now.name||!roster.me.same(now.me)||roster.channel!=now.channel)return stale();
+ const auto action=job.body=="owner:OWNER"?string("owner"):job.body;
+ bool block=action=="block"||action=="unblock",remove=action=="remove"||action=="removePosts";
+ if(!block&&!remove&&(!canGrant(now.me,action)||job.body=="owner"))return reject("Check the selected role.");
+ std::unordered_map<string,const Person*> shown,current;
+ for(const auto& p:roster.people)if(!p.batchTicket.empty())shown.emplace(p.batchTicket,&p);
+ for(const auto& p:now.people)current.emplace(p.id,&p);
+ std::unordered_set<string> ids;
+ string targets;
+ size_t pos=0;
+ while(true){
+    auto end=job.item.find(',',pos);
+    auto ticket=shown.find(job.item.substr(pos,end-pos));
+    if(ticket==shown.end())return stale();
+    const Person& p=*ticket->second;
+    auto match=current.find(p.id);
+    if(match==current.end()||!p.same(*match->second)||!ids.emplace(p.id).second)return stale();
+    auto access=now.access(p);
+    if(block){
+       if((access!=1&&access!=2)||p.blocked==(action=="block"))return stale();
+    }else if(access!=2||p.role==action)return stale();
+    if(!targets.empty())targets+=',';
+    targets+=p.id;
+    if(end==string::npos)break;
+    pos=end+1;
+ }
+ if(ids.size()<2)return reject("Select at least two members.");
+ string cmd,tag,done;
+ auto target=ref+" "+targets;
+ if(block){
+    cmd="/_block "+target+" blocked="+(action=="block"?"on":"off");
+    tag="membersBlockedForAllUser";done=action=="block"?"Members blocked for everyone.":"Members unblocked.";
+ }else if(remove){
+    cmd="/_remove "+target+(action=="removePosts"?" messages=on":"");
+    tag="userDeletedMembers";done="Members removed.";
+ }else{
+    cmd="/_member role "+target+" "+action;tag="membersRoleUser";done="Roles changed.";
+ }
+ Answer result(cmd);
+ bool ok=result.tag==tag&&sameUser(result)&&"#"+number(get(result.result,"groupInfo"),"groupId")==ref&&
+    membersConfirmed(result.result,tag,action,std::move(ids));
+ listPeople(ref);
+ notice(ok?5:6,ok?done:"Unconfirmed. Check members before retrying.",job.op,ref);
+ return true;
 }
 static bool peopleAction(const Job& job){
  const auto& ref=job.ref;
@@ -190,6 +263,7 @@ static bool peopleAction(const Job& job){
  if(job.item.empty())return fail("Select a member again.");
  Directory now;
  if(!now.fetch(ref))return fail("Check your membership and try again.");
+ if(job.op==131)return batchAction(job,now);
  string cmd,tag,done,expected;
  if(job.op==18){
     if(now.channel)return fail("Share the channel link instead.");
@@ -235,11 +309,7 @@ static bool peopleAction(const Job& job){
  Answer result(cmd);
  bool ok=result.tag==tag&&sameUser(result)&&"#"+number(get(result.result,"groupInfo"),"groupId")==ref;
  if(ok&&(tag=="membersRoleUser"||tag=="membersBlockedForAllUser"||tag=="userDeletedMembers")){
-    auto members=get(result.result,"members");
-    ok=yyjson_arr_size(members)==1&&number(yyjson_arr_get_first(members),"groupMemberId")==expected;
-    if(tag=="membersRoleUser")ok=ok&&field(result.result,"toRole")==action;
-    if(tag=="membersBlockedForAllUser")ok=ok&&flag(result.result,"blocked")== (action=="block");
-    if(tag=="userDeletedMembers")ok=ok&&flag(result.result,"withMessages")== (action=="removePosts");
+    ok=membersConfirmed(result.result,tag,action,{expected});
  }else if(ok&&tag=="sentGroupInvitation"){
     ok=number(get(result.result,"contact"),"contactId")==expected&&field(get(result.result,"member"),"memberRole")==role;
  }else if(ok&&tag=="memberAccepted"){

@@ -60,6 +60,12 @@ The `--admission-network` lab enabled owner review, created a Member link and co
 
 ## Starting roles and removal
 
+The synthetic Moderator case exercised nine selectable members across three pages, excluded a pending request, rejected mixed block states and paged through the review. It did not send a command. This and the expired Leave confirmation check passed at 1380 × 894, 850 × 630, 420 × 820 and 345 × 490. An unchanged roster refresh preserves an open multi-selection. Single-member confirmations expire on refresh.
+
+The `--bulk-network` lab used three disposable profiles on real relays at 1380 × 894 in dark mode and 420 × 820 in light mode. The owner selected members across two name searches. A duplicated selection was rejected. One role command made both members Observers. Each member’s own core then reported the new role. Combining one current selection with one expired selection left both unblocked.
+
+The owner blocked both members, unblocked them and removed them with message deletion selected. The lab checked the complete set of affected IDs, the response flags and the owner’s refreshed member list after each action. It preserved a draft and tested cancelling an ownership change. It did not grant ownership, inspect the other devices for deleted content or establish atomicity if the core fails partway through an action. Vena never automatically retries an unconfirmed result.
+
 The Windows `--people-network` lab refused a blank ownership confirmation, invited a contact as Moderator and checked the joined roster. It changed that member to Observer, blocked and unblocked them, then removed them with message deletion enabled. The core returned the chosen deletion flag and the member disappeared from the roster. This does not establish erasure on another device. The moderator approval picker used a synthetic request, with no live approval.
 
 The SDK's role type includes Author and Relay. On the bundled 7.1.7.0 core, a command parsing check with chat stopped returned `commandError` for those roles in direct and cross-group invites, approvals, role changes and group link creation. The other five roles reached `chatNotStarted`. The picker restricts link creation to Observer and Member and omits unsupported assignments.

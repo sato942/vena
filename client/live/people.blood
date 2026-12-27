@@ -23,6 +23,8 @@ pub struct Peer {
     blocked:bool
     message:i32=0
     via:bool=false
+    picked:bool=false
+    batchTicket:str=""
 }
 pub fn peer_count(h:i32) -> i32 {larger(1,(h-81)/51)}
 pub fn toggle_people(mut d:Desk) needs { Win,Chat } {
@@ -61,13 +63,18 @@ pub fn directory_update(mut d:Desk,kind:i32) needs { Win,Chat } {
         }
     }
     let list:Vec<Peer>=[]
+    let eligible:i32=0
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
+        let access=Chat.number(0)
+        if access==1 || access==2 {eligible+=1}
         list.push(Peer {ticket:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),avatar:Chat.number(8),
-            state:read(mut d.buffer,3),access:Chat.number(0),blocked:Chat.number(1)==1,
+            state:read(mut d.buffer,3),access:access,blocked:Chat.number(1)==1,
+            batchTicket:if access==1 || access==2 {read(mut d.buffer,4)} else {""},
             message:Chat.number(2),via:destination && Chat.number(3)==1})
     }
     if kind==11 {d.contacts=move list;return}
+    d.multiReady=eligible>=2
     d.people=move list
     d.rosterReady=true
     d.skipPeers=smaller(d.skipPeers,larger(0,d.people.len().to_i32()-peer_count(Win.height())))
@@ -100,10 +107,10 @@ pub fn role_text(s:str) -> str {
     if s=="author" {return "Author"}
     s.clone()
 }
-priv fn role_key(n:i32) -> str {
+pub fn role_key(n:i32) -> str {
     match n {1=>"observer",2=>"author",3=>"member",4=>"moderator",5=>"admin",_=>"owner"}
 }
-priv fn peer_row(t:Paint,p:Peer,x:i32,y:i32,w:i32,id:i32,focus:bool) needs { Win } {
+pub fn peer_row(t:Paint,p:Peer,x:i32,y:i32,w:i32,id:i32,focus:bool) needs { Win } {
     if Win.hover()==id || focus {Win.rect(x,y,w,47,8,t.select)}
     profile_face(t,x+9,y+6,35,p.name,false,p.avatar)
     label(x+55,y+2,w-69,115,t.ink,p.name)
@@ -126,7 +133,10 @@ pub fn member_panel(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     Win.rect(x,0,1,h,0,t.line)
     Win.rect(x,57,246,1,0,t.line)
     let count=d.people.len()
-    label(x+18,17,143,117,t.ink,if d.rosterReady {"Members  $count"} else {"Members"})
+    if d.rosterReady && d.multiReady {
+        label(x+18,17,84,117,t.ink,"Members")
+        menu_link(t,x+102,13,59,1400,"Select")
+    } else {label(x+18,17,143,117,t.ink,if d.rosterReady {"Members  $count"} else {"Members"})}
     button(t,x+161,13,39,4,false)
     button(t,x+201,13,7,14,false)
     if count==0 {
@@ -383,7 +393,7 @@ priv fn confirm_label(d:Desk) -> str {
     let role=role_text(k)
     "Make $role"
 }
-priv fn consequence(s:str) -> str {
+pub fn consequence(s:str) -> str {
     if s=="leave" {return "You’ll stop receiving messages. You’ll need a new invitation to return."}
     if s=="block" {return "Other members won’t see new messages from this person."}
     if s=="unblock" {return "Other members can see new messages from this person again."}
