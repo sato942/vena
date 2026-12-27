@@ -80,6 +80,8 @@ def build(root):
                 "attachment.blood",
                 "share.hpp",
                 "share.blood",
+                "connect.hpp",
+                "connect.blood",
                 "package.blood",
                 "session.blood",
                 "view.blood",

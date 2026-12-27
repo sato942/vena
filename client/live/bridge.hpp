@@ -421,11 +421,13 @@ static bool startSession(){
  return true;
 }
 static bool validLink(const string& link){
- if(link.empty()||link.size()>4095||link.find_first_of(" \r\n\t")!=string::npos)return false;
- return link.find("simplex:/")==0||link.find("https://simplex.chat/")==0||link.find("https://smp")==0;
+ if(link.empty()||link.size()>4095)return false;
+ for(unsigned char c:link)if(c<=32||c==127)return false;
+ return link.find("simplex:/")==0||link.find("https://")==0;
 }
 #ifndef VENA_SHARED
 #include "item.hpp"
+#include "connect.hpp"
 #endif
 static bool handle(const Job& job){
  int op=job.op;
@@ -443,6 +445,7 @@ static bool handle(const Job& job){
  if(op>=70&&op<=77)return hostingRequest(job);
  if(op>=80&&op<=86)return attachmentAction(job);
  if(op==87||op==88)return shareAction(job);
+ if(op==4||op==89||op==90)return connectionAction(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -474,19 +477,11 @@ static bool handle(const Job& job){
  if(op==14 && selected==ref){history=std::min(history+70,700);return true;}
  if(op==9)return true;
  if(op==2){
-    Answer link("/_connect "+user);
+    Answer link("/_connect "+user+(body=="on"?" incognito=on":""));
     J inv=get(link.result,"connLinkInvitation");
     string address=field(inv,"connShortLink");if(address.empty())address=field(inv,"connFullLink");
     if(link.tag!="invitation"||address.empty())return reject("Cannot create a link. Check your connection.");
     notice(7,address,op);return true;
- }
- if(op==4){
-    if(body.find("/file#")!=string::npos)return reject("Use migration on a fresh Vena profile.");
-    if(!validLink(body))return reject("Paste a SimpleX invitation, address or group link.");
-    Answer join("/connect "+body);
-    if(join.tag=="contactAlreadyExists")return success("Already connected.");
-    if(join.tag.empty())return reject("Could not connect. Check the link and try again.");
-    return success("Request sent. Waiting for the other side.");
  }
  if(op==10){
     if(body.empty()||body.size()>120)return reject("Choose a short group name.");
@@ -606,7 +601,7 @@ static void run(){
        }
        if(job.op)refresh=handle(job)||refresh;
 #ifndef VENA_SHARED
-       if(job.op==61||job.op==86)eraseSecret(job.body);
+       if(job.op==4||job.op==61||job.op==86||job.op==89)eraseSecret(job.body);
        if((refreshPeople||job.op==9)&&!roster.ref.empty()&&!stopping)listPeople(selected);
 #endif
        if(refresh&&!stopping){
@@ -624,6 +619,7 @@ static void run(){
 #else
     reader.join();
     if(fileWorker.joinable())fileWorker.join();
+    connection.clear();
     Answer stop("/_stop");
  }else if(!stopping)notice(8,"Startup failed. Reopen Vena to try again.");
  if(controller){

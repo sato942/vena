@@ -60,6 +60,7 @@ pub struct Desk {
     hosting:Hosting=Hosting {}
     attachment:Attachment=Attachment {}
     share:ShareCard=ShareCard {}
+    plan:LinkReview=LinkReview {}
     shared:bool=false
     desktop:bool=false
     light:bool=false
@@ -101,6 +102,7 @@ pub struct Desk {
     // 70 SSH login, 71 services, 72 manage, 73 server name, 74 review, 75 copy
     // 80 inspecting file, 81 upload, 82 transfer and export, 83 stop sharing
     // 84 composer menu, 85 public groups, 86 confirm share
+    // 87 checking or connecting, 88 link review
     box:i32=0
     transferText:str=""
     field:str=""
@@ -116,7 +118,7 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==45 || box==70 || box==73 || box==81 || box==85}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==45 || box==70 || box==73 || box==81 || box==85 || box==88}
 pub fn command(mut d:Desk,op:i32,key:str,text:str,item:str) -> bool needs { Chat } {
     if Chat.request(op,std.bytes.of_str(key),std.bytes.of_str(text),std.bytes.of_str(item))==0 {
         d.info="Busy. Try again in a moment."
@@ -148,6 +150,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.hosting=Hosting {}
     d.attachment=Attachment {}
     d.share=ShareCard {}
+    d.plan=LinkReview {}
     d.intent=""
     d.contacts.clear()
     let i=selected(d)
@@ -315,6 +318,14 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op==4 || op==89 {
+        if d.box==87 {
+            dismiss(mut d)
+            if kind==6 && op==4 {popup(mut d,11)}
+            d.info=msg.clone()
+        }
+        return
+    }
     if op==87 || op==88 {
         d.submitted=""
         if d.key==key && d.box==86 {
@@ -395,7 +406,7 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
         if d.intent=="leave" {d.panel=false;d.people.clear()}
         dismiss(mut d)
     }
-    if op==4 || op==10 || op==15 {dismiss(mut d)}
+    if op==10 || op==15 {dismiss(mut d)}
     if op==10 {d.nextKey=key.clone()}
     d.info=msg.clone()
 }
@@ -429,6 +440,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==15 {hosting_update(mut d)}
         else if kind==16 {attachment_update(mut d)}
         else if kind==17 {share_update(mut d)}
+        else if kind==18 {plan_update(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

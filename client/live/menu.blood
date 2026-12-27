@@ -80,6 +80,7 @@ pub fn transfer_page(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
 pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let k=d.box
     if k==18 {migration_guide(t,d.desktop,w,h);return}
+    if k>=87 {plan_sheet(t,d,w,h);return}
     if k>=84 {share_sheet(t,d,w,h);return}
     if k>=80 {attachment_sheet(t,d,w,h);return}
     if k>=70 {hosting_sheet(t,d,w,h);return}
@@ -88,7 +89,7 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     if k>=40 {settings_sheet(t,d,w,h);return}
     if k>=24 {people_sheet(t,d,w,h);return}
     let bw=smaller(445,w-32)
-    let bh:i32=match k {10=>257,13=>if d.target.is_empty() {249} else {321},14=>412,16=>412,17=>257,_=>225}
+    let bh:i32=match k {10=>300,11=>257,13=>if d.target.is_empty() {249} else {321},14=>412,16=>412,17=>257,_=>225}
     let x=(w-bw)/2
     let y=(h-bh)/2
     let a=x+22
@@ -104,19 +105,20 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     label(a,y+17,len-29,120,t.ink,title)
     button(t,x+bw-49,y+14,2,14,false)
     if k==10 {
-        action(t,a,y+72,len,20,if d.waiting==2 {"Creating…"} else {"Create invitation"},true)
-        action(t,a,y+128,len,21,"Use a link",false)
-        action(t,a,y+184,len,22,"Create group",false)
+        setting_row(t,a,y+54,len,944,"Incognito invitation",if d.plan.incognito {"On"} else {"Off"})
+        action(t,a,y+106,len,20,if d.waiting==2 {"Creating…"} else {"Create invitation"},true)
+        action(t,a,y+176,len,21,"Use a link",false)
+        action(t,a,y+231,len,22,"Create group",false)
     } else if k==11 || k==12 {
         let link=k==11
         let cue=if link {"Paste an invitation or group link"} else {"Group name"}
         input_box(t,a,y+67,len,cue,k,d.field)
-        let help=if link {"Connecting shares your profile name."} else {"You’ll be the group owner."}
-        label(a,y+124,len,13,if d.info.is_empty() {t.soft} else {t.accent},if d.info.is_empty() {help} else {d.info})
-        action(t,a,y+163,len,3,if d.waiting!=0 {"Please wait…"} else if link {"Connect"} else {"Create group"},true)
+        let help=if link {"Checking may contact a relay. You decide whether to connect."} else {"You’ll be the group owner."}
+        label(a,y+124,len,214,if d.info.is_empty() {t.soft} else {t.accent},if d.info.is_empty() {help} else {d.info})
+        action(t,a,y+bh-62,len,3,if d.waiting!=0 {"Please wait…"} else if link {"Check link"} else {"Create group"},true)
     } else if k==13 {
         if d.target.is_empty() {
-            label(a,y+60,len,215,t.soft,"Share privately with one person. Their chat will appear here when they connect.")
+            label(a,y+60,len,215,t.soft,if d.plan.incognito {"Share privately with one person. They’ll see a random profile."} else {"Share privately with one person. Their chat will appear here when they connect."})
         } else {
             let i=selected(d)
             if i<d.rooms.len() {label(a,y+51,len,115,t.accent,d.rooms[i].name)}

@@ -132,10 +132,11 @@ static int incomingSample(){
  return id.empty()?5:6;
 }
 FN int vena_peer(int step){
+ static std::string lastInvitation;
  if(!arg(L"--network"))return 0;
  if(step==0)return 1;
- if(step==1){
-   if(peer||sx::link.empty())return 0;
+ if(step==1||step==7){
+   if(peer||(step==1&&sx::link.empty()))return 0;
    if(sx::diskFile(sx::folder+L"\\export.bin")||sx::diskFile(sx::managedFiles+L"\\sample.bin"))return 0;
    // Use a short-lived random database key. Both fixtures live next to the lab executable.
    BYTE key[32];char secret[65]={};
@@ -148,7 +149,27 @@ FN int vena_peer(int step){
    sx::releaseResult(raw);
    if(!peer||peerRequest("/_create user {\"profile\":{\"displayName\":\"Linden\",\"fullName\":\"\"},\"pastTimestamp\":false,\"userChatRelay\":false,\"clientService\":false}")!="activeUser")return 0;
    if(peerRequest("/_start main=on")!="chatStarted")return 0;
-   return !peerRequest("/connect "+sx::link).empty();
+   if(step==1)return !peerRequest("/connect "+sx::link).empty();
+ }
+ if(step==9&&peer&&!lastInvitation.empty()){
+    vena_put(lastInvitation.data(),lastInvitation.size());
+    sx::eraseSecret(lastInvitation);return 1;
+ }
+ if((step==7||step==10)&&peer){
+      auto invite=sx::command(peer,"/_connect 1");
+      if(!invite)return 0;
+      auto doc=yyjson_read(invite,strlen(invite),0);sx::releaseResult(invite);
+      if(!doc)return 0;
+      auto result=sx::get(yyjson_doc_get_root(doc),"result");
+      auto links=sx::get(result,"connLinkInvitation");
+      auto url=sx::field(links,"connShortLink");
+      if(url.empty())url=sx::field(links,"connFullLink");
+      yyjson_doc_free(doc);
+      if(url.empty())return 0;
+      vena_put(url.data(),url.size());
+      if(step==7)lastInvitation=url;
+      sx::eraseSecret(url);
+      return 1;
  }
  if(step==2&&peer){
     auto end=GetTickCount64()+45000;
@@ -161,6 +182,7 @@ FN int vena_peer(int step){
     }
  }
  if(step==3&&peer){
+    sx::eraseSecret(lastInvitation);
     peerRequest("/_stop");
     char* raw=sx::closeStore(peer);peer=nullptr;
     bool ok=raw&&!*raw;if(raw)sx::releaseResult(raw);
@@ -185,7 +207,7 @@ FN int vena_peer(int step){
     return 2;
  }
  if(step==5&&peer)return incomingSample();
- if(step==6&&peer){
+ if((step==6||step==8||step==11)&&peer){
     auto end=GetTickCount64()+40000;
     while(GetTickCount64()<end){
        auto raw=sx::receive(peer,300000);
@@ -195,13 +217,18 @@ FN int vena_peer(int step){
        auto ev=sx::get(yyjson_doc_get_root(doc),"event");
        if(!ev)ev=sx::get(yyjson_doc_get_root(doc),"result");
        bool found=false;
+       if(step==11&&sx::type(ev)=="contactConnected"){
+          auto name=sx::field(sx::get(sx::get(ev,"contact"),"profile"),"displayName");
+          found=!name.empty()&&name!="Elm"&&name!="Rowan";
+       }
        if(sx::type(ev)=="newChatItems"){
           size_t i,n;sx::J entry;
           yyjson_arr_foreach(sx::get(ev,"chatItems"),i,n,entry){
              auto item=sx::get(entry,"chatItem"),msg=sx::get(sx::get(item,"content"),"msgContent");
              sx::Row row;
-             if(sx::type(sx::get(item,"chatDir"))=="directRcv"&&sx::describeCard(row,msg)&&
-                row.num[5]==1&&row.text[7]=="Elm"&&!row.text[3].empty())found=true;
+             if(sx::type(sx::get(item,"chatDir"))!="directRcv")continue;
+             if(step==8&&sx::field(msg,"text")=="Hello Linden")found=true;
+             if(step==6&&sx::describeCard(row,msg)&&row.num[5]==1&&row.text[7]=="Elm"&&!row.text[3].empty())found=true;
           }
        }
        yyjson_doc_free(doc);

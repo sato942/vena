@@ -14,8 +14,8 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Profile | Partial | `APIUpdateProfile` | Display name, full name and short description. No photo editor or badge support. |
 | Personal address | Available | `APICreateMyAddress` `APIDeleteMyAddress` `APIShowMyAddress` `APISetProfileAddress` | Create, inspect, copy, show, hide and delete the active user's address. |
 | Address options | Partial | `APISetUserDomain` `APISetAddressSettings` | Registered name input and ordinary approval settings. No verification with a registered name yet. Business and custom acceptance policies are preserved. |
-| Invitations | Partial | `APIAddContact` `Connect` | One-time link and pasted links. Missing incognito and complete plan handling. |
-| Connection plans | Open | `APIConnectPlan` `APIConnect` `APIPrepareContact` `APIPrepareGroup` `APIConnectPreparedContact` `APIConnectPreparedGroup` `APIConnectContactViaAddress` | Preview, resolve and connect to prepared contacts and groups. |
+| Invitations | Partial | `APIAddContact` `Connect` | Normal and Incognito invitations. Check pasted links before connecting. Named targets and the full-link fallback still need coverage. |
+| Connection plans | Partial | `APIConnectPlan` `APIConnect` `APIPrepareContact` `APIPrepareGroup` `APIConnectPreparedContact` `APIConnectPreparedGroup` `APIConnectContactViaAddress` | Review before connecting, choose Incognito, open known chats and send an optional first message when supported. No explicit resolver modes, alternate name selection, owner contact selection or prepared-chat recovery. The existing-contact address path needs a relay test. |
 | Requests | Available | `APIAcceptContact` `APIRejectContact` | Accept or decline a direct request. Decline requires confirmation. |
 | Request defaults | Available | `APISetUserAutoAcceptMemberContacts` `APISetUserAutoAcceptGroupInvitations` | Configure per-profile acceptance. Read back the saved profile after both changes. |
 | Conversations | Partial | `APIGetChats` `APIGetChat` `APIChatItemsRead` | Direct chats and main group threads, unread items and up to 700 recent items. Other chat types, arbitrary paging, filters and full-history search remain. |
@@ -37,6 +37,8 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Remote control | Open | `ConnectRemoteCtrl` `VerifyRemoteCtrlSession` | The local Desktop connector uses its own restricted protocol. |
 
 ## Verification boundaries
+
+- [Connection checks](../client/live/RESULTS.md#checking-links) confirmed a prepared invitation with first-message delivery, a prepared group join, known and own links, and Incognito in both directions.
 
 - [Personal file lab](../client/live/RESULTS.md#file-transfers) checks a real round trip with two temporary Windows core profiles, non-overwrite and sender cancellation. The native picker is substituted. [Sharing checks](../client/live/RESULTS.md#sharing) exercise real address delivery and a simulated public group picker.
 

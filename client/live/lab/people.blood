@@ -101,6 +101,20 @@ priv fn wait_update(mut d:Desk) needs { Win,Chat,Lab } {
     }
     frame(mut d)
 }
+priv fn incognito_connection(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,21)
+    frame(mut d)
+    if Lab.peer(10)!=1 {return 162}
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=88 || d.plan.state!="ok" || d.plan.incognito {return 163}
+    dispatch(mut d,940)
+    dispatch(mut d,941)
+    wait_update(mut d)
+    if d.info!="Connection started." {return 164}
+    if Lab.peer(11)!=1 {return 165}
+    0
+}
 priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     // These profiles and their address are destroyed with the lab.
     for j in 0..d.rooms.len() {
@@ -166,8 +180,13 @@ priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
                 dispatch(mut d,2)
                 dispatch(mut d,60000+i.to_i32())
                 if d.box!=11 || d.field.is_empty() || d.waiting!=0 {return 121}
+                dispatch(mut d,3)
+                wait_update(mut d)
+                if d.box!=88 || d.plan.state!="ownLink" {return 156}
+                dispatch(mut d,941)
+                if d.waiting!=0 {return 157}
                 dispatch(mut d,2)
-                return 0
+                return incognito_connection(mut d)
             }
         }
     }
@@ -293,6 +312,17 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     dispatch(mut d,2)
     if d.box!=0 || !d.settings.ticket.is_empty() {return 57}
+    dispatch(mut d,10)
+    dispatch(mut d,944)
+    frame(mut d)
+    let _=Lab.step(130)
+    if !d.plan.incognito {return 147}
+    dispatch(mut d,21)
+    put("not-a-link")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=11 || d.info.is_empty() || d.plan.incognito {return 148}
+    dispatch(mut d,2)
     dispatch(mut d,10)
     dispatch(mut d,22)
     put("Studio")
@@ -443,10 +473,25 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         wait_update(mut d)
         if d.box!=33 || !d.link.is_empty() {return 33}
         dispatch(mut d,2)
-        dispatch(mut d,20)
+        dispatch(mut d,21)
+        frame(mut d)
+        if d.box!=11 || Lab.peer(7)!=1 {return 9}
+        dispatch(mut d,3)
         wait_update(mut d)
-        if d.box!=13 || Lab.peer(1)!=1 {return 9}
-        dispatch(mut d,2)
+        if d.box!=88 {return 149}
+        if d.plan.kind!="invitationLink" || d.plan.state!="ok" {return 150}
+        dispatch(mut d,940)
+        frame(mut d)
+        let _=Lab.step(131)
+        if !d.plan.incognito {return 151}
+        dispatch(mut d,940)
+        if !d.plan.note {return 158}
+        put("Hello Linden")
+        dispatch(mut d,3)
+        if d.waiting!=0 || d.box!=88 {return 152}
+        dispatch(mut d,941)
+        wait_update(mut d)
+        if d.info!="Connection started." {return 153}
         let connected=false
         for i in 0..2100 {
             let _=Lab.step(0)
@@ -457,6 +502,14 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
             if connected {break}
         }
         if !connected {return 10}
+        if Lab.peer(8)!=1 {return 159}
+        dispatch(mut d,21)
+        frame(mut d)
+        if Lab.peer(9)!=1 {return 160}
+        dispatch(mut d,3)
+        wait_update(mut d)
+        if d.box!=88 || d.plan.state!="known" || d.plan.known.is_empty() {return 161}
+        dispatch(mut d,2)
         dispatch(mut d,17)
         dispatch(mut d,38)
         wait_update(mut d)

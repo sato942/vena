@@ -5,6 +5,7 @@ pub fn popup(mut d:Desk,box:i32) needs { Win } {
     d.drawer=false
     d.info=""
     d.box=box
+    if box==10 || box==11 {d.plan=LinkReview {}}
     d.field=""
     if has_field(box) {put("")}
 }
@@ -47,6 +48,7 @@ priv fn interact(mut d:Desk,id:i32,i:u64) needs { Win,Chat } {
     if op==6 && !d.shared && !d.posts[idx].tile.is_empty() {
         if d.posts[idx].card!=0 {
             popup(mut d,11)
+            d.plan.item=msg.clone()
             d.field=d.posts[idx].link.clone()
             put(d.field)
             return
@@ -149,6 +151,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         return
     }
     if id==2 {
+        if d.box==87 || d.box==88 {let _=command(mut d,90,"","","")}
         if d.box!=0 || d.drawer {dismiss(mut d)}
         else if d.panel {toggle_people(mut d)}
         else if i<d.rooms.len() {reset_edit(mut d.rooms[i])}
@@ -164,7 +167,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     }
     if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
     if d.box!=0 {
-        if d.box>=84 {share_input(mut d,id)}
+        if d.box>=87 {plan_input(mut d,id)}
+        else if d.box>=84 {share_input(mut d,id)}
         else if d.box>=80 {attachment_input(mut d,id)}
         else if d.box>=70 {hosting_input(mut d,id)}
         else if d.box>=60 {guard_input(mut d,id)}
@@ -178,7 +182,11 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
             popup(mut d,25)
             submit(mut d,17,key,"","")
         }
-        else if id==20 {submit(mut d,2,"","","")}
+        else if id==944 && d.box==10 && d.waiting==0 {d.plan.incognito= !d.plan.incognito}
+        else if id==20 {
+            let mode=if d.plan.incognito {"on"} else {"off"}
+            submit(mut d,2,"",mode,"")
+        }
         else if id==47 && d.box==13 && !d.target.is_empty() {popup(mut d,35)}
         else if id==48 && d.box==13 && !d.target.is_empty() {popup(mut d,34)}
         else if id==23 && d.box==13 {d.info=if Chat.copy_link()==1 {"Link copied"} else {"Could not copy link"}}
@@ -187,7 +195,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
             else if id>=500 && id<505 {search_pick(mut d,id-500)}
         } else if id==3 && d.waiting==0 {
             let text=d.field.trim()
-            if d.box==11 {submit(mut d,4,"",text,"")}
+            if d.box==11 {preview_link(mut d)}
             else if d.box==12 {submit(mut d,10,"",text,"")}
             else if d.box==15 {
                 let message=d.target.clone()

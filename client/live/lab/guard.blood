@@ -22,7 +22,15 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.step(5)!=1 {return 4}
     dispatch(mut d,3)
     settle(mut d)
-    if d.box==11 {return 5}
+    if d.box!=88 {return 5}
+    if d.plan.kind!="groupLink" || d.plan.state!="ok" {return 20}
+    if d.plan.name!="Studio" || !d.plan.note {return 21}
+    let _=Lab.step(132)
+    dispatch(mut d,3)
+    if d.waiting!=0 || d.box!=88 {return 22}
+    dispatch(mut d,941)
+    settle(mut d)
+    if d.info!="Connection started." {return 23}
     for i in 0..3500 {
         let _=Lab.step(0)
         drain(mut d)

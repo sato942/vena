@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct LinkReview {
+    ticket:str=""
+    kind:str=""
+    state:str=""
+    name:str=""
+    details:str=""
+    known:str=""
+    business:bool=false
+    relay:bool=false
+    note:bool=false
+    verified:bool=false
+    incognito:bool=false
+    item:str=""
+}
+pub fn preview_link(mut d:Desk) needs { Win,Chat } {
+    if d.shared || d.waiting!=0 || d.box!=11 {return}
+    let link=d.field.trim()
+    if link.is_empty() {d.info="Paste a SimpleX link.";return}
+    let id=d.plan.item.clone()
+    let source=if id.is_empty() {""} else {d.key.clone()}
+    if command(mut d,4,source,link,id) {
+        d.waiting=4
+        put("")
+        popup(mut d,87)
+    }
+}
+pub fn plan_update(mut d:Desk) needs { Win,Chat } {
+    if d.waiting!=4 {return}
+    d.waiting=0
+    if d.box!=87 {return}
+    d.plan=LinkReview {ticket:read(mut d.buffer,0),kind:read(mut d.buffer,1),state:read(mut d.buffer,2),
+        name:read(mut d.buffer,3),details:read(mut d.buffer,4),known:read(mut d.buffer,5),
+        business:Chat.number(0)==1,relay:Chat.number(1)==1,note:Chat.number(2)==1,verified:Chat.number(3)==1}
+    popup(mut d,88)
+}
+priv fn may_connect(p:LinkReview) -> bool {p.state=="ok" || p.state=="contactViaAddress"}
+pub fn plan_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.waiting!=0 || d.box!=88 || d.shared {return}
+    if id==943 && !d.plan.known.is_empty() && locate(d,d.plan.known)<d.rooms.len() {
+        let key=d.plan.known.clone()
+        let _=command(mut d,90,"","","")
+        activate(mut d,key)
+        return
+    }
+    if !may_connect(d.plan) || d.plan.ticket.is_empty() {return}
+    if id==940 {d.plan.incognito= !d.plan.incognito;return}
+    if id==941 {
+        let note=d.field.trim()
+        if note.len()>1200 {d.info="Shorten the message.";return}
+        let mode=if d.plan.incognito {"on"} else {"off"}
+        let ticket=d.plan.ticket.clone()
+        if command(mut d,89,ticket,note,mode) {
+            d.waiting=89
+            put("")
+            popup(mut d,87)
+        }
+    }
+}
+priv fn link_reason(state:str) -> str {
+    match state {
+        "ownLink"=>"This is your own link.",
+        "known"=>"You’re already connected.",
+        "connectingConfirmReconnect"=>"A request is already pending. No new request was sent.",
+        "connectingProhibit"=>"A connection is already in progress.",
+        "connecting"=>"A connection is already in progress.",
+        "failed"=>"SimpleX could not verify this card. Ask for a fresh link.",
+        "noRelays"=>"This group has no available relays.",
+        "updateRequired"=>"Update the SimpleX core before joining.",
+        _=>"Connection unavailable. Ask for a new link."}
+}
+pub fn plan_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let p=d.plan
+    let active=may_connect(p) && d.box==88
+    if !active || !p.note {Win.field(0,0,0,0,0,0)}
+    let group=p.kind=="groupLink"
+    let bw=smaller(440,w-28)
+    let bh:i32=if d.box==87 {168} else if !active {297} else if p.note {434} else {356}
+    let bx=(w-bw)/2
+    let y=(h-bh)/2
+    let x=bx+22
+    let len=bw-44
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(bx,y,bw,bh,14,t.bg)
+    Win.hit(bx,y,bw,bh,99)
+    button(t,bx+bw-48,y+13,2,14,false)
+    if d.box==87 {
+        mid(x,y+64,len,116,t.ink,if d.waiting==4 {"Checking link…"} else {"Connecting…"})
+        return
+    }
+    let kind=if p.relay {"Public group"} else if group {"Group"} else if p.business {"Business"} else if p.kind=="invitationLink" {"Invitation"} else {"SimpleX address"}
+    let title=if !active {"Link details"} else if group {"Join group?"} else {"Connect?"}
+    label(x,y+17,len-28,120,t.ink,title)
+    let name=if p.name.is_empty() {kind.clone()} else {p.name.clone()}
+    let note=if p.verified {"Verified card"} else if !p.details.is_empty() {p.details.clone()} else if p.name.is_empty() {"No public profile"} else {kind.clone()}
+    card_tile(t,x,y+63,len,name,note,if group {2} else {1},false)
+    if !active {
+        label(x,y+148,len,215,t.body,link_reason(p.state))
+        if !p.known.is_empty() && locate(d,p.known)<d.rooms.len() {action(t,x,y+bh-62,len,943,"Open chat",true)}
+        else {action(t,x,y+bh-62,len,2,"Close",false)}
+        return
+    }
+    setting_row(t,x,y+135,len,940,"Incognito",if p.incognito {"On"} else {"Off"})
+    if p.incognito {
+        label(x,y+191,len,215,t.soft,"SimpleX will use a new random profile for this connection.")
+    } else {
+        label(x,y+190,len,14,t.soft,"You’ll share your profile")
+        label(x,y+212,len,115,t.ink,d.profile)
+    }
+    if p.note {
+        input_box(t,x,y+261,len,if group {"Join message (optional)"} else {"First message (optional)"},88,d.field)
+    }
+    if !d.info.is_empty() {label(x,y+bh-100,len,14,t.accent,d.info)}
+    action(t,x,y+bh-62,84,2,"Cancel",false)
+    action(t,x+94,y+bh-62,len-94,941,if group {"Join group"} else {"Connect"},true)
+}

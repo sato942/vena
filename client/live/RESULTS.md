@@ -1,5 +1,13 @@
 # Vena Personal verification
 
+## Checking links
+
+The Windows `--people-network` run checked a one-time invitation from a temporary peer, ignored Enter on the confirmation screen and connected after an explicit click. The peer received the first message. Checking the same link again identified the existing contact. Opening a card for the user's own address produced an own-link result with no connect action.
+
+A second invitation was accepted with Incognito enabled. The peer's connection event showed a different display name from the active profile. The `--files-network` run exercised the other direction by creating an Incognito invitation and checking the peer's view before the file round trip. The `--guard-network` run checked the expected group name, availability of the join-message field, a prepared group join and subsequent role assignment. These runs used only disposable identities on real relays.
+
+Remaining checks include connecting to an existing contact via an address, business addresses, relay-backed groups, other users' signed cards, recovery from interrupted prepared connections and link resolution variants.
+
 ## Conversation layout
 
 The `--people` fixture renders ten fictional messages through the native projection and Blood view before opening a temporary store. The checks cover local date changes, separate headers for two members with the same name, a three-message run, and replying to its middle message using the hover bar. Layouts were inspected in both themes at widths from 345 to 1380 pixels. The relay test also found a sent card by its profile name.

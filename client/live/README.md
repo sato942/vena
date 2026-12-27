@@ -23,9 +23,17 @@ Never share the link or passphrase. Clear the link from clipboard history. If yo
 1. Extract the entire ZIP into a folder. Leave `core` beside `Vena.exe`. Open **Vena.exe**.
 2. For a new identity, choose a display name and select **Create profile**. To keep an existing identity, follow the migration instructions above instead.
 3. Choose **Create invitation**, then **Copy link**. Send it privately to one person using a channel you trust. To talk to your own phone, open the link there in SimpleX. The conversation appears when the connection completes.
-4. Already have an invitation, address or group link? Choose **Use a link**, paste it and select **Connect**. Connecting shares the name you chose. Some groups require approval.
+4. Already have an invitation, address or group link? Choose **Use a link**, paste it and select **Check link**. Review the destination and choose **Connect** or **Join group**. Some groups require approval.
 
 Use **+** for another conversation or to create a group. Contact requests offer **Accept contact** and **Decline**. A group invitation appears as a separate chat. Select it and choose **Join group**.
+
+### Link checks and Incognito
+
+Checking a link can contact a relay to retrieve its profile. You review the result before sending a request. If a connection already exists, choose **Open chat** when available. Vena stops on your own link, a pending connection or a failed card verification. An unfamiliar name or photo alone cannot establish identity.
+
+On the review screen, **Incognito** asks SimpleX to use a new random profile. To create an invitation that way, choose **+ → Incognito invitation → Create invitation**. The choice resets for the next connection. Your first message and anything else you share can still identify you.
+
+Some links accept a first message. Leave it empty to connect without one. If the connection cannot be confirmed, check the chat list before trying again. A prepared chat may already exist.
 
 ## Group controls
 

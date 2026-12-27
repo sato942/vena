@@ -32,6 +32,8 @@ priv fn files_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,3)
     settle_file(mut d)
     if d.phase!=2 || !d.rooms.is_empty() {return 3}
+    dispatch(mut d,10)
+    dispatch(mut d,944)
     dispatch(mut d,20)
     settle_file(mut d)
     if d.box!=13 || Lab.peer(1)!=1 {return 4}
@@ -42,6 +44,7 @@ priv fn files_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.rooms.len()==1 && d.rooms[0].name=="Linden" && d.rooms[0].access==0 {break}
     }
     if d.rooms.len()!=1 || d.rooms[0].name!="Linden" || d.rooms[0].access!=0 {return 5}
+    if Lab.peer(11)!=1 {return 28}
     choose(mut d,0)
     for i in 0..400 {
         let _=Lab.step(0)
