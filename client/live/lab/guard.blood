@@ -59,6 +59,7 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,3)
     settle(mut d)
     if d.box!=60 || d.guard.rows.len()!=1 {return 12}
+    if d.guard.edit || Win.click(810,0)==810 {return 24}
     if d.guard.rows[0].body!="Review this sample" || !d.guard.rows[0].keep || d.guard.rows[0].remove {return 13}
     let _=Lab.step(83)
     dispatch(mut d,8)
@@ -83,6 +84,56 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,2)
     frame(mut d)
     if input()!="Keep my draft" {return 19}
+    for i in 0..2400 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.rooms[0].role=="admin" {break}
+        if i%100==99 {dispatch(mut d,9)}
+    }
+    if d.rooms[0].role!="admin" {return 25}
+    dispatch(mut d,66)
+    settle(mut d)
+    if d.box!=61 || Lab.step(1)!=1 {return 26}
+    dispatch(mut d,3)
+    settle(mut d)
+    if d.box!=60 || !d.guard.edit || Win.click(810,0)!=810 {return 27}
+    let _=Lab.step(160)
+    dispatch(mut d,810)
+    settle(mut d)
+    if d.box!=65 || d.guard.live || d.guard.menu.len()!=7 {return 28}
+    let _=Lab.step(161)
+    dispatch(mut d,821)
+    dispatch(mut d,812)
+    if d.box!=66 || d.guard.first==0 {return 29}
+    dispatch(mut d,69)
+    dispatch(mut d,820)
+    frame(mut d)
+    if d.box!=66 || d.guard.area!="Links" {return 30}
+    let _=Lab.step(162)
+    dispatch(mut d,820)
+    frame(mut d)
+    if d.box!=67 || d.guard.rule!="All links" {return 31}
+    let _=Lab.step(163)
+    dispatch(mut d,822)
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.box!=68 || d.guard.busy || d.guard.options[d.guard.picked].label!="Warn" {return 32}
+    let _=Lab.step(164)
+    dispatch(mut d,813)
+    settle(mut d)
+    if d.box!=66 || d.guard.note!="Saved" || d.guard.live {return 33}
+    if d.guard.options[d.guard.menu[0]].value!="Warn" {return 34}
+    dispatch(mut d,69)
+    dispatch(mut d,69)
+    settle(mut d)
+    if d.box!=60 || !d.guard.edit {return 35}
+    dispatch(mut d,802)
+    dispatch(mut d,807)
+    settle(mut d)
+    if d.box!=61 || d.guard.note!="Disconnected." {return 36}
+    dispatch(mut d,2)
+    frame(mut d)
+    if input()!="Keep my draft" {return 37}
     0
 }
 pub fn main() -> u8 {

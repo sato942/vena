@@ -47,6 +47,8 @@ These actions use your personal SimpleX identity. Guard's Preview setting applie
 
 Open a group you moderate and press **Ctrl G** or choose the shield. [Connect Guard](../../docs/guide.md#connect-vena-personal) using a private room code. This panel acts through the separate bot identity. Check the group, access level and Preview or Live label before deciding. The bot needs no connection to your personal database. Close the panel to return to your draft.
 
+For an Admin or Owner paired with **Review and edit rules**, open **Rules** in the top right. Choose a category, setting and option. Check the group and change, then save. Preview stays in Preview. Live changes take effect immediately. Use Guard's full editor for blocked lists, custom values and escalation steps.
+
 ## Personal settings
 
 Select your name below the chat list or press **Ctrl + comma**. On a narrow window, open the chat list first.

@@ -72,13 +72,81 @@ class RoomTests(IsolatedAsyncioTestCase):
             if expected == 200:
                 return await resp.json()
 
-    async def pair(self, review=False):
-        code = (await self.admin(review=review, confirm=True))["code"]
+    async def pair(self, review=False, edit=False):
+        code = (await self.admin(review=review, editRules=edit, confirm=True))["code"]
         paired = await self.room(code, "pair")
         self.assertEqual(set(paired), {"session", "bot"})
         self.assertEqual(paired["bot"], "test-91-7")
         await self.room(code, "pair", 401)
         return paired["session"]
+
+    @staticmethod
+    def option(policy, name="All links", value="Warn"):
+        row = next(r for r in policy["rules"] if r["label"] == name)
+        return next(c for c in row["choices"] if c["label"] == value)
+
+    async def test_room_rule_grant_is_separate_and_rechecked(self):
+        for review in (False, True):
+            key = await self.pair(review)
+            await self.room(key, "policy", 403)
+            await self.room(key, "applyPolicy", 403)
+        key = await self.pair(True, True)
+        self.assertTrue((await self.room(key))["editRules"])
+        await self.room(key, "policy", 400, gid=92)
+        await self.room(key, "applyPolicy", 400, config={"links_action": "warn"})
+        await self.room(key, "enable", 403)
+        policy = await self.room(key, "policy")
+        choice = self.option(policy)["token"]
+        self.assertTrue(choice)
+        self.assertFalse(self.option(policy, "Restricted domains")["token"])
+        self.r.mod.api.api_list_members.return_value[0]["memberRole"] = "moderator"
+        await self.room(key, "applyPolicy", 403, live=False, confirm=True, choice=choice)
+        await self.room(key, expected=401)
+        self.assertEqual(self.r.mod.rules.get(91)[1], 0)
+
+    async def test_only_offered_rule_choices_can_be_applied_once(self):
+        key = await self.pair(True, True)
+        for confirm, live in ((False, False), (True, True)):
+            choice = self.option(await self.room(key, "policy"))["token"]
+            await self.room(key, "applyPolicy", 409, choice=choice, live=live, confirm=confirm)
+        choice = self.option(await self.room(key, "policy"))["token"]
+        await self.room(key, "policy")
+        await self.room(key, "applyPolicy", 409, choice=choice, live=False, confirm=True)
+        policy = await self.room(key, "policy")
+        change = dict(choice=self.option(policy)["token"], live=False, confirm=True)
+        before = self.r.mod.rules.get(91)[0]
+        updated = await self.room(key, "applyPolicy", **change)
+        self.assertTrue(self.option(updated)["current"])
+        self.assertFalse(updated["live"])
+        self.assertEqual(self.r.mod.rules.get(91), (dict(before, links_action="warn"), 1))
+        self.assertEqual(self.r.mod.rules.get(92)[1], 0)
+        await self.room(key, "applyPolicy", 409, **change)
+        self.assertFalse(self.r.mod.live)
+
+    async def test_rule_review_expires_on_revision_role_and_live_window(self):
+        key = await self.pair(True, True)
+        mod = self.r.mod
+        change = dict(live=False, confirm=True)
+        choice = self.option(await self.room(key, "policy"))["token"]
+        mod.rules.save(91, {"words": ["private example"]}, 0)
+        await self.room(key, "applyPolicy", 409, choice=choice, **change)
+        bot = mod.api.api_get_chat.return_value["chatInfo"]["groupInfo"]["membership"]
+        bot["memberRole"] = "moderator"
+        policy = await self.room(key, "policy")
+        self.assertNotIn("private example", str(policy))
+        self.assertFalse(self.option(policy, "Wait before posting", "10 min")["token"])
+        bot["memberRole"] = "admin"
+        await self.room(key, "applyPolicy", 409, choice=self.option(policy)["token"], **change)
+        mod.arm(91)
+        choice = self.option(await self.room(key, "policy"))["token"]
+        mod.arm(91)
+        await self.room(key, "applyPolicy", 409, choice=choice, live=True, confirm=True)
+        choice = self.option(await self.room(key, "policy"))["token"]
+        updated = await self.room(key, "applyPolicy", choice=choice, live=True, confirm=True)
+        self.assertTrue(updated["live"])
+        self.assertTrue(self.option(updated)["current"])
+        self.assertEqual(mod.rules.get(91)[0]["words"], ["private example"])
+        self.assertEqual(mod.rules.get(91)[1], 2)
 
     async def test_inbox_only_and_no_admin_fallback(self):
         key = await self.pair()

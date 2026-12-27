@@ -52,6 +52,8 @@ A separate Windows run used the native SSH worker with test-only identity, port 
 
 ## Guard room inbox
 
+The extended Windows lab first verified that a paired Moderator could review a post without rule access. After disconnection, the fixture promoted that test member to Admin and issued a separate rule-editing code. The native panel changed **All links** from **Off** to **Warn** in Preview. Guard recorded one revision for that group, kept the other group at revision zero and ended the session on disconnect. Tests with simulated membership also cover a role downgrade, concurrent revision, replaced confirmation, Live session change and a confirmed Live save. No real group was switched to Live.
+
 The Windows `--guard-network` lab connected two disposable profiles using real SimpleX relays, with core 7.1.7.0 in Personal and 7.1.3.0 in Guard. Personal refused a grant for a different group, retrieved the correct group's synthetic review over loopback, kept the post in Preview and restored the local draft after disconnecting. Both themes were checked at 420 pixels. Guard's web pairing controls were checked in Edge at 320, 370 and 1280 pixels.
 
 `test_room_access.py` also covers a temporary HTTPS server with a Python client, role changes, expiry, restricted routes, pagination and stale confirmations. Live removal uses a mocked moderator in that test. Remote Windows pairing and a real Live removal through the room inbox remain unverified.

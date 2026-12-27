@@ -160,7 +160,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.phase!=2 {return}
     let i=selected(d)
     let key=d.key.clone()
-    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=84 && d.box!=85 && d.box!=105 {d.info="";return}
+    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=84 && d.box!=85 && d.box!=105 &&
+        (d.box<60 || d.box>68) {d.info="";return}
     if d.box>=40 && d.box<50 && (id==2 || id==69) {
         if d.box==40 || id==2 {dismiss(mut d);d.info=""}
         else {settings_back(mut d)}

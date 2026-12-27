@@ -74,7 +74,7 @@ static bool hasGuard(const Directory& group,const string& bot){
 }
 static void reviewRoom(Job job,Directory group){
  const auto& ref=job.ref;
- Event e{14};Row& h=e.head;h.text[0]=ref;
+ Event e{14};Row& h=e.head;h.text[0]=ref;h.num[6]=job.op;
  auto finish=[&](int status,string message=""){
     h.num[0]=status;h.text[1]=std::move(message);
     if(job.op==61)eraseSecret(job.body);
@@ -119,6 +119,38 @@ static void reviewRoom(Job job,Directory group){
                             "Guard unavailable. Check the connection.");
  };
  auto member=",\"member\":"+json(auth.member);
+ if(job.op==66||job.op==67){
+    if(level(group.me.role)<5)return finish(-1,"Rule changes require Admin or Owner.");
+    string body="{\"op\":\"policy\""+member+"}";
+    if(job.op==67){
+       if(job.item.size()!=22||job.item.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=string::npos||
+          (job.body!="0"&&job.body!="1"))return finish(-1,"Check the rule again.");
+       body="{\"op\":\"applyPolicy\""+member+",\"choice\":"+json(job.item)+",\"confirm\":true,\"live\":"+(job.body=="1"?"true":"false")+"}";
+    }
+    GuardReply reply;
+    auto result=reply.fetch(auth,body);
+    if(reply.status==409)return finish(-1,"Rules or permissions changed. Refresh and review again.");
+    if(!result||!yyjson_is_arr(get(result,"rules"))||!yyjson_is_bool(get(result,"live"))){
+       if(reply.status==401||reply.status==403)return problem(reply.status,false);
+       return finish(-1,job.op==67?"Change unconfirmed. Check Guard before retrying.":"Could not load rules.");
+    }
+    h.num[1]=flag(result,"live");h.num[2]=1;h.num[5]=1;
+    size_t i,n;J rule;
+    yyjson_arr_foreach(get(result,"rules"),i,n,rule){
+       size_t j,m;J option;
+       yyjson_arr_foreach(get(rule,"choices"),j,m,option){
+          Row r;
+          r.text[0]=field(rule,"area");r.text[1]=field(rule,"label");r.text[2]=field(rule,"value");
+          r.text[3]=field(option,"label");r.text[4]=field(option,"token");r.text[5]=field(option,"hint");
+          r.num[0]=flag(option,"current");
+          if(i>=96||j>=24||r.text[0].empty()||r.text[1].empty()||r.text[2].empty()||r.text[3].empty())
+             return finish(-1,"Unexpected rule data.");
+          e.rows.push_back(std::move(r));
+       }
+    }
+    if(e.rows.empty())return finish(-1,"No rules available.");
+    return finish(1);
+ }
  if(job.op==63||job.op==64){
     bool full=job.body.size()>1&&job.body[0]=='1';
     if(!digits(job.item)||job.body.size()<2||!digits(job.body.substr(1)))return finish(-1,"Reopen this review.");
@@ -135,6 +167,7 @@ static void reviewRoom(Job job,Directory group){
  if(!result||!yyjson_is_arr(get(result,"cases")))return problem(reply.status,false);
  h.num[1]=flag(result,"live");h.num[2]=flag(result,"review");
  h.num[3]=flag(result,"fullDelete");h.num[4]=flag(result,"more");
+ h.num[5]=level(group.me.role)>=5&&h.num[2]&&flag(result,"editRules");
  size_t i,n;J item;
  yyjson_arr_foreach(get(result,"cases"),i,n,item){
     Row r;r.text[0]=field(item,"id");r.text[1]=field(item,"author");
@@ -150,11 +183,11 @@ static void reviewRoom(Job job,Directory group){
 static bool guardRequest(const Job& job){
  auto fail=[&](string why){
     Event e{14};e.head.text[0]=job.ref;e.head.text[1]=std::move(why);
-    e.head.num[0]=-1;publish(std::move(e));return false;
+    e.head.num[0]=-1;e.head.num[6]=job.op;publish(std::move(e));return false;
  };
  if(guardBusy)return fail("Guard is busy. Retry in a moment.");
  Directory group;
- if(!group.fetch(job.ref)||group.me.identity.empty()||group.me.blocked||level(group.me.role)<4)
+ if(job.ref!=selected||!group.fetch(job.ref)||group.me.identity.empty()||group.me.blocked||level(group.me.role)<4)
     return fail("Check your moderator role.");
  if(guardWorker.joinable())guardWorker.join();
  guardBusy=true;

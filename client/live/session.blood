@@ -231,7 +231,7 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
     d.indices=move indices
     if d.box==14 && d.bookTab==0 {filter_results(mut d)}
     let i=selected(d)
-    if d.box>=60 && d.box<=64 && i<d.rooms.len() && !with_guard(d,d.rooms[i]) {dismiss(mut d)}
+    if d.box>=60 && d.box<=68 && i<d.rooms.len() && (!with_guard(d,d.rooms[i]) || (d.box>=65 && !d.rooms[i].manage)) {dismiss(mut d)}
     if !d.key.is_empty() && selected(d)>=d.rooms.len() {activate(mut d,"")}
     if !d.nextKey.is_empty() && locate(d,d.nextKey)<d.rooms.len() {
         let key=d.nextKey.clone()

@@ -11,7 +11,24 @@ pub struct Review {
     remove:bool
     copies:i32
 }
+pub struct PolicyChoice {
+    area:str
+    rule:str
+    value:str
+    label:str
+    token:str
+    hint:str
+    current:bool
+}
 pub struct GuardInbox {
+    op:i32=0
+    edit:bool=false
+    options:Vec<PolicyChoice>=Vec.new<PolicyChoice>()
+    menu:Vec<u64>=Vec.new<u64>()
+    area:str=""
+    rule:str=""
+    picked:u64=0
+    first:i32=0
     busy:bool=false
     live:bool=false
     review:bool=false
@@ -33,6 +50,16 @@ pub fn guard_load(mut d:Desk,op:i32) needs { Win,Chat } {
     let key=d.key.clone()
     let id=""
     let body=""
+    if op==66 || op==67 {
+        let row=selected(d)
+        if !d.guard.edit || row>=d.rooms.len() || !d.rooms[row].manage {return}
+        if op==67 {
+            if d.box!=68 || d.guard.picked>=d.guard.options.len() {return}
+            id=d.guard.options[d.guard.picked].token.clone()
+            if id.is_empty() {return}
+            body=if d.guard.live {"1"} else {"0"}
+        }
+    }
     if op>=63 && op<=65 {
         let i=d.guard.index
         if i>=d.guard.rows.len() {return}
@@ -49,20 +76,39 @@ pub fn guard_load(mut d:Desk,op:i32) needs { Win,Chat } {
     } else if !command(mut d,op,key,body,id) {return}
     d.box=60
     d.info=""
-    d.guard=GuardInbox {busy:true,page:op==65}
+    let area=if op==67 {d.guard.area.clone()} else {""}
+    d.guard=GuardInbox {busy:true,page:op==65,op:op,area:area.clone()}
 }
 pub fn guard_update(mut d:Desk) needs { Win,Chat } {
     if d.box!=60 || !d.guard.busy || read(mut d.buffer,0)!=d.key {return}
+    let op=Chat.number(6)
+    if op!=d.guard.op {return}
     let state=Chat.number(0)
     let page=d.guard.page
-    d.guard=GuardInbox {page:page,error:state<0,note:read(mut d.buffer,1)}
+    let area=d.guard.area.clone()
+    d.guard=GuardInbox {page:page,error:state<0,note:read(mut d.buffer,1),area:move area}
     if state<0 {return}
     if state==0 {d.box=61;return}
     d.guard.live=Chat.number(1)==1
     d.guard.review=Chat.number(2)==1
     d.guard.full=Chat.number(3)==1
     d.guard.more=Chat.number(4)==1
+    d.guard.edit=Chat.number(5)==1
     d.guard.note=read(mut d.buffer,2)
+    if op==66 || op==67 {
+        let row=selected(d)
+        if row>=d.rooms.len() || !d.rooms[row].manage {dismiss(mut d);return}
+        for i in 0..Chat.rows().to_u64() {
+            Chat.row(i.to_i32())
+            d.guard.options.push(PolicyChoice {area:read(mut d.buffer,0),rule:read(mut d.buffer,1),
+                value:read(mut d.buffer,2),label:read(mut d.buffer,3),token:read(mut d.buffer,4),
+                hint:read(mut d.buffer,5),current:Chat.number(0)==1})
+        }
+        policy_page(mut d,if op==67 {66} else {65})
+        if d.guard.menu.is_empty() {policy_page(mut d,65)}
+        if op==67 {d.guard.note="Saved"}
+        return
+    }
     for i in 0..Chat.rows().to_u64() {
         Chat.row(i.to_i32())
         d.guard.rows.push(Review {id:read(mut d.buffer,0),author:read(mut d.buffer,1),reason:read(mut d.buffer,2),
@@ -72,6 +118,7 @@ pub fn guard_update(mut d:Desk) needs { Win,Chat } {
 }
 pub fn guard_input(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.guard.busy {return}
+    if d.box>=65 {policy_input(mut d,id);return}
     if d.box==61 {
         if id==3 || id==800 {guard_load(mut d,61)}
         return
@@ -85,6 +132,7 @@ pub fn guard_input(mut d:Desk,id:i32) needs { Win,Chat } {
         return
     }
     if id==801 {guard_load(mut d,60);return}
+    if id==810 && d.guard.edit {guard_load(mut d,66);return}
     if id==802 {d.box=64;return}
     if id==809 {d.box=61;d.guard=GuardInbox {};return}
     let i=d.guard.index
@@ -101,6 +149,116 @@ pub fn guard_input(mut d:Desk,id:i32) needs { Win,Chat } {
         let height=Win.text(0,0,width,215,-1,std.bytes.of_str(d.guard.rows[i].body))
         d.guard.offset=larger(0,smaller(height-89,d.guard.offset-Win.wheel()))
     }
+}
+priv fn policy_page(mut d:Desk,k:i32) {
+    d.box=k
+    d.guard.note=""
+    d.guard.first=0
+    d.guard.menu.clear()
+    let last=""
+    for i in 0..d.guard.options.len() {
+        let row=d.guard.options[i]
+        if k>=66 && row.area!=d.guard.area {continue}
+        if k>=67 && row.rule!=d.guard.rule {continue}
+        let label=if k==65 {row.area} else {row.rule}
+        if k<67 && label==last {continue}
+        last=label.clone()
+        d.guard.menu.push(i)
+    }
+}
+priv fn policy_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    let k=d.box
+    if id==69 {
+        if k==65 {guard_load(mut d,60)}
+        else if k==68 {d.box=67}
+        else {policy_page(mut d,k-1)}
+        return
+    }
+    if k==68 {
+        if id==813 {guard_load(mut d,67)}
+        return
+    }
+    let cap:i32=if k==66 {5} else {7}
+    let n=d.guard.menu.len().to_i32()
+    if id==24 || id==25 || id==4 || id==811 || id==812 {
+        let forward=if id==4 {Win.wheel()<0} else {id==25 || id==812}
+        let step:i32=if id==811 || id==812 {cap} else {1}
+        d.guard.first=larger(0,smaller(n-cap,d.guard.first+(if forward {step} else {-step})))
+    } else if id>=820 && id<820+cap {
+        let pos=d.guard.first+id-820
+        if pos>=n {return}
+        let idx=d.guard.menu[pos.to_u64()]
+        if k==65 {
+            d.guard.area=d.guard.options[idx].area.clone()
+            policy_page(mut d,66)
+        } else if k==66 {
+            d.guard.rule=d.guard.options[idx].rule.clone()
+            policy_page(mut d,67)
+        } else {
+            d.guard.picked=idx
+            d.box=68
+        }
+    }
+}
+priv fn policy_sheet(t:Paint,d:Desk,w:i32,h:i32,room:u64) needs { Win } {
+    let g=d.guard
+    let k=d.box
+    let bw=smaller(460,w-28)
+    let bh:i32=if k==68 {369} else {452}
+    let bx=(w-bw)/2
+    let y=(h-bh)/2
+    let x=bx+21
+    let len=bw-42
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(bx,y,bw,bh,14,t.bg)
+    Win.hit(bx,y,bw,bh,99)
+    button(t,bx+bw-46,y+8,2,14,false)
+    guard_chip(t,x-9,y+9,52,69,"Back")
+    let title=if k==65 {"Rules"} else if k==66 {g.area} else if k==67 {g.rule} else {"Review rule"}
+    label(x+52,y+12,len-81,118,t.ink,title)
+    label(x,y+57,len-89,115,t.ink,d.rooms[room].name)
+    label(x+len-61,y+58,65,114,if g.live {t.accent} else {t.soft},if g.live {"Live"} else {"Preview"})
+    Win.rect(bx,y+92,bw,1,0,t.line)
+    if k==68 {
+        if g.picked>=g.options.len() {return}
+        let row=g.options[g.picked]
+        let old=row.value
+        let next=row.label
+        label(x,y+109,len,116,t.ink,row.rule)
+        label(x,y+141,len,115,t.accent,if row.current {"$old · Current"} else {"$old → $next"})
+        label(x,y+177,len,214,t.body,row.hint)
+        if row.token.is_empty() {action(t,x,y+306,len,69,"Back to options",false)}
+        else {
+            let note=if g.live {"Takes effect now. Resets recent spam counts."} else {"Guard will stay in Preview."}
+            label(x,y+253,len,213,t.soft,note)
+            action(t,x,y+306,len,813,if g.live {"Apply to live group"} else {"Save in Preview"},true)
+        }
+        return
+    }
+    let cap:i32=if k==66 {5} else {7}
+    let size:i32=if k==66 {58} else {42}
+    let count=g.menu.len().to_i32()
+    for i in 0..cap.to_u64() {
+        let idx=g.first+i.to_i32()
+        if idx>=count {break}
+        let row=g.options[g.menu[idx.to_u64()]]
+        let a=y+103+size*i.to_i32()
+        let id=820+i.to_i32()
+        let current=k==67 && row.current
+        if current || Win.hover()==id {Win.rect(x-7,a,len+14,size-2,7,if current {t.tint} else {t.field})}
+        let name=if k==65 {row.area} else if k==66 {row.rule} else {row.label}
+        label(x+1,a+(if k==66 {4} else {9}),len-25,115,if current {t.accent} else {t.ink},name)
+        if k==66 {label(x+1,a+28,len-25,14,t.soft,row.value)}
+        label(x+len-18,a+size/2-15,21,119,if current {t.accent} else {t.soft},if current {"✓"} else {"›"})
+        Win.hit(x-7,a,len+14,size-2,id)
+    }
+    if g.first>0 {guard_chip(t,x-7,y+404,60,811,"Prev")}
+    if g.first+cap<count {guard_chip(t,x+len-53,y+404,60,812,"Next")}
+    let from=g.first+1
+    let end=smaller(count,g.first+cap)
+    if !g.note.is_empty() {mid(x+52,y+411,len-104,114,t.accent,g.note)}
+    else if count>cap {mid(x+52,y+411,len-104,14,t.soft,"$from–$end of $count")}
 }
 priv fn guard_chip(t:Paint,x:i32,y:i32,w:i32,id:i32,text:str) needs { Win } {
     if Win.hover()==id {Win.rect(x,y,w,34,7,t.field)}
@@ -132,6 +290,7 @@ priv fn guard_confirm(t:Paint,d:Desk,x:i32,y:i32,w:i32) needs { Win } {
 pub fn guard_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let room=selected(d)
     if room>=d.rooms.len() {return}
+    if d.box>=65 {policy_sheet(t,d,w,h,room);return}
     let g=d.guard
     let bw=smaller(488,w-28)
     let bh:i32=if d.box>=62 {274} else if d.box==61 {347} else {434}
@@ -145,7 +304,9 @@ pub fn guard_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     Win.hit(a,y,bw,bh,99)
     icon(t.hot+20,x,y+18,22)
     let title=match d.box {61=>"Connect Guard",62=>"Keep post?",63=>"Remove post?",64=>"Disconnect Guard?",_=>"Moderation"}
-    label(x+31,y+13,len-60,120,t.ink,title)
+    let edit=d.box==60 && g.edit && d.rooms[room].manage
+    label(x+31,y+13,len-(if edit {122} else {60}),120,t.ink,title)
+    if edit {guard_chip(t,x+len-91,y+10,62,810,"Rules")}
     button(t,a+bw-46,y+12,2,14,false)
     label(x,y+48,len,114,t.accent,d.rooms[room].name)
     if d.box>=62 {guard_confirm(t,d,x,y,len);return}
@@ -165,7 +326,7 @@ pub fn guard_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         return
     }
     let status=if g.live {"Live"} else {"Preview"}
-    label(x,y+82,len-147,113,t.soft,if g.review {"$status · Review"} else {"$status · Read only"})
+    label(x,y+82,len-147,113,t.soft,if edit {"$status · Can edit"} else if g.review {"$status · Can review"} else {"$status · Read only"})
     guard_chip(t,x+len-151,y+75,70,801,"Refresh")
     guard_chip(t,x+len-81,y+75,85,802,"Disconnect")
     Win.rect(x,y+115,len,1,0,t.line)

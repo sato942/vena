@@ -24,13 +24,15 @@ Start with a private test group. Vena sees messages received by its own profile.
 
 The current source builds of Guard and Vena Personal support a group inbox in the Windows client. Older Rook releases and shared Desktop windows do not offer this connection. Both the bot and the person using Vena need an active Moderator, Admin or Owner role in the same regular group.
 
-1. In Guard's local **SimpleX settings**, expand **Connect Vena Personal**. Check the group name and number. **Read only** lets the recipient see that group’s pending reviews. **Keep posts and remove in Live** also lets them resolve eligible reviews. Keep closes the review even in Preview. Removal requires Live.
+1. In Guard's local **SimpleX settings**, expand **Connect Vena Personal**. Check the group name and number. **Read only** lets the recipient see that group’s pending reviews. **Keep posts and remove in Live** also lets them resolve eligible reviews. Keep closes the review even in Preview. Removal requires Live. **Review and edit rules** also permits a trusted group Admin or Owner to change rules. Grant this only to someone you trust with immediate Live changes.
 2. Select **This PC** or, if configured, **Remote HTTPS**. Choose **Create code** and copy it privately. Use a code only from a Guard you trust. It expires in five minutes. Anyone holding the code may try to redeem it, so never post it in a chat. Clear it from clipboard history.
-3. In the matching Vena Personal group, select the shield or press **Ctrl G**. Paste the code and choose **Connect**. Use **Refresh** to see changes, **Previous** and **Next** to move between reviews, and **Esc** to return to your draft. The inbox shows previews. Use Guard for names, rules, membership and administrative changes.
+3. In the matching Vena Personal group, select the shield or press **Ctrl G**. Paste the code and choose **Connect**. Use **Refresh** to see changes, **Previous** and **Next** to move between reviews, and **Esc** to return to your draft.
+
+With rule access, choose **Rules** and a category. Select an option to see its effect before saving. Changes apply to one setting in the displayed group and reset recent spam counts. If a role, rule or Live session changes, reopen the rules. Guard's full editor handles lists, custom values and escalation steps. Existing read-only and review codes keep their original permissions.
 
 Each code replaces that group’s previous connection. **Disconnect** in Guard cancels any unused code and revokes current access. The connection also ends on Guard restart or after 12 hours. Personal forgets its session when closed. A lost connection leaves the bot running independently. If a decision is unconfirmed, check Guard before submitting it again.
 
-This is separate from full administrator device pairing. Room codes cannot open another group's inbox, change rules, switch Live on or off, view private alerts or operate the host.
+This is separate from full administrator device pairing. Room codes cannot open another group's inbox, switch Live on or off, view private alerts or operate the host. Treat the code as a credential. The role check uses the supplied member identifier and the current group roster. It does not prove who holds the code.
 
 ## Which role does Vena need?
 

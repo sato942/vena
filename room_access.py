@@ -10,6 +10,7 @@ from aiohttp import web
 from moderation import ACTIVE, ReviewError, full_delete
 from name_protection import KINDS as NAME_CASES
 from rook_access import PAIR_SECONDS, SESSION_SECONDS
+from room_rules import PolicyReview
 
 STAFF = {"moderator", "admin", "owner"}
 LIMIT = 30
@@ -25,6 +26,8 @@ class Grant:
     expires: float
     member: str = ""
     visible: dict = field(default_factory=dict)
+    edit: bool = False
+    policy: PolicyReview | None = None
 
 
 def staff(member, gid):
@@ -79,17 +82,19 @@ class RoomAccess:
             self.revoke(gid)
             return True
         review = data.get("review", False)
+        edit = data.get("editRules", False)
         remote = data.get("remote", False)
-        if (type(review) is not bool or type(remote) is not bool or (remote and not access.origin)
+        if (type(edit) is not bool or (edit and not review)
+                or type(review) is not bool or type(remote) is not bool or (remote and not access.origin)
                 or (review and data.get("confirm") is not True)):
             raise ReviewError("Check the requested access.")
         g = await self.group(gid)
         self.revoke(gid)
         code = secrets.token_urlsafe(24)
         self.codes[code] = Grant(gid, g["membership"]["memberId"], self.rook.token,
-                                 remote, review, time.monotonic() + PAIR_SECONDS)
+                                 remote, review, time.monotonic() + PAIR_SECONDS, edit=edit)
         return {"url": access.origin if remote else access.local, "code": code,
-                "seconds": PAIR_SECONDS, "review": review}
+                "seconds": PAIR_SECONDS, "review": review, "editRules": edit}
 
     async def dispatch(self, key, secure, data):
         self.expire()
@@ -113,6 +118,11 @@ class RoomAccess:
         fields = {"op", "member"}
         if op == "inbox":
             fields.add("before")
+        elif op in ("policy", "applyPolicy"):
+            if not grant.edit or not grant.review:
+                raise web.HTTPForbidden()
+            if op == "applyPolicy":
+                fields.update(("choice", "live", "confirm"))
         elif op in ("keep", "remove"):
             fields.update(("id", "version", "confirm", "fullDelete"))
             if not grant.review:
@@ -131,8 +141,9 @@ class RoomAccess:
             self.revoke(gid)
             raise web.HTTPUnauthorized() from None
         roster = await self.rook.mod.api.api_list_members(gid)
-        if (g["membership"]["memberId"] != grant.bot or not any(
-                m.get("memberId") == member and staff(m, gid) for m in roster)):
+        actor = next((m for m in roster if m.get("memberId") == member and staff(m, gid)), None)
+        if (g["membership"]["memberId"] != grant.bot or not actor
+                or (grant.edit and actor["memberRole"] not in ("owner", "admin"))):
             del self.sessions[key]
             raise web.HTTPForbidden()
         if grant.expires <= time.monotonic():
@@ -142,7 +153,17 @@ class RoomAccess:
             grant.member = member
             grant.expires = time.monotonic() + SESSION_SECONDS
         if op == "inbox":
+            grant.policy = None
             return self.inbox(g, grant, data.get("before"))
+        if op in ("policy", "applyPolicy"):
+            grant.visible.clear()
+            previous, grant.policy = grant.policy, None
+            if op == "applyPolicy":
+                if not previous:
+                    raise ReviewError("Review the rules first.")
+                await previous.apply(self.rook, g, actor, data)
+            grant.policy, result = PolicyReview.build(self.rook.mod, g, actor)
+            return result
         ident, revision = data.get("id"), data.get("version")
         if type(ident) is not int or not 0 < ident < 2**63 or type(revision) is not int:
             raise web.HTTPBadRequest()
@@ -188,8 +209,11 @@ class RoomAccess:
         grant.visible = {int(c["id"]): dict(version=c["version"], keep=c["keep"],
                                             remove=c["remove"], armed=self.rook.mod.live_session.get(gid),
                                             full=full_delete(g)) for c in result}
-        return dict(live=live, review=grant.review, fullDelete=full_delete(g),
-                    more=len(rows) > LIMIT, cases=result)
+        inbox = dict(live=live, review=grant.review, fullDelete=full_delete(g),
+                     more=len(rows) > LIMIT, cases=result)
+        if grant.edit:
+            inbox["editRules"] = True
+        return inbox
 
     async def endpoint(self, request):
         # Native POSTs have no browser credentials, no cookies and no URL arguments.

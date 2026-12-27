@@ -70,16 +70,34 @@ async def exercise(root):
                     dict(op="pairRoom", id=group["groupId"], review=True, confirm=True), access)
                 proc.stdin.write((code["url"] + " " + code["code"] + "\n").encode())
         await proc.stdin.drain()
-        proc.stdin.close()
         print("Disposable moderator joined", flush=True)
+        for _ in range(360):
+            await asyncio.sleep(.15)
+            if proc.returncode is not None:
+                raise RuntimeError(f"Moderator lab failed at {proc.returncode}")
+            if (r.mod.inbox.get(review)["status"] == "kept"
+                    and not any(g.group == gid for g in r.room_access.sessions.values())):
+                break
+        else:
+            raise RuntimeError("Moderator did not disconnect")
+        async with r.lock:
+            await api.api_set_members_role(gid, [peer["groupMemberId"]], "admin")
+            code = await r.room_access.manage(
+                dict(op="pairRoom", id=gid, review=True, editRules=True, confirm=True), access)
+            proc.stdin.write((code["url"] + " " + code["code"] + "\n").encode())
+        await proc.stdin.drain()
+        proc.stdin.close()
         result = await asyncio.wait_for(proc.wait(), 90)
         if result:
             raise RuntimeError(f"Guard lab failed at {result}")
         assert not r.mod.live
         assert r.mod.inbox.get(review)["status"] == "kept"
         assert r.mod.inbox.get(private)["status"] == "pending"
+        assert r.mod.rules.get(gid)[0]["links_action"] == "warn"
+        assert r.mod.rules.get(gid)[1] == 1
+        assert r.mod.rules.get(other["groupId"])[1] == 0
         assert not any(g.group == gid for g in r.room_access.sessions.values())
-        print("PASS: wrong room refused, scoped review, draft restored, disconnect verified")
+        print("PASS: wrong room refused, scoped review, Admin rule change in Preview, draft restored, disconnect verified")
     finally:
         if proc and proc.returncode is None:
             proc.stdin.close()

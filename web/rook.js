@@ -365,9 +365,9 @@ function settings() {
   const options=state.contacts.map(c=>`<option value="${c.id}" ${c.id===state.recipient?"selected":""}>${esc(c.name)} · #${c.id}</option>`).join("");
   const eligible=state.groups.filter(g=>g.eligible);
   const rooms=state.roomAccess && eligible.length ? `<details class="more roomGrant"><summary>Connect Vena Personal</summary>
-    <p>Give a moderator access to one group’s inbox. A new code replaces the previous connection.</p>
+    <p>Choose access for one group. A new code replaces its previous connection.</p>
     <label>Group<select id="roomGrant">${eligible.map(g=>`<option value="${g.id}">${esc(g.name)} · #${g.id}</option>`).join("")}</select></label>
-    <label>Access<select id="roomScope"><option value="read">Read only</option><option value="review">Keep posts and remove in Live</option></select></label>
+    <label>Access<select id="roomScope"><option value="read">Read only</option><option value="review">Keep posts and remove in Live</option><option value="rules">Review and edit rules · Admin or Owner</option></select></label>
     ${state.access.canPair?'<label>Connection<select id="roomEndpoint"><option value="local">This PC</option><option value="remote">Remote HTTPS</option></select></label>':""}
     <div class="groupActions">${button("roomCode","Create code")}${button("roomRevoke","Disconnect","plain")}</div></details>` : "";
   dialog("SimpleX settings",`
@@ -419,12 +419,14 @@ async function rookFetch(path, options) {
   }
   return response;
 }
-async function roomCode(id,review,remote){
+async function roomCode(id,scope,remote){
   const g=findGroup(id);
   if(!g?.eligible)return showProblem("Check Guard’s role in this group.");
+  const editRules=scope==="rules",review=scope==="review"||editRules;
   try{
-    const pairing=await query("pairRoom",id,{review,remote,confirm:true});
-    dialog("Connect Vena Personal",`<p>${nameOf(g.name)} · #${id} · ${review?"Review posts":"Read only"}</p>
+    const pairing=await query("pairRoom",id,{review,remote,editRules,confirm:true});
+    dialog("Connect Vena Personal",`<p>${nameOf(g.name)} · #${id} · ${editRules?"Review and edit rules":review?"Review posts":"Read only"}</p>
+      ${editRules?"<p>For an Admin or Owner you trust. Saved rules take effect immediately in Live.</p>":""}
       <p>In Vena Personal, open this group and select the shield. Paste this code within 5 minutes.</p>
       <div class="pair"><input id="personalCode" aria-label="Private pairing code" type="password" readonly autocomplete="off">${button("copyRoom","Copy code")}</div>
       <p>Keep it private. Access lasts up to 12 hours or until Guard restarts.</p>
@@ -557,7 +559,7 @@ document.addEventListener("click",async e=>{
     case "settings": settings();break;
     case "roomCode":
       b.disabled=true;
-      await roomCode(Number($("roomGrant").value),$("roomScope").value==="review",$("roomEndpoint")?.value==="remote");
+      await roomCode(Number($("roomGrant").value),$("roomScope").value,$("roomEndpoint")?.value==="remote");
       b.disabled=false;break;
     case "copyRoom":{
       const field=$("personalCode");
