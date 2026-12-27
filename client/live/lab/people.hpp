@@ -114,8 +114,46 @@ FN int vena_peer(int step){
     return ok;
  }
  if(step==4&&peer){
-    return peerRequest("/_send #1 json [{\"msgContent\":{\"type\":\"text\",\"text\":\"Check this post\"},\"mentions\":{}}]")=="newChatItems";
+    // The host can see a connected member before the joiner can post.
+    // Wait for the joiner's own membership, then issue the message only once.
+    auto end=GetTickCount64()+30000;
+    while(GetTickCount64()<end){
+       auto raw=sx::command(peer,"/_members #1");
+       if(!raw)return 0;
+       auto doc=yyjson_read(raw,strlen(raw),0);sx::releaseResult(raw);
+       if(!doc)return 0;
+       auto result=sx::get(yyjson_doc_get_root(doc),"result");
+       auto group=sx::get(sx::get(result,"group"),"groupInfo");
+       auto ready=sx::active(sx::field(sx::get(group,"membership"),"memberStatus"));
+       yyjson_doc_free(doc);
+       if(ready)return peerRequest("/_send #1 json [{\"msgContent\":{\"type\":\"text\",\"text\":\"Check this post\"},\"mentions\":{}}]")=="newChatItems";
+       Sleep(120);
+    }
+    return 2;
  }
  if(step==5&&peer)return incomingSample();
+ if(step==6&&peer){
+    auto end=GetTickCount64()+40000;
+    while(GetTickCount64()<end){
+       auto raw=sx::receive(peer,300000);
+       if(!raw)return 0;
+       auto doc=yyjson_read(raw,strlen(raw),0);sx::releaseResult(raw);
+       if(!doc)continue;
+       auto ev=sx::get(yyjson_doc_get_root(doc),"event");
+       if(!ev)ev=sx::get(yyjson_doc_get_root(doc),"result");
+       bool found=false;
+       if(sx::type(ev)=="newChatItems"){
+          size_t i,n;sx::J entry;
+          yyjson_arr_foreach(sx::get(ev,"chatItems"),i,n,entry){
+             auto item=sx::get(entry,"chatItem"),msg=sx::get(sx::get(item,"content"),"msgContent");
+             sx::Row row;
+             if(sx::type(sx::get(item,"chatDir"))=="directRcv"&&sx::describeCard(row,msg)&&
+                row.num[5]==1&&row.text[7]=="Elm"&&!row.text[3].empty())found=true;
+          }
+       }
+       yyjson_doc_free(doc);
+       if(found)return 1;
+    }
+ }
  return 0;
 }

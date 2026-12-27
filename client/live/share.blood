@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct ShareCard {
+    source:str=""
+    name:str=""
+    full:str=""
+    destination:str=""
+}
+priv fn public_room(d:Desk,index:i32) -> u64 {
+    let n:i32=0
+    for i in 0..d.rooms.len() {
+        if d.rooms[i].shareable && d.rooms[i].key!=d.key && fits(d.rooms[i].name,d.field) {
+            if n==index {return i}
+            n+=1
+        }
+    }
+    d.rooms.len()
+}
+pub fn composer_menu(mut d:Desk) needs { Win } {
+    let i=selected(d)
+    if d.shared || d.waiting!=0 || i>=d.rooms.len() || d.key!=d.loaded || d.rooms[i].access!=0 || !d.rooms[i].edit.is_empty() {return}
+    popup(mut d,84)
+    d.choice=0
+}
+pub fn share_update(mut d:Desk) needs { Win,Chat } {
+    if d.waiting!=87 {return}
+    d.waiting=0
+    if d.box!=86 || read(mut d.buffer,0)!=d.key {return}
+    d.ticket=read(mut d.buffer,1)
+    d.share=ShareCard {source:read(mut d.buffer,4),name:read(mut d.buffer,2),
+        full:read(mut d.buffer,5),destination:read(mut d.buffer,3)}
+}
+priv fn review_card(mut d:Desk,source:str) needs { Win,Chat } {
+    let key=d.key.clone()
+    d.ticket=""
+    d.share=ShareCard {source:source.clone()}
+    popup(mut d,86)
+    submit(mut d,87,key,"",source)
+}
+pub fn share_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    let i=selected(d)
+    if d.shared || d.waiting!=0 || i>=d.rooms.len() || d.key!=d.loaded || d.rooms[i].access!=0 {return}
+    if d.box==84 {
+        let last:i32=if public_room(d,0)<d.rooms.len() {2} else {1}
+        if id==24 || id==25 {
+            d.choice=if id==24 {(d.choice+last)%(last+1)} else {(d.choice+1)%(last+1)}
+        } else if id==78 || (id==3 && d.choice==0) {
+            dismiss(mut d)
+            pick_upload(mut d)
+        } else if id==922 || (id==3 && d.choice==1) {review_card(mut d,"")}
+        else if last==2 && (id==923 || (id==3 && d.choice==2)) {popup(mut d,85);d.choice=0}
+    } else if d.box==85 {
+        if id==24 || id==25 || id==4 {
+            let forward=if id==4 {Win.wheel()<0} else {id==25}
+            if forward && public_room(d,d.choice+1)<d.rooms.len() {d.choice+=1}
+            else if !forward && d.choice>0 {d.choice-=1}
+            return
+        }
+        if id!=3 && (id<930 || id>=935) {return}
+        let idx=public_room(d,if id==3 {d.choice} else {larger(0,d.choice-4)+id-930})
+        if idx<d.rooms.len() {
+            let source=d.rooms[idx].key.clone()
+            review_card(mut d,source)
+        }
+    } else if d.box==86 && id==925 && d.ticket.is_empty() && d.share.source.is_empty() {
+        popup(mut d,42)
+        submit(mut d,41,"","","")
+    } else if d.box==86 && id==924 && !d.ticket.is_empty() {
+        if d.share.destination!=d.rooms[i].name {dismiss(mut d);d.info="Chat changed. Review again.";return}
+        let key=d.key.clone()
+        let ticket=d.ticket.clone()
+        let source=d.share.source.clone()
+        submit(mut d,88,key,ticket,source)
+    }
+}
+pub fn card_tile(t:Paint,x:i32,y:i32,w:i32,name:str,note:str,kind:i32,hover:bool) needs { Win } {
+    Win.rect(x,y,w,62,10,if hover {t.select} else {t.field})
+    face(t,x+12,y+12,38,name,kind==2)
+    label(x+62,y+9,w-78,115,t.ink,name)
+    label(x+62,y+33,w-78,14,t.soft,note)
+}
+priv fn compose_entry(t:Paint,x:i32,y:i32,id:i32,symbol:i32,text:str,focus:bool) needs { Win } {
+    let over=Win.hover()==id
+    if over || (focus && Win.hover()!=78 && Win.hover()!=922 && Win.hover()!=923) {Win.rect(x,y,241,40,6,t.select)}
+    icon(t.pen+symbol,x+10,y+11,18)
+    label(x+40,y+9,190,115,t.ink,text)
+    if id==78 {label(x+184,y+11,53,13,t.soft,"Ctrl O")}
+    Win.hit(x,y,241,40,id)
+}
+pub fn share_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    Win.hit(0,0,w,h,2)
+    if d.box==84 {
+        let group=public_room(d,0)<d.rooms.len()
+        let size:i32=if group {140} else {98}
+        let ax=left(w)+18
+        let ay=h-82-size
+        Win.rect(ax-1,ay-1,259,size+2,12,t.line)
+        Win.rect(ax,ay,257,size,11,t.nav)
+        Win.hit(ax,ay,257,size,99)
+        compose_entry(t,ax+8,ay+8,78,7,"Upload a file",d.choice==0)
+        compose_entry(t,ax+8,ay+50,922,10,"Share my address",d.choice==1)
+        if group {compose_entry(t,ax+8,ay+92,923,3,"Share public group",d.choice==2)}
+        return
+    }
+    let bw=smaller(430,w-28)
+    let bh:i32=if d.box==85 {390} else if d.ticket.is_empty() {222} else {333}
+    let bx=(w-bw)/2
+    let x=bx+22
+    let len=bw-44
+    let y=(h-bh)/2
+    Win.shade()
+    Win.rect(bx,y,bw,bh,14,t.bg)
+    Win.hit(bx,y,bw,bh,99)
+    button(t,bx+bw-46,y+12,2,14,false)
+    if d.box==85 {
+        label(x,y+16,len-27,120,t.ink,"Share public group")
+        input_box(t,x,y+61,len,"Find a group",85,d.field)
+        let first=larger(0,d.choice-4)
+        for n in 0..5 {
+            let i=public_room(d,first+n.to_i32())
+            if i>=d.rooms.len() {
+                if n==0 {label(x,y+142,len,15,t.soft,"No matching groups")}
+                break
+            }
+            let a=y+124+49*n.to_i32()
+            let id=930+n.to_i32()
+            if Win.hover()==id || d.choice==first+n.to_i32() {Win.rect(x-6,a,len+12,46,7,t.field)}
+            face(t,x+4,a+6,34,d.rooms[i].name,true)
+            label(x+50,a+12,len-55,115,t.ink,d.rooms[i].name)
+            Win.hit(x-6,a,len+12,46,id)
+        }
+        return
+    }
+    let group= !d.share.source.is_empty()
+    label(x,y+16,len-28,120,t.ink,if group {"Share public group?"} else {"Share my address?"})
+    if d.ticket.is_empty() {
+        label(x,y+72,len,215,t.body,if d.info.is_empty() {"Preparing card…"} else {d.info})
+        if d.waiting==0 {
+            if !group {
+                action(t,x,y+bh-62,82,2,"Close",false)
+                action(t,x+92,y+bh-62,len-92,925,"Address settings",true)
+            } else {action(t,x,y+bh-62,len,2,"Close",false)}
+        }
+        return
+    }
+    label(x,y+57,28,114,t.soft,"To")
+    label(x+30,y+56,len-30,115,t.accent,d.share.destination)
+    let note=if !d.share.full.is_empty() {d.share.full.clone()} else if group {"Public group"} else {"SimpleX address"}
+    card_tile(t,x,y+94,len,d.share.name,note,if group {2} else {1},false)
+    label(x,y+174,len,215,t.body,if group {"Anyone with this card can open the public group link."} else {"This shares your personal profile and reusable address. Anyone with the card can contact you."})
+    if d.waiting!=0 {mid(x,y+bh-54,len,115,t.soft,"Sending…");return}
+    action(t,x,y+bh-62,86,2,"Cancel",false)
+    action(t,x+96,y+bh-62,len-96,924,"Send card",true)
+}

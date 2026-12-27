@@ -31,6 +31,73 @@ priv fn wait_update(mut d:Desk) needs { Win,Chat,Lab } {
     }
     frame(d)
 }
+priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    // These profiles and their address are destroyed with the lab.
+    for j in 0..d.rooms.len() {
+        if d.rooms[j].name=="Linden" {choose(mut d,j);break}
+    }
+    for j in 0..300 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.loaded==d.key {break}
+    }
+    if d.loaded!=d.key || member(d.key) {return 111}
+    let destination=d.key.clone()
+    popup(mut d,86)
+    submit(mut d,87,destination,"","#1")
+    wait_update(mut d)
+    if !d.ticket.is_empty() || d.info!="This group can’t be shared." {return 122}
+    dispatch(mut d,2)
+    dispatch(mut d,68)
+    wait_update(mut d)
+    dispatch(mut d,71)
+    wait_update(mut d)
+    dispatch(mut d,82)
+    dispatch(mut d,73)
+    wait_update(mut d)
+    if d.box!=42 || d.settings.address.is_empty() {return 112}
+    dispatch(mut d,2)
+    put("Still writing")
+    dispatch(mut d,79)
+    frame(d)
+    if d.box!=84 || Win.click(922,0)!=922 || Win.click(923,0)==923 {return 113}
+    dispatch(mut d,922)
+    wait_update(mut d)
+    if d.box!=86 || d.ticket.is_empty() || d.share.name!="Elm" || d.share.destination!="Linden" {return 114}
+    dispatch(mut d,3)
+    if d.waiting!=0 || d.box!=86 {return 115}
+    let _=Lab.step(113)
+    d.ticket="expired"
+    dispatch(mut d,924)
+    wait_update(mut d)
+    if !d.ticket.is_empty() || d.info!="Review the card again." {return 116}
+    dispatch(mut d,2)
+    dispatch(mut d,79)
+    dispatch(mut d,25)
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=86 || d.ticket.is_empty() {return 117}
+    dispatch(mut d,924)
+    wait_update(mut d)
+    if d.info!="Card sent." || d.rooms[selected(d)].draft!="Still writing" {return 118}
+    if Lab.peer(6)!=1 {return 119}
+    for j in 0..300 {
+        let _=Lab.step(0)
+        drain(mut d)
+        for i in 0..d.posts.len() {
+            if d.posts[i].card==1 && d.posts[i].tile=="Elm" {
+                dispatch(mut d,25)
+                frame(d)
+                let _=Lab.step(114)
+                dispatch(mut d,60000+i.to_i32())
+                if d.box!=11 || d.field.is_empty() || d.waiting!=0 {return 121}
+                dispatch(mut d,2)
+                return 0
+            }
+        }
+    }
+    120
+}
 priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=1 {return 2}
@@ -164,6 +231,38 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.loaded!="#1" {return 4}
     frame(d)
     put("A caption")
+    dispatch(mut d,79)
+    frame(d)
+    if d.box!=84 || Win.click(78,0)!=78 {return 105}
+    let _=Lab.step(110)
+    dispatch(mut d,922)
+    wait_update(mut d)
+    if d.box!=86 || !d.ticket.is_empty() || d.info.is_empty() {return 106}
+    let _=Lab.step(111)
+    dispatch(mut d,925)
+    wait_update(mut d)
+    if d.box!=42 || d.settings.policy!=-1 {return 107}
+    dispatch(mut d,2)
+    // A list-only fixture exercises the public-group picker without creating
+    // a public group or publishing any link. Restore the real snapshot next.
+    d.rooms.push(Channel {key:"#99",name:"Public workshop",role:"member",access:0,unread:0,manage:false,shareable:true})
+    dispatch(mut d,79)
+    frame(d)
+    if Win.click(923,0)!=923 {return 108}
+    dispatch(mut d,923)
+    put("shop")
+    dispatch(mut d,1)
+    frame(d)
+    let _=Lab.step(112)
+    if d.box!=85 || Win.click(930,0)!=930 || Win.click(931,0)==931 {return 109}
+    dispatch(mut d,2)
+    dispatch(mut d,9)
+    for j in 0..300 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.rooms.len()==1 {break}
+    }
+    if d.rooms.len()!=1 {return 110}
     dispatch(mut d,78)
     wait_update(mut d)
     if d.box!=81 || d.attachment.name!="Studio sample.bin" {return 98}
@@ -301,7 +400,8 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         }
         if d.people.len()!=2 || d.people[1].access!=2 {return 15}
         if d.people[1].name!="Linden" {return 16}
-        if Lab.peer(4)!=1 {return 67}
+        let posting=Lab.peer(4)
+        if posting!=1 {return if posting==2 {123} else {67}}
         for turn in 0..1600 {
             let _=Lab.step(0)
             drain(mut d)
@@ -378,6 +478,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,58)
     wait_update(mut d)
     if d.info!="You left the group." || d.panel {return 24}
+    if Lab.peer(0)==1 {return test_share(mut d)}
     0
 }
 pub fn main() -> u8 {

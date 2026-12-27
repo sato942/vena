@@ -61,9 +61,17 @@ Open **Settings → Hosting** to check a [prepared Linux server](../../hosting/R
 - **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.
 - Opening a conversation in the foreground at the latest message marks loaded items read. SimpleX settings can allow receipts. The view is read-only when your group role prevents posting.
 
+### Sharing
+
+Open **+** beside the message field or press **Ctrl Shift A**. Use the arrow keys and Enter to choose an option.
+
+- **Share my address** prepares your personal profile and reusable SimpleX address. If there’s no short address, open **Address settings** to check it.
+- **Share public group** appears when another public group is available. Search by name. Private groups never appear here.
+- Check the destination and select **Send card**. Your draft stays in the composer. Opening a card in the conversation lets you inspect the link before connecting.
+
 ### Files
 
-- Select **+** beside the message field or press **Ctrl O**. Choose a local file, check the chat and caption, then select **Send file**. Vena prepares an encrypted copy and leaves the original alone.
+- Select **+ → Upload a file** beside the message field or press **Ctrl O**. Choose a local file, check the chat and caption, then select **Send file**. Vena prepares an encrypted copy and leaves the original alone.
 - Select an incoming file to review the offer. **Download** connects to the sender's file service, which may see your IP address. Vena keeps the download encrypted. It never launches the file.
 - **Save a copy** writes an unencrypted file. Choose a new name on a local NTFS drive outside Vena's profile. Existing files stay intact.
 - During a transfer, select the file to see whether cancellation is available. On a completed XFTP upload, **Stop sharing** asks SimpleX to remove the upload. Recipients can keep copies they already saved.

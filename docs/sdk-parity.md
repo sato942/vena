@@ -24,7 +24,7 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Message details | Partial | `APIGetChatItemInfo` | Browse versions and timestamps. Review file server names when supplied. Delivery breakdowns and forwarding context remain. |
 | Messages | Partial | `APISendMessages` `APIUpdateChatItem` `APIDeleteChatItem` `APIChatItemReaction` | Single text messages, files with captions, quotes, edits, local and broadcast deletion and six reaction choices. Missing other content, bulk operations, other deletion modes, signing, live and timed messages and mentions. |
 | Message moderation | Partial | `APIDeleteMemberChatItem` | Moderate one eligible post as the current user. Bulk selection remains. |
-| Sharing | Open | `APIShareMyAddress` `APIShareChatMsgContent` | Share address and public group cards. |
+| Sharing | Partial | `APIShareMyAddress` `APIShareChatMsgContent` | Review a destination and send a card. The address path was verified. Public group delivery and opening a received card to connect remain unverified. |
 | Attachments | Partial | `ReceiveFile` `CancelFile` | Encrypted downloads, explicit export, cancellation and Stop sharing. No inline media or selection of download encryption mode. |
 | Groups | Available | `APIListMembers` `APIJoinGroup` `APILeaveGroup` | Join, browse the roster and leave. |
 | Create and edit | Partial | `APINewGroup` `APIUpdateGroupProfile` | Create a regular group and rename it as owner. Missing incognito and most profile fields. |
@@ -38,7 +38,7 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 
 ## Verification boundaries
 
-- [Personal file lab](../client/live/RESULTS.md#file-transfers) checks a real round trip with two temporary Windows core profiles, non-overwrite and sender cancellation. The native picker is substituted.
+- [Personal file lab](../client/live/RESULTS.md#file-transfers) checks a real round trip with two temporary Windows core profiles, non-overwrite and sender cancellation. The native picker is substituted. [Sharing checks](../client/live/RESULTS.md#sharing) exercise real address delivery and a simulated public group picker.
 
 - [Hosting delivery lab](../hosting/delivery.py) verified two temporary Python SDK profiles on isolated SMP and XFTP servers. The running 7.1.3 core returned `xftp` in `fileProtocol` while the generated type lists `XFTP`. Use completion events and byte comparisons for transfer tests. Server changes required the chat controller to be running. These checks do not establish a Personal attachment workflow.
 

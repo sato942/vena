@@ -64,7 +64,7 @@ static string shortTime(const string& s){
  return buf;
 }
 // The UI gets immutable snapshots, never pointers into the engine or its JSON.
-struct Row {string text[9];int num[5]={};};
+struct Row {string text[9];int num[6]={};};
 struct Event {int kind; Row head;std::vector<Row> rows;};
 struct Job {int op;string ref,body,item;wstring path;};
 static std::deque<Job> jobs;
@@ -242,6 +242,7 @@ static Row describe(J info){
    r.text[2]=member?role:(status=="invited"?"Invitation":(status.find("pending")==0?"Awaiting approval":status));
    r.num[0]=status=="invited"?2:member&&writer?0:1;
    r.num[2]=member&&(role=="admin"||role=="owner");
+   r.num[4]=member&&!field(get(get(group,"groupProfile"),"publicGroup"),"groupLink").empty();
  }else if(kind=="direct"){
    auto c=get(info,"contact"),conn=get(c,"activeConn");
    if(!conn)return r; // Includes the suggested service contact on a fresh profile.
@@ -276,6 +277,7 @@ static bool chats(){
 }
 #ifndef VENA_SHARED
 #include "attachment.hpp"
+#include "share.hpp"
 #endif
 static bool messageRow(Row& r,J item,const string& contact){
  auto meta=get(item,"meta"),dir=get(item,"chatDir"),content=get(item,"content");
@@ -298,7 +300,7 @@ static bool messageRow(Row& r,J item,const string& contact){
  r.text[3]=field(msg,"text");
 #ifndef VENA_SHARED
  if(get(item,"file"))describeFile(r,get(item,"file"));
- else
+ else if(!describeCard(r,msg))
 #endif
  {
  if(type(msg)!="text")r.text[3]="["+type(msg)+"] "+r.text[3];
@@ -395,6 +397,7 @@ static bool handle(const Job& job){
  if(op>=60&&op<=65)return guardRequest(job);
  if(op>=70&&op<=77)return hostingRequest(job);
  if(op>=80&&op<=86)return attachmentAction(job);
+ if(op==87||op==88)return shareAction(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -416,7 +419,7 @@ static bool handle(const Job& job){
     bool request=ref.size()>1&&ref[0]=='?'&&digits(ref.substr(1));
     if(!ref.empty()&&!target(ref)&&!request)return reject("Select a chat.");
 #ifndef VENA_SHARED
-    if(ref!=selected)clearPeople();
+    if(ref!=selected){clearPeople();shareReview.clear();}
 #endif
     if(ref!=selected)history=70;
     selected=ref;
@@ -686,7 +689,7 @@ FN int vena_rows(){return (int)sx::current.rows.size();}
 FN void vena_row(int i){
  sx::cursor=i<0||i>=(int)sx::current.rows.size()?&sx::current.head:&sx::current.rows[i];
 }
-FN int vena_number(int k){return k<0||k>=5?0:sx::cursor->num[k];}
+FN int vena_number(int k){return k<0||k>=6?0:sx::cursor->num[k];}
 FN int vena_string(int k,char* dest,size_t len){
  if(k<0||k>=9)return 0;
  const auto& data=sx::cursor->text[k];

@@ -1,5 +1,13 @@
 # Vena Personal verification
 
+## Sharing
+
+The Windows `--people-network` run delivered a personal address card over real relays. A second disposable 7.1.7.0 controller recognized the contact card and expected profile. The sender ignored Enter at confirmation, rejected an expired review, preserved a draft and reopened the sent card without connecting. The personal address was absent during the separate missing-address check.
+
+The picker, filtering and link to address settings were exercised in both themes down to 345 × 490. The core refused a request for a private group card. The public group was a list-only fixture. Creating a real public group, sending its card and following an incoming card to a new connection remain unverified.
+
+One repeat failed at the joiner's first group send before the card test. The harness now checks the joiner's own membership before sending once. The next full run passed. The earlier failure did not capture a specific engine error.
+
 ## File transfers
 
 On Windows x64, the `--files-network` lab connected two fresh 7.1.7.0 profiles over real relays. Personal sent a 384 KiB random file with a caption. The peer downloaded and sent the same bytes back. The original, peer download and exported copy matched byte for byte. The two managed copies differed from the original. A second export to the same name was refused. Confirming **Stop sharing** changed the sender's completed XFTP upload to **Cancelled**. Server deletion was not independently checked.

@@ -78,6 +78,8 @@ def build(root):
                 "hosting.blood",
                 "attachment.hpp",
                 "attachment.blood",
+                "share.hpp",
+                "share.blood",
                 "package.blood",
                 "session.blood",
                 "view.blood",

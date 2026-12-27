@@ -16,7 +16,7 @@ priv fn offer(mut d:Desk,text:str,state:str) -> i32 needs { Win,Chat,Lab } {
         let _=Lab.step(0)
         drain(mut d)
         for j in 0..d.posts.len() {
-            if d.posts[j].body==text && !d.posts[j].file.is_empty() && fits(d.posts[j].transfer,state) {
+            if d.posts[j].body==text && !d.posts[j].tile.is_empty() && fits(d.posts[j].subtitle,state) {
                 frame(d)
                 return 60000+j.to_i32()
             }
@@ -49,8 +49,11 @@ priv fn files_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.loaded==d.key {break}
     }
     frame(d)
-    if Win.click(78,0)!=78 {return 6}
+    if Win.click(79,0)!=79 {return 6}
     put("Test caption")
+    dispatch(mut d,79)
+    frame(d)
+    if d.box!=84 || Win.click(78,0)!=78 {return 6}
     dispatch(mut d,78)
     settle_file(mut d)
     if d.box!=81 || d.field!="Test caption" {return 7}
