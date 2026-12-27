@@ -220,6 +220,7 @@ static bool membersChanged=false;
 #include "migration.hpp"
 #include "guard.hpp"
 #include "hosting.hpp"
+#include "network.hpp"
 static void pump(){
  while(!stopping){
     char* reply=receive(controller,350000);
@@ -432,6 +433,10 @@ static bool startSession(){
 #elif defined(VENA_SHARED)
  notice(1,field(me,"localDisplayName"),2);
 #else
+ if(!restoreNetwork()){
+    networkStartupError="Could not restore network.prefs. Chat did not start. Check your saved network settings.";
+    return false;
+ }
  initFiles();
  Answer start("/_start main=on snd_files=on");
  if(start.tag!="chatStarted"&&start.tag!="chatRunning")return false;
@@ -471,6 +476,7 @@ static bool handle(const Job& job){
  if(op==87||op==88)return shareAction(job);
  if(op==4||op==89||op==90)return connectionAction(job);
  if(op>=91&&op<=97)return catalogRequest(job);
+ if(op>=98&&op<=100)return networkRequest(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -647,7 +653,7 @@ static void run(){
     if(fileWorker.joinable())fileWorker.join();
     connection.clear();
     Answer stop("/_stop");
- }else if(!stopping)notice(8,"Startup failed. Reopen Vena to try again.");
+ }else if(!stopping)notice(8,networkStartupError.empty()?"Startup failed. Reopen Vena to try again.":networkStartupError);
  if(controller){
     auto msg=closeStore(controller);
     if(!msg||msg[0])MessageBoxW(nullptr,L"Could not confirm that Vena closed the profile cleanly. Keep its files in place.",L"Vena",MB_OK|MB_ICONWARNING);

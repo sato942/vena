@@ -84,6 +84,8 @@ def build(root):
                 "connect.blood",
                 "catalog.hpp",
                 "catalog.blood",
+                "network.hpp",
+                "network.blood",
                 "package.blood",
                 "session.blood",
                 "view.blood",
@@ -154,6 +156,19 @@ def test_people(root):
         print("Members", name, p.returncode, flush=True)
         if p.returncode:
             raise RuntimeError("Members " + name + " failed")
+        if name == "wide" and not files:
+            for flag in ("--net-restored", "--net-defaults", "--net-damaged"):
+                if flag == "--net-damaged":
+                    prefs = lab / "Disposable" / "network.prefs"
+                    assert prefs.is_file() and not prefs.is_symlink()
+                    prefs.write_bytes(b"invalid test data")
+                run = subprocess.run(
+                    [str(lab / "test.exe"), flag], cwd=lab, timeout=50,
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                print("Restart", flag, run.returncode, flush=True)
+                run.check_returncode()
         if files:
             for output in ("Studio sample.bin", "Export.bin", "Received.bin"):
                 assert (lab / output).read_bytes() == sample, "Attachment data mismatch"

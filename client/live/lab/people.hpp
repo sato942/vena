@@ -31,6 +31,28 @@ static int sampleTranscript(){
 }
 // Measure a decoded snapshot entering the actual Blood list handler. No controller or network.
 FN int vena_sample(int count,int turn){
+ static HANDLE networkFile=INVALID_HANDLE_VALUE;
+ if(count==0&&turn==13){
+    networkFile=CreateFileW((sx::folder+sx::netFile).c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
+    return networkFile!=INVALID_HANDLE_VALUE;
+ }
+ if(count==0&&turn==14){
+    if(networkFile!=INVALID_HANDLE_VALUE)CloseHandle(networkFile);
+    networkFile=INVALID_HANDLE_VALUE;return 1;
+ }
+ if(count==0&&turn==11){
+    if(arg(L"--net-restored"))return 1;
+    if(arg(L"--net-damaged"))return 2;
+    if(arg(L"--net-defaults"))return 3;
+    return 0;
+ }
+ if(count==0&&turn==12){
+    return sx::serverHost("smp://id:secret@relay.example,hidden.onion:5223/path?token",0)=="relay.example"&&
+       sx::serverHost("xftp://id:secret@files.example:443",1)=="files.example"&&
+       sx::serverHost("https://groups.example/private?k=key",2)=="groups.example"&&
+       sx::serverHost("https://account:secret@invalid/path",2).empty()&&
+       sx::serverHost("smp://secret",0).empty()&&sx::serverHost("smp://key@x@another",0).empty();
+ }
  if(count==0&&turn==7)return sampleTranscript();
  static double started;
  static std::vector<double> samples;

@@ -62,6 +62,7 @@ pub struct Desk {
     share:ShareCard=ShareCard {}
     plan:LinkReview=LinkReview {}
     about:ChatProfile=ChatProfile {}
+    network:Network=Network {}
     book:Vec<Listing>=Vec.new<Listing>()
     bookTab:i32=0
     matches:Vec<u64>=Vec.new<u64>()
@@ -156,6 +157,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.share=ShareCard {}
     d.plan=LinkReview {}
     d.about=ChatProfile {}
+    d.network=Network {}
     d.book.clear()
     d.matches.clear()
     d.bookTab=0
@@ -330,6 +332,15 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op>=98 && op<=100 {
+        d.submitted=""
+        if d.box>=100 && d.box<=106 {
+            popup(mut d,40)
+            d.network=Network {}
+            d.info=msg.clone()
+        }
+        return
+    }
     if op>=91 && op<=97 {
         d.submitted=""
         if op==97 && d.box==14 && kind==5 {d.nextKey=key.clone()}
@@ -466,6 +477,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==17 {share_update(mut d)}
         else if kind==18 {plan_update(mut d)}
         else if kind==19 || kind==20 {catalog_update(mut d,kind)}
+        else if kind==21 {network_update(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

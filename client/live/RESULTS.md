@@ -1,5 +1,13 @@
 # Vena Personal verification
 
+## Network settings
+
+The standalone 7.1.7.0 core accepted `/_network` and returned the changed option from `/network`. Reopening that disposable store in a new controller lost the change. Vena now saves four choices and applies them before `/_start`.
+
+The Windows `--people` lab read the three server categories, checked hostname filtering, changed message proxy and fallback, rejected an expired confirmation and restored defaults. Holding the preferences file open prevented replacement. The lab verified that the previous session mode was restored after that failure. Separate launches verified a saved web port choice, restored defaults and refused startup with a damaged preferences file. `--people-network` verified ordinary messaging between two disposable profiles after restoring defaults.
+
+These checks verify configuration and readback. They do not measure which relay handled a particular message, validate a SOCKS setup, establish the reachability of the listed servers or test changes on a personal profile.
+
 ## Chat details and directories
 
 The standalone 7.1.7.0 lab used fresh stores. `--people` verified search, draft preservation, refusing a direct-chat clear request for a group, removing local history after leaving and ending an empty owner-created group. Lowercase confirmation and Enter did not end the group. The group screens were also inspected at 345 × 490 in light mode.

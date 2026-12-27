@@ -34,11 +34,12 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Group links | Available | `APICreateGroupLink` `APIGroupLinkMemberRole` `APIDeleteGroupLink` `APIGetGroupLink` | Inspect, create, change initial role and revoke. |
 | Channels and domains | Open | `APINewPublicGroup` `APIGetGroupRelays` `APIAddGroupRelays` `APIAllowRelayGroup` `APIVerifyGroupDomain` | Relay-backed channels and group domain verification. Previously deferred, still included in the inventory. |
 | Metadata and services | Open | `APISetGroupCustomData` `APISetContactCustomData` `APISendServiceResponse` | Integration data and service replies. |
-| Network | Open | `APIGetNetworkConfig` `APISetNetworkConfig` `APIGetUserServers` | Show servers and inspect and edit connection settings. |
+| Network | Partial | `APIGetNetworkConfig` `APISetNetworkConfig` `APIGetUserServers` | Read configured hosts and operators. Edit message proxy, fallback, web port and session grouping. SOCKS, host policies, timeouts, keepalive, concurrency, ping and logging controls remain. |
 | Remote control | Open | `ConnectRemoteCtrl` `VerifyRemoteCtrlSession` | The local Desktop connector uses its own restricted protocol. |
 
 ## Verification boundaries
 
+- [Network checks](../client/live/RESULTS.md#network-settings) verified persistence, rollback and refusal to start with damaged preferences. Server configuration is distinct from confirmed traffic routing.
 - [Directories and removal](../client/live/RESULTS.md#chat-details-and-directories) cover the tested permissions, archived chats, group roles and confirmation behavior. Untested variants include peer notification, ending a group with other members and the remaining feature policies.
 
 - [Connection checks](../client/live/RESULTS.md#checking-links) confirmed a prepared invitation with first-message delivery, a prepared group join, known and own links, and Incognito in both directions.

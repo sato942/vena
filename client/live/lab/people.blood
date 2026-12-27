@@ -456,6 +456,92 @@ priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     120
 }
+priv fn test_network(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    if Lab.sample(0,12)!=1 {return 217}
+    dispatch(mut d,75)
+    wait_update(mut d)
+    if d.box!=100 || d.network.current!="0010" || d.network.defaults!=d.network.current {return 218}
+    let _=Lab.step(150)
+    dispatch(mut d,1005)
+    wait_update(mut d)
+    if d.box!=105 || d.network.rows.len()<=5 {return 219}
+    for i in 0..d.network.hosts.len() {
+        let host=d.network.hosts[i].host
+        if host=="Address hidden" || fits(host,"@") || fits(host,":") || fits(host,"/") {return 220}
+    }
+    let _=Lab.step(151)
+    dispatch(mut d,1024)
+    if d.network.first!=5 {return 221}
+    dispatch(mut d,1021)
+    if d.network.rows.is_empty() || d.network.first!=0 {return 222}
+    dispatch(mut d,1022)
+    if d.network.rows.is_empty() {return 223}
+    dispatch(mut d,69)
+    dispatch(mut d,1002)
+    if d.box!=100 {return 224}
+    dispatch(mut d,1001)
+    dispatch(mut d,1012)
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.waiting!=0 || d.network.current!="0010" || Win.click(1014,0)!=1014 {return 225}
+    let _=Lab.step(152)
+    let stale=d.network.ticket.clone()
+    dispatch(mut d,1014)
+    wait_update(mut d)
+    if d.box!=100 || d.network.current!="2010" || !d.network.saved {return 226}
+    dispatch(mut d,1002)
+    dispatch(mut d,1012)
+    dispatch(mut d,1014)
+    wait_update(mut d)
+    if d.network.current!="2210" {return 227}
+    submit(mut d,99,"","0010",stale)
+    wait_update(mut d)
+    if d.box!=40 || d.info!="Review network settings again." {return 228}
+    dispatch(mut d,75)
+    wait_update(mut d)
+    if d.network.current!="2210" {return 229}
+    dispatch(mut d,1006)
+    dispatch(mut d,1014)
+    wait_update(mut d)
+    if d.network.current!="0010" {return 230}
+    // Holding the existing file without delete sharing forces atomic replacement
+    // to fail after the core has already accepted the new settings.
+    if Lab.sample(0,13)!=1 {return 238}
+    dispatch(mut d,1004)
+    dispatch(mut d,1011)
+    dispatch(mut d,1014)
+    wait_update(mut d)
+    let _=Lab.sample(0,14)
+    if d.box!=40 || d.info!="Could not save. Previous settings restored." {return 239}
+    dispatch(mut d,75)
+    wait_update(mut d)
+    if d.network.current!="0010" {return 240}
+    dispatch(mut d,69)
+    0
+}
+priv fn check_restart(mut d:Desk,mode:i32) -> u8 needs { Win,Chat,Lab } {
+    wait_update(mut d)
+    if mode==2 {
+        if d.phase!=3 || !fits(d.info,"network.prefs") {return 231}
+        return 0
+    }
+    if d.phase!=2 || d.profile!="Elm" {return 232}
+    dispatch(mut d,68)
+    wait_update(mut d)
+    dispatch(mut d,75)
+    wait_update(mut d)
+    if d.box!=100 || d.network.defaults!="0010" {return 233}
+    if mode==3 {
+        if d.network.current!="0010" {return 234}
+        return 0
+    }
+    if d.network.current!="0000" {return 235}
+    dispatch(mut d,1006)
+    dispatch(mut d,1014)
+    wait_update(mut d)
+    if d.network.current!="0010" {return 236}
+    0
+}
 priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=1 {return 2}
@@ -468,6 +554,8 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.box!=40 || d.settings.name!="Rowan" {return 45}
     let _=Lab.step(65)
+    let net=test_network(mut d)
+    if net!=0 {return net}
     dispatch(mut d,74)
     frame(mut d)
     let _=Lab.step(90)
@@ -875,7 +963,18 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.info!="You left the group." || d.panel {return 24}
     if Lab.peer(0)==1 {return test_share(mut d)}
-    remove_lab_groups(mut d)
+    let erased=remove_lab_groups(mut d)
+    if erased!=0 {return erased}
+    dispatch(mut d,68)
+    wait_update(mut d)
+    dispatch(mut d,75)
+    wait_update(mut d)
+    dispatch(mut d,1003)
+    dispatch(mut d,1010)
+    dispatch(mut d,1014)
+    wait_update(mut d)
+    if d.network.current!="0000" {return 237}
+    0
 }
 pub fn main() -> u8 {
     provide { Win,Chat,Lab } {
@@ -890,7 +989,8 @@ pub fn main() -> u8 {
         let timeline=check_transcript()
         if timeline!=0 {let _=Win.close();return timeline}
         Chat.start()
-        let code=test_flow(mut d)
+        let restart=Lab.sample(0,11)
+        let code=if restart==0 {test_flow(mut d)} else {check_restart(mut d,restart)}
         let _=Lab.peer(3)
         Chat.finish()
         let _=Win.close()

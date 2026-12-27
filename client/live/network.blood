@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct RelayHost {
+    host:str
+    provider:str
+    kind:i32
+    on:bool
+    preset:bool
+}
+pub struct Network {
+    ticket:str=""
+    current:str=""
+    defaults:str=""
+    selected:i32=0
+    hosts:Vec<RelayHost>=Vec.new<RelayHost>()
+    tab:i32=0
+    first:i32=0
+    rows:Vec<u64>=Vec.new<u64>()
+    saved:bool=false
+}
+priv fn relay_tab(mut s:Network,tab:i32) {
+    s.tab=tab
+    s.first=0
+    s.rows.clear()
+    for j in 0..s.hosts.len() {
+        if s.hosts[j].kind==tab {s.rows.push(j)}
+    }
+}
+pub fn network_update(mut d:Desk) needs { Win,Chat } {
+    let op=Chat.number(0)
+    if op!=d.waiting {return}
+    d.waiting=0
+    d.submitted=""
+    if d.box<100 || d.box>106 {return}
+    if op==100 {
+        d.network.hosts.clear()
+        for i in 0..Chat.rows().to_u64() {
+            Chat.row(i.to_i32())
+            d.network.hosts.push(RelayHost {host:read(mut d.buffer,0),provider:read(mut d.buffer,1),
+                kind:Chat.number(0),on:Chat.number(1)==1,preset:Chat.number(2)==1})
+        }
+        relay_tab(mut d.network,0)
+    } else {
+        d.network=Network {ticket:read(mut d.buffer,0),current:read(mut d.buffer,1),
+            defaults:read(mut d.buffer,2),saved:op==99}
+        popup(mut d,100)
+    }
+}
+priv fn network_value(s:str,k:i32) -> i32 {
+    if s.len()!=4 {return 0}
+    s.byte((k-101).to_u64()).to_i32()-48
+}
+priv fn updated_network(s:Network,k:i32) -> str {
+    if k==106 {return s.defaults.clone()}
+    let result=""
+    for n in 0..4 {
+        let idx=101+n.to_i32()
+        let value=if k==idx {s.selected} else {network_value(s.current,idx)}
+        result="$result$value"
+    }
+    result
+}
+pub fn network_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    let k=d.box
+    if d.shared || d.waiting!=0 {return}
+    if id==69 {
+        if k==100 {d.network=Network {};popup(mut d,40)}
+        else {popup(mut d,100)}
+        return
+    }
+    if d.network.ticket.is_empty() {return}
+    if k==100 {
+        d.network.saved=false
+        if id>=1001 && id<=1004 {
+            if id==1002 && network_value(d.network.current,101)==0 {return}
+            d.network.selected=network_value(d.network.current,id-900)
+            popup(mut d,id-900)
+        } else if id==1005 {
+            popup(mut d,105)
+            submit(mut d,100,"","","")
+        } else if id==1006 && d.network.current!=d.network.defaults {popup(mut d,106)}
+    } else if k==105 {
+        let max=larger(0,d.network.rows.len().to_i32()-5)
+        if id>=1020 && id<1023 {relay_tab(mut d.network,id-1020)}
+        else if id==24 || id==25 || id==4 || id==1023 || id==1024 {
+            let forward=if id==4 {Win.wheel()<0} else {id==25 || id==1024}
+            let step:i32=if id>=1023 {5} else {1}
+            d.network.first=larger(0,smaller(max,d.network.first+(if forward {step} else {-step})))
+        }
+    } else if id>=1010 && id<=1013 && k<=104 {
+        if id!=1013 || k==101 || k==104 {d.network.selected=id-1010}
+    } else if id==1014 && k<=106 {
+        let codes=updated_network(d.network,k)
+        if codes==d.network.current {return}
+        let ticket=d.network.ticket.clone()
+        submit(mut d,99,"",codes,ticket)
+    }
+}
+priv fn network_title(k:i32) -> str {
+    match k {100=>"Network",101=>"Message proxy",102=>"Direct fallback",103=>"Web port",104=>"Sessions",105=>"Servers",_=>"Restore defaults?"}
+}
+priv fn choice_name(k:i32,n:i32) -> str {
+    if k==101 {return match n {0=>"Never",1=>"If unprotected",2=>"Unknown relays",_=>"Always"}}
+    if k==102 {return match n {0=>"Allow",1=>"If protected",_=>"Never"}}
+    if k==103 {return match n {0=>"Off",1=>"Preset servers",_=>"All servers"}}
+    match n {0=>"Per session",1=>"Per connection",2=>"Per profile",_=>"Per server"}
+}
+priv fn network_hint(k:i32,n:i32) -> str {
+    if k==101 {
+        return match n {
+            0=>"Send directly to the destination relay. It may see your IP address.",
+            1=>"Use an extra relay for unknown destinations when your IP address is exposed.",
+            2=>"Use an extra relay for destinations outside your known servers.",
+            _=>"Ask an extra relay to forward outgoing messages. Check direct fallback too."}
+    }
+    if k==102 {
+        return match n {
+            0=>"If the relay does not support forwarding, connect directly. This can expose your IP address.",
+            1=>"Only fall back when SimpleX detects a protected route. Other messages may wait.",
+            _=>"Do not connect directly if forwarding is unsupported. Messages may wait."}
+    }
+    if k==103 {return "Use the web port for the selected message servers. This can help on restricted networks."}
+    if k==104 {
+        return if n==1 {"Separate connections can use more memory and network resources."}
+        else {"Choose how SimpleX groups transport sessions. Some differences apply only with a SOCKS proxy."}
+    }
+    "Restore the four network options to this core’s defaults. Your configured server list stays the same."
+}
+priv fn relay_list(t:Paint,s:Network,x:i32,y:i32,w:i32) needs { Win } {
+    let cell=w/3
+    for i in 0..3 {
+        let tab=i.to_i32()
+        let a=x+cell*tab
+        let current=s.tab==tab
+        if Win.hover()==1020+tab {Win.rect(a,y+59,cell,31,6,t.field)}
+        mid(a,y+65,cell,114,if current {t.ink} else {t.soft},match tab {0=>"Messaging",1=>"Files",_=>"Groups"})
+        if current {Win.rect(a+6,y+92,cell-12,3,1,t.accent)}
+        Win.hit(a,y+58,cell,39,1020+tab)
+    }
+    let count=s.rows.len().to_i32()
+    if count==0 {mid(x,y+182,w,14,t.soft,"No servers configured");return}
+    for i in 0..5 {
+        let idx=s.first+i.to_i32()
+        if idx>=count {break}
+        let row=s.hosts[s.rows[idx.to_u64()]]
+        let a=y+108+i.to_i32()*51
+        label(x,a,w-42,115,t.ink,row.host)
+        label(x,a+22,w-42,13,t.soft,row.provider)
+        label(x+w-29,a+8,32,114,if row.on {t.accent} else {t.soft},if row.on {"On"} else {"Off"})
+    }
+    let start=s.first+1
+    let end=smaller(s.first+5,count)
+    mid(x+53,y+366,w-106,14,t.body,"$start–$end of $count")
+    if s.first>0 {
+        label(x,y+366,54,114,t.accent,"Prev")
+        Win.hit(x-4,y+358,59,36,1023)
+    }
+    if end<count {
+        label(x+w-39,y+366,42,114,t.accent,"Next")
+        Win.hit(x+w-48,y+358,56,36,1024)
+    }
+    mid(x,y+405,w,13,t.soft,"Configured servers · Availability untested")
+}
+pub fn network_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let k=d.box
+    let s=d.network
+    let bw=smaller(448,w-28)
+    let bh:i32=match k {100=>394,105=>442,106=>258,_=>429}
+    let bx=(w-bw)/2
+    let y=(h-bh)/2
+    let x=bx+21
+    let len=bw-42
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(bx,y,bw,bh,14,t.bg)
+    Win.hit(bx,y,bw,bh,99)
+    button(t,bx+bw-46,y+8,2,14,false)
+    label(x,y+15,46,114,t.accent,"Back")
+    Win.hit(x-7,y+6,53,36,69)
+    label(x+51,y+11,len-73,119,t.ink,network_title(k))
+    Win.rect(bx,y+51,bw,1,0,t.line)
+    if d.waiting!=0 || s.ticket.is_empty() {
+        mid(x,y+bh/2,len,15,t.soft,if d.waiting==99 {"Saving…"} else {"Loading…"})
+        return
+    }
+    if k==105 {relay_list(t,s,x,y,len);return}
+    if k==100 {
+        label(x,y+65,len-54,114,t.soft,"Personal profile")
+        if s.saved {label(x+len-49,y+65,53,114,t.accent,"Saved")}
+        setting_row(t,x,y+95,len,1005,"Servers","")
+        for i in 0..4 {
+            let idx=101+i.to_i32()
+            let off=idx==102 && network_value(s.current,101)==0
+            let value=choice_name(idx,network_value(s.current,idx))
+            setting_row(t,x,y+141+46*i.to_i32(),len,if off {0} else {900+idx},network_title(idx),if off {"Proxy off"} else {value})
+        }
+        if s.current!=s.defaults {setting_row(t,x,y+327,len,1006,"Restore defaults…","")}
+        return
+    }
+    if k!=106 {
+        let count:i32=if k==101 || k==104 {4} else {3}
+        for i in 0..count.to_u64() {
+            let n=i.to_i32()
+            let row=y+62+43*n
+            let id=1010+n
+            let selected=s.selected==n
+            if selected || Win.hover()==id {Win.rect(x-7,row,len+14,40,7,if selected {t.tint} else {t.field})}
+            label(x+5,row+9,len-35,115,if selected {t.accent} else {t.ink},choice_name(k,n))
+            if selected {label(x+len-24,row+7,24,117,t.accent,"✓")}
+            Win.hit(x-7,row,len+14,40,id)
+        }
+    }
+    label(x,y+(if k==106 {68} else {241}),len,214,t.body,network_hint(k,s.selected))
+    label(x,y+bh-97,len,13,t.soft,"Changing this can reconnect your chats.")
+    if k==106 || s.selected!=network_value(s.current,k) {
+        action(t,x,y+bh-62,len,1014,if k==106 {"Restore defaults"} else {"Apply"},true)
+    }
+}

@@ -160,7 +160,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.phase!=2 {return}
     let i=selected(d)
     let key=d.key.clone()
-    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=84 && d.box!=85 {d.info="";return}
+    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=84 && d.box!=85 && d.box!=105 {d.info="";return}
     if d.box>=40 && d.box<50 && (id==2 || id==69) {
         if d.box==40 || id==2 {dismiss(mut d);d.info=""}
         else {settings_back(mut d)}
@@ -183,7 +183,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     }
     if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
     if d.box!=0 {
-        if d.box>=90 {catalog_input(mut d,id)}
+        if d.box>=100 {network_input(mut d,id)}
+        else if d.box>=90 {catalog_input(mut d,id)}
         else if d.box>=87 {plan_input(mut d,id)}
         else if d.box>=84 {share_input(mut d,id)}
         else if d.box>=80 {attachment_input(mut d,id)}

@@ -55,6 +55,16 @@ Select your name below the chat list or press **Ctrl + comma**. On a narrow wind
 - **SimpleX address** creates a reusable way for people to contact you. You can copy it, show or hide it on your profile, change how requests are handled and delete it. Hiding an address leaves existing copies usable. Deleting it keeps your existing contacts. A registered name requires prior registration for that address.
 - **Requests** controls automatic acceptance of member contacts and group invitations separately. A reusable address has its own acceptance setting. Choosing **Auto** skips manual approval.
 
+### Network
+
+**Settings → Network** applies to Personal. **Servers** lists configured messaging, file and group hosts by operator. On and Off show configuration. They do not test availability.
+
+- **Message proxy** asks another SimpleX relay to forward outgoing messages. Check **Direct fallback** too. Allowing a direct connection can reveal your IP address to the destination. Preventing it may delay delivery.
+- **Web port** selects which messaging servers use the web port. **Sessions** controls connection grouping. More connections can cost memory.
+- Choose a value and select **Apply**. **Restore defaults** resets the four options. Neither action edits your server list.
+
+Vena protects the four choices with Windows user protection in `network.prefs` and verifies them before starting chat. If Vena reports that this file cannot be restored, close the app and recover that file from your own backup. If you accept restarting with the core defaults, rename **only** `network.prefs` in `%LOCALAPPDATA%\VenaPersonal` while Vena is closed. This may enable direct connections.
+
 ### Hosting
 
 Open **Settings → Hosting** to check a [prepared Linux server](../../hosting/README.md#prepare-one-host). Enter your SSH login, choose **Check host**, then select Messaging, Files or Guard. Review the exact host, public port or local access before installing. You can start, stop and restart each service independently. Closing Settings forgets your login. The server continues to run.

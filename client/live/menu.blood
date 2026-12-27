@@ -71,6 +71,7 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let k=d.box
     if k==14 || k==16 {book_sheet(t,d,w,h);return}
     if k==18 {migration_guide(t,d.desktop,w,h);return}
+    if k>=100 {network_sheet(t,d,w,h);return}
     if k>=90 {catalog_sheet(t,d,w,h);return}
     if k>=87 {plan_sheet(t,d,w,h);return}
     if k>=84 {share_sheet(t,d,w,h);return}
