@@ -130,9 +130,13 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
     Win.unclip()
     if count==0 {label(95,162,200,14,t.soft,"No chats yet")}
     Win.rect(72,h-70,250,70,0,t.rail)
+    if !d.shared {
+        if Win.hover()==68 {Win.rect(80,h-61,192,52,8,t.hover)}
+        Win.hit(80,h-61,192,52,68)
+    }
     face(t,88,h-53,36,d.profile,false)
     label(136,h-56,134,115,t.ink,d.profile)
-    label(136,h-34,123,13,t.soft,if d.desktop {"SimpleX Desktop"} else if d.shared {"Shared test"} else {"Personal profile"})
+    label(136,h-34,123,13,t.soft,if d.desktop {"SimpleX Desktop"} else if d.shared {"Shared test"} else {"Settings"})
     button(t,276,h-51,8,if d.light {12} else {11},false)
 }
 pub fn letter_height(p:Letter,w:i32) -> i32 needs { Win } {

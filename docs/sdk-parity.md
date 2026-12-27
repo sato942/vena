@@ -10,12 +10,14 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | --- | --- | --- | --- |
 | Session | Available | `ShowActiveUser` `StartChat` `APIStopChat` | Open, start and stop the personal controller. |
 | Profile creation | Partial | `CreateActiveUser` `ListUsers` | Create a first identity. Migration checks the number of users offline. No profile chooser. |
-| Identity | Open | `APISetActiveUser` `APIDeleteUser` `APIUpdateProfile` | Switching, deletion and profile editing. Keep hidden identities protected. |
-| Personal address | Open | `APICreateMyAddress` `APIDeleteMyAddress` `APIShowMyAddress` `APISetProfileAddress` `APISetUserDomain` `APISetAddressSettings` | Reusable addresses, profile visibility, domains and address policy. |
+| Identity | Open | `APISetActiveUser` `APIDeleteUser` | Switching and deletion. Keep hidden identities protected. |
+| Profile | Partial | `APIUpdateProfile` | Display name, full name and short description. No photo editor or badge support. |
+| Personal address | Available | `APICreateMyAddress` `APIDeleteMyAddress` `APIShowMyAddress` `APISetProfileAddress` | Create, inspect, copy, show, hide and delete the active user's address. |
+| Address options | Partial | `APISetUserDomain` `APISetAddressSettings` | Registered name input and ordinary approval settings. No verification with a registered name yet. Business and custom acceptance policies are preserved. |
 | Invitations | Partial | `APIAddContact` `Connect` | One-time link and pasted links. Missing incognito and complete plan handling. |
 | Connection plans | Open | `APIConnectPlan` `APIConnect` `APIPrepareContact` `APIPrepareGroup` `APIConnectPreparedContact` `APIConnectPreparedGroup` `APIConnectContactViaAddress` | Preview, resolve and connect to prepared contacts and groups. |
 | Requests | Available | `APIAcceptContact` `APIRejectContact` | Accept or decline a direct request. Decline requires confirmation. |
-| Request defaults | Open | `APISetUserAutoAcceptMemberContacts` `APISetUserAutoAcceptGroupInvitations` | Configure per-profile acceptance. |
+| Request defaults | Available | `APISetUserAutoAcceptMemberContacts` `APISetUserAutoAcceptGroupInvitations` | Configure per-profile acceptance. Read back the saved profile after both changes. |
 | Conversations | Partial | `APIGetChats` `APIGetChat` `APIChatItemsRead` | Direct chats and main group threads, unread items and up to 700 recent items. Other chat types, arbitrary paging, filters and full-history search remain. |
 | Contacts | Partial | `APIListContacts` | Invite connected contacts. No complete contacts directory. |
 | Conversation details | Open | `APIContactInfo` `APIGetChatItemInfo` `APIListGroups` `APIDeleteChat` `APISetContactPrefs` | Inspect, configure and remove conversations. |
@@ -35,5 +37,6 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 ## Verification boundaries
 
 - [Membership lab](../client/live/lab/people.blood) exercises actual UI dispatch and a standalone native worker against temporary stores. The two-account relay run covers a direct invitation, a group invitation and join, role changes, blocking, unblocking, removal, a group rename and link lifecycle. It does not exercise every role or pending-approval combination.
+- The same lab edits profile fields, toggles member contacts and group invitations, creates a personal address, changes its visibility and request policy, and deletes it. On the pinned Windows core, `/user` returned stale acceptance flags after `cmdOk`. The worker checks the current user's record via `/users`. Saved settings and actual incoming request delivery are separate checks.
 - [Earlier messaging checks](../client/live/RESULTS.md) and [migration evidence](../client/live/MIGRATION.md) apply to their stated builds. The [shared Desktop connector](../client/desktop/README.md) has its own permission boundary.
 - A command match is only the first layer. Verify argument variants, response data, errors, subscription and reconnect behavior, event handling, SDK convenience methods and native file helpers. Personal currently refreshes snapshots for many events. It cannot yet present every event or response. Keep unverified behaviors open.

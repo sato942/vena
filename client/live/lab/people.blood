@@ -39,6 +39,74 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=2 || d.profile!="Rowan" || !d.rooms.is_empty() {return 3}
     if Lab.step(3)==1 {dispatch(mut d,8)}
+    dispatch(mut d,68)
+    wait_update(mut d)
+    if d.box!=40 || d.settings.name!="Rowan" {return 45}
+    let _=Lab.step(65)
+    dispatch(mut d,70)
+    dispatch(mut d,89)
+    put("Rowan Test")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=41 || d.settings.full!="Rowan Test" {return 46}
+    dispatch(mut d,88)
+    put("Elm")
+    dispatch(mut d,73)
+    wait_update(mut d)
+    if d.profile!="Elm" || d.settings.full!="Rowan Test" {return 47}
+    dispatch(mut d,90)
+    put("A new profile")
+    dispatch(mut d,73)
+    wait_update(mut d)
+    if d.settings.bio!="A new profile" || d.settings.full!="Rowan Test" {return 48}
+    dispatch(mut d,69)
+    wait_update(mut d)
+    dispatch(mut d,72)
+    for i in 0..2 {
+        let a=d.settings.members
+        let b=d.settings.groups
+        dispatch(mut d,86)
+        dispatch(mut d,73)
+        wait_update(mut d)
+        if d.settings.members==a || d.settings.groups!=b {return 49}
+        dispatch(mut d,87)
+        dispatch(mut d,73)
+        wait_update(mut d)
+        if d.settings.groups==b || d.settings.members==a {return 50}
+    }
+    dispatch(mut d,69)
+    wait_update(mut d)
+    dispatch(mut d,71)
+    wait_update(mut d)
+    if d.box!=42 || d.settings.policy!=-1 || !d.settings.address.is_empty() {return 51}
+    dispatch(mut d,82)
+    frame(d)
+    let _=Lab.step(66)
+    if Lab.peer(0)==1 {
+        dispatch(mut d,73)
+        wait_update(mut d)
+        if d.box!=42 || d.settings.address.is_empty() || d.settings.policy!=0 {return 52}
+        for i in 0..2 {
+            let show=d.settings.show
+            let policy=d.settings.policy
+            dispatch(mut d,84)
+            dispatch(mut d,73)
+            wait_update(mut d)
+            if d.box!=42 || d.settings.show==show {return 53}
+            dispatch(mut d,85)
+            dispatch(mut d,73)
+            wait_update(mut d)
+            if d.box!=42 || d.settings.policy==policy {return 54}
+        }
+        dispatch(mut d,83)
+        dispatch(mut d,3)
+        if d.waiting!=0 || d.box!=44 {return 55}
+        dispatch(mut d,73)
+        wait_update(mut d)
+        if d.box!=42 || !d.settings.address.is_empty() || d.settings.policy!=-1 {return 56}
+    }
+    dispatch(mut d,2)
+    if d.box!=0 || !d.settings.ticket.is_empty() {return 57}
     dispatch(mut d,10)
     dispatch(mut d,22)
     put("Studio")
@@ -62,10 +130,10 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     frame(d)
     let _=Lab.step(61)
     dispatch(mut d,39)
-    put("row")
+    put("elm")
     dispatch(mut d,3)
     frame(d)
-    if d.box!=26 || d.person!="Rowan" {return 6}
+    if d.box!=26 || d.person!="Elm" {return 6}
     dispatch(mut d,46)
     dispatch(mut d,3)
     if d.waiting!=0 || d.box!=28 {return 7}

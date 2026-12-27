@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct Settings {
+    name:str=""
+    full:str=""
+    bio:str=""
+    address:str=""
+    ticket:str=""
+    domain:str=""
+    show:bool=false
+    members:bool=false
+    groups:bool=false
+    policy:i32=-1
+    op:i32=0
+    value:str=""
+}
+priv fn settings_page(op:i32) -> i32 {
+    if op==40 {return 40}
+    if op==46 || op==47 {return 43}
+    if op>=48 && op<=50 {return 41}
+    42
+}
+pub fn account_update(mut d:Desk) needs { Chat } {
+    let op=Chat.number(0)
+    if op==d.waiting {d.waiting=0}
+    d.submitted=""
+    d.profile=read(mut d.buffer,0)
+    if d.box<40 {return}
+    d.settings=Settings {name:d.profile.clone(),full:read(mut d.buffer,1),bio:read(mut d.buffer,2),
+        address:read(mut d.buffer,3),ticket:read(mut d.buffer,4),domain:read(mut d.buffer,5),
+        members:Chat.number(1)==1,groups:Chat.number(2)==1,show:Chat.number(3)==1,policy:Chat.number(4)}
+    d.field=""
+    d.box=settings_page(op)
+    d.info=if op==43 {"Address deleted"} else if op>=42 {"Saved"} else {""}
+}
+pub fn settings_back(mut d:Desk) needs { Win,Chat } {
+    if d.waiting!=0 {return}
+    if d.box==44 || d.box==45 {
+        let k=settings_page(d.settings.op)
+        popup(mut d,k)
+    } else {
+        popup(mut d,40)
+        submit(mut d,40,"","","")
+    }
+}
+priv fn setting_value(s:Settings,op:i32) -> str {
+    match op {
+        44=>if s.show {"off"} else {"on"},
+        45=>if s.policy==0 {"on"} else {"off"},
+        46=>if s.members {"off"} else {"on"},
+        47=>if s.groups {"off"} else {"on"},
+        48=>s.name.clone(),49=>s.full.clone(),50=>s.bio.clone(),51=>s.domain.clone(),_=>""}
+}
+pub fn settings_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.waiting!=0 || d.settings.ticket.is_empty() {return}
+    if d.box==40 {
+        if id==70 {popup(mut d,41)}
+        if id==71 {popup(mut d,42);submit(mut d,41,"","","")}
+        if id==72 {popup(mut d,43)}
+        return
+    }
+    if d.box==42 && id==23 && !d.settings.address.is_empty() {
+        d.info=if Chat.copy_link()==1 {"Address copied"} else {"Could not copy address"}
+        return
+    }
+    if d.box==44 || d.box==45 {
+        if id!=73 && !(id==3 && d.box==45) {return}
+        let op=d.settings.op
+        let value=if d.box==45 {d.field.trim()} else {d.settings.value.clone()}
+        if op==48 && value.is_empty() {d.info="Enter a display name.";return}
+        if op==51 && value.is_empty() && !d.settings.domain.is_empty() && id==3 {return}
+        let ticket=d.settings.ticket.clone()
+        submit(mut d,op,"",value,ticket)
+        return
+    }
+    let op=id-40
+    if op<42 || op>51 || settings_page(op)!=d.box {return}
+    let value=setting_value(d.settings,op)
+    d.settings.op=op
+    d.settings.value=value.clone()
+    popup(mut d,if op>=48 {45} else {44})
+    if op>=48 {put(value)}
+}
+priv fn setting_row(t:Paint,x:i32,y:i32,w:i32,id:i32,name:str,value:str) needs { Win } {
+    let sel=Win.hover()==id
+    if sel {Win.rect(x-7,y,w+14,46,8,t.field)}
+    let tag=smaller(w/2,measure(14,value)+2)
+    label(x,y+11,w-tag-26,115,if id==83 {t.accent} else {t.ink},name)
+    if !value.is_empty() {label(x+w-tag-21,y+12,tag,14,t.soft,value)}
+    if id!=0 {
+        label(x+w-13,y+6,16,120,t.soft,"›")
+        Win.hit(x-7,y,w+14,46,id)
+    }
+}
+priv fn settings_title(k:i32,s:Settings) -> str {
+    if k==40 {return "Settings"}
+    if k==41 {return "My profile"}
+    if k==42 {return "SimpleX address"}
+    if k==43 {return "Requests"}
+    match s.op {
+        42=>"Create address?",43=>"Delete address?",44=>if s.show {"Hide address?"} else {"Show address?"},
+        45=>"Address requests",46=>"Member contacts",47=>"Group invitations",48=>"Display name",49=>"Full name",
+        50=>"About me",_=>"Registered name"}
+}
+priv fn settings_help(s:Settings) -> str {
+    match s.op {
+        42=>"Anyone with your reusable address can request a chat. You choose whether to show it on your profile.",
+        43=>"Your address and its registered name will stop working here. Existing contacts can still message you.",
+        44=>if s.show {"Remove your address and any registered name from your profile. People with a copy can still use it."} else {"Everyone who sees your profile can use this address to contact you."},
+        45=>if s.policy==0 {"Automatically accept anyone who uses your address. Your profile will be shared without asking."} else {"Review requests before connecting with people who use your address."},
+        46=>if s.members {"Ask before accepting direct contacts from groups."} else {"Automatically accept direct contacts from people in your groups."},
+        47=>if s.groups {"Ask before joining groups by invitation."} else {"Automatically join groups when a contact invites you. Members can see your profile."},
+        51=>"Use a name already registered to this address. Clear the field to remove it from your profile.",
+        _=>"SimpleX shares profile changes with your contacts and groups."}
+}
+priv fn setting_confirm(s:Settings) -> str {
+    if s.op==42 {return "Create address"}
+    if s.op==43 {return "Delete address"}
+    if s.op==44 {return if s.show {"Hide address"} else {"Show address"}}
+    if s.op>=48 {return "Save"}
+    if s.value=="on" {"Accept automatically"} else {"Ask each time"}
+}
+priv fn address_page(t:Paint,s:Settings,x:i32,y:i32,w:i32) needs { Win } {
+    if s.address.is_empty() {
+        label(x,y+14,w,216,t.body,"A reusable link lets people request a chat with you. One-time invitations still work separately.")
+        action(t,x,y+130,w,82,"Create address",true)
+        return
+    }
+    Win.rect(x,y+4,w,41,8,t.field)
+    label(x+11,y+14,w-22,14,t.soft,s.address)
+    action(t,x,y+55,w,23,"Copy address",true)
+    setting_row(t,x,y+107,w,84,"On my profile",if s.show {"Visible"} else {"Hidden"})
+    let mode=match s.policy {0=>"Ask",1=>"Auto",2=>"Incognito",_=>"Custom"}
+    setting_row(t,x,y+155,w,if s.policy==3 {0} else {85},"Requests",mode)
+    if s.show {setting_row(t,x,y+203,w,91,"Registered name",if s.domain.is_empty() {"Add"} else {s.domain})}
+    setting_row(t,x,y+251,w,83,"Delete address","")
+}
+pub fn settings_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let k=d.box
+    let s=d.settings
+    let width=smaller(432,w-28)
+    let len=width-44
+    let height:i32=match k {40=>350,41=>315,42=>if s.address.is_empty() {290} else {393},43=>301,44=>275,_=>323}
+    let x=(w-width)/2
+    let a=x+22
+    let y=(h-height)/2
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(x,y,width,height,15,t.bg)
+    Win.hit(x,y,width,height,99)
+    if k!=40 {
+        label(a,y+15,50,114,t.accent,"Back")
+        Win.hit(a-7,y+7,57,35,69)
+    }
+    let start=if k==40 {a} else {a+54}
+    label(start,y+10,x+width-start-50,119,t.ink,settings_title(k,s))
+    button(t,x+width-46,y+8,2,14,false)
+    Win.rect(x,y+52,width,1,0,t.line)
+    if d.waiting!=0 && k<44 {mid(a,y+113,len,15,t.soft,"Loading…");return}
+    if s.ticket.is_empty() {mid(a,y+113,len,15,t.soft,"Reopen settings to retry.");return}
+    if k==40 {
+        face(t,a,y+73,46,s.name,false)
+        label(a+59,y+71,len-63,118,t.ink,s.name)
+        label(a+59,y+97,len-63,13,t.soft,"Personal profile")
+        setting_row(t,a,y+140,len,70,"My profile","")
+        setting_row(t,a,y+188,len,71,"SimpleX address","")
+        setting_row(t,a,y+236,len,72,"Requests","")
+        setting_row(t,a,y+284,len,8,"Theme",if d.light {"Light"} else {"Dark"})
+    } else if k==41 {
+        setting_row(t,a,y+66,len,88,"Display name",s.name)
+        setting_row(t,a,y+116,len,89,"Full name",if s.full.is_empty() {"Add"} else {s.full})
+        setting_row(t,a,y+166,len,90,"About me",if s.bio.is_empty() {"Add"} else {s.bio})
+        label(a,y+235,len,214,t.soft,"SimpleX shares these details with your contacts and groups.")
+    } else if k==42 {
+        address_page(t,s,a,y+68,len)
+    } else if k==43 {
+        label(a,y+73,len,215,t.body,"Choose when to accept requests automatically.")
+        setting_row(t,a,y+137,len,86,"Member contacts",if s.members {"Auto"} else {"Ask"})
+        setting_row(t,a,y+185,len,87,"Group invitations",if s.groups {"Auto"} else {"Ask"})
+        label(a,y+246,len,214,t.soft,"Address requests have their own setting.")
+    } else {
+        label(a,y+68,len,114,t.accent,s.name)
+        if k==45 {input_box(t,a,y+103,len,"",45,d.field)}
+        label(a,y+(if k==45 {163} else {105}),len,215,t.body,settings_help(s))
+        if k==45 && !d.info.is_empty() {label(a,y+235,len,13,t.accent,d.info)}
+        let by=y+height-61
+        action(t,a,by,76,69,"Cancel",false)
+        let caption=if d.waiting!=0 {"Saving…"} else if s.op==51 && d.field.is_empty() {"Remove name"} else {setting_confirm(s)}
+        action(t,a+86,by,len-86,73,caption,true)
+    }
+}

@@ -194,6 +194,7 @@ static string user,selected;
 static int history=70;
 #ifndef VENA_SHARED
 #include "people.hpp"
+#include "account.hpp"
 static bool membersChanged=false;
 #include "migration.hpp"
 static void pump(){
@@ -366,6 +367,7 @@ static bool handle(const Job& job){
  if(op!=3&&op!=5&&op!=9&&op!=14)return reject("Use SimpleX Desktop for this action.");
 #else
  if(op>=16&&op<=19)return peopleAction(job);
+ if(op>=40&&op<=51)return accountAction(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -606,6 +608,7 @@ FN int vena_pop(){
  sx::current=std::move(sx::updates.front());sx::updates.pop_front();
  sx::cursor=&sx::current.head;
  if(sx::current.kind==7)sx::link=sx::cursor->text[0];
+ if(sx::current.kind==12)sx::link=sx::cursor->text[3];
  return sx::current.kind;
 }
 FN int vena_rows(){return (int)sx::current.rows.size();}

@@ -66,6 +66,8 @@ def build(root):
                 "migration.hpp",
                 "people.hpp",
                 "people.blood",
+                "account.hpp",
+                "account.blood",
                 "package.blood",
                 "session.blood",
                 "view.blood",

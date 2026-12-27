@@ -43,6 +43,7 @@ pub struct Channel {
 }
 pub struct Desk {
     profile:str=""
+    settings:Settings=Settings {}
     shared:bool=false
     desktop:bool=false
     light:bool=false
@@ -75,6 +76,7 @@ pub struct Desk {
     // 24 find member, 25 invite contact, 26 member, 27 roles,
     // 28 confirm group action, 29 grant ownership, 30 decline request
     // 33 choose initial link role, 34 revoke link, 35 edit link role, 36 rename group
+    // 40 settings, 41 profile, 42 address, 43 requests, 44 confirm, 45 edit
     box:i32=0
     transferText:str=""
     field:str=""
@@ -90,7 +92,7 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==45}
 pub fn command(mut d:Desk,op:i32,key:str,text:str,item:str) -> bool needs { Chat } {
     if Chat.request(op,std.bytes.of_str(key),std.bytes.of_str(text),std.bytes.of_str(item))==0 {
         d.info="Busy. Try again in a moment."
@@ -115,6 +117,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.ticket=""
     d.link=""
     d.linkRole=""
+    d.settings=Settings {}
     d.intent=""
     d.contacts.clear()
     let i=selected(d)
@@ -238,6 +241,7 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
     if kind==6 {
+        if op==40 || op==41 {d.settings=Settings {}}
         if op==16 {
             if d.key!=key || !d.panel {return}
             d.people.clear()
@@ -316,6 +320,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==3 {list_update(mut d)}
         else if kind==4 {messages(mut d)}
         else if kind==10 || kind==11 {directory_update(mut d,kind)}
+        else if kind==12 {account_update(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

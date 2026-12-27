@@ -35,6 +35,14 @@ Use **+** for another conversation or to create a group. Contact requests offer 
 
 These actions use your personal SimpleX identity. Guard's Preview setting applies only to the bot. In shared mode, manage the group in SimpleX Desktop.
 
+## Personal settings
+
+Select your name below the chat list or press **Ctrl + comma**. On a narrow window, open the chat list first.
+
+- **My profile** edits your display name, full name and short description. These details are shared with contacts and groups.
+- **SimpleX address** creates a reusable way for people to contact you. You can copy it, show or hide it on your profile, change how requests are handled and delete it. Hiding an address leaves existing copies usable. Deleting it keeps your existing contacts. A registered name requires prior registration for that address.
+- **Requests** controls automatic acceptance of member contacts and group invitations separately. A reusable address has its own acceptance setting. Choosing **Auto** skips manual approval.
+
 ## Conversations
 
 - Press **Enter** to send. A message can be queued before the recipient is reachable. The status beside your name comes from the SimpleX engine. A receipt is not proof someone read the text.
