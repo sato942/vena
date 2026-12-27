@@ -124,6 +124,7 @@ FN int vena_sample(int count,int turn){
  if(count==0&&turn==28)return arg(L"--admission")?1:0;
  if(count==0&&turn==44)return arg(L"--bulk")?1:0;
  if(count==0&&turn==45)return arg(L"--mentions")?1:0;
+ if(count==0&&turn==49)return arg(L"--posts")?1:0;
  if(count==0&&turn==46){SendMessageW(edit,EM_SETSEL,6,6);return 1;}
  if(count==0&&turn==47){
     dirty=0;
@@ -319,6 +320,43 @@ static int checkMemberContact(int step){
     auto result=readValue(get(yyjson_doc_get_root(doc),"result"));
     yyjson_doc_free(doc);return result;
  };
+ if(step==35){
+    for(int i=1;i<=5;i++){
+       string msg="{\"msgContent\":{\"type\":\"text\",\"text\":\"Workshop "+to_string(i)+"\"},\"mentions\":{}}";
+       if(peerRequest("/_send #1 json ["+msg+"]")!="newChatItems")return 0;
+    }
+    return 1;
+ }
+ if(step==36){
+    auto id=value("/_get chat #1 count=40",[](J r){
+       J row;size_t i,n;
+       yyjson_arr_foreach(get(get(r,"chat"),"chatItems"),i,n,row){
+          if(field(get(get(row,"content"),"msgContent"),"text")=="Workshop 4")
+             return number(get(row,"meta"),"itemId");
+       }
+       return string{};
+    });
+    return digits(id)&&peerRequest("/_update item #1 "+id+
+       " json {\"msgContent\":{\"type\":\"text\",\"text\":\"Workshop revised\"},\"mentions\":{}}")=="chatItemUpdated";
+ }
+ if(step>=37&&step<=39){
+    for(int j=0;j<160;j++){
+       auto state=value("/_get chat #1 count=40",[&](J r){
+          J row;size_t i,n;int keep=0,moderated=0,own=0,removed=0;
+          yyjson_arr_foreach(get(get(r,"chat"),"chatItems"),i,n,row){
+             auto text=field(get(get(row,"content"),"msgContent"),"text");
+             if(get(get(row,"meta"),"itemDeleted")){removed++;continue;}
+             if(text=="Check this post"||text=="Workshop 1"||text=="Workshop 2"||text=="Workshop 3")keep++;
+             if(text=="Workshop revised"||text=="Workshop 5")moderated++;
+             if(text=="Owner one"||text=="Owner two")own++;
+          }
+          return string(keep==4&&moderated==0&&own==(step==38?2:0)&&removed>=(step==39?4:2)?"ok":"");
+       });
+       if(!state.empty())return 1;
+       Sleep(125);
+    }
+    return 0;
+ }
  if((step>=30&&step<=32)||step==34){
     string text=step==30?"Hi @Cedar there":step==31?"Welcome @Cedar!":step==34?"File for @Cedar":"Plain @Cedar text";
     for(int j=0;j<160;j++){
@@ -490,6 +528,7 @@ FN int vena_peer(int step){
     "/_send #1 json [{\"msgContent\":{\"type\":\"text\",\"text\":\"Gallery news\"},\"mentions\":{}}]")=="newChatItems";
 #endif
  if(step==0)return 1;
+ if(step>=35&&step<=39&&arg(L"--posts")&&peer)return checkMemberContact(step);
  if(step>=30&&step<=34&&arg(L"--mentions")&&peer&&firstPeer)return checkMemberContact(step);
  if(step==28&&arg(L"--bulk")&&peer&&!firstPeer){
     firstPeer=peer;peer=nullptr;step=1;

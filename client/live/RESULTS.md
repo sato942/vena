@@ -120,6 +120,14 @@ The `--people` fixture renders ten fictional messages through the native project
 
 Only adjacent plain posts from the same sender less than five minutes apart share a header. A run has at most six posts. Group messages require matching member IDs. The restricted Desktop view omits incoming member IDs and keeps those posts separate. The timing comparison below predates message grouping.
 
+## Multi-message actions
+
+`--posts-network` passed with two temporary profiles on real relays at 1380 × 894 in dark mode and 420 × 820 in light mode. Selecting two of six posts, paging and going back retained the choices. Enter on the review screen did nothing. An edit on the member’s profile invalidated the review. The moderator selected the revised post and one other, confirmed and kept the draft. The member saw two moderated items and four untouched posts.
+
+Removing two more posts locally left the corresponding member copies intact. The member received two new owner posts, then saw both marked deleted after the owner requested deletion for everyone. The worker compared the returned chat and message identifiers against the submitted set. The single-message `--people-network` checks also passed.
+
+A separate native test changed message text and saw the original `meta.updatedAt` value on the edited row. Single and bulk detail reviews now check the content in addition to timestamps and identity. The picker reads up to 70 items on either side of the starting message. The final refresh and the removal are separate core calls. Concurrent changes after that refresh and partial relay delivery remain possible.
+
 ## Message delivery and sources
 
 **Message details → Delivery** reads an item snapshot from the standalone core. **Refresh** asks again about the same chat and message. A receipt represents delivery. The only read state shown is local. Names come from a fresh group roster, so unavailable names appear as **Unknown member**. Opening the delivery page hides reaction and removal actions.

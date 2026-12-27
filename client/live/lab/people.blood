@@ -1684,6 +1684,93 @@ priv fn mentions_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.peer(34)!=1 {return 73}
     0
 }
+priv fn posts_ready(mut d:Desk,body:str) -> bool needs { Win,Chat,Lab } {
+    for j in 0..1300 {
+        let _=Lab.step(0)
+        drain(mut d)
+        for i in 0..d.posts.len() {if d.posts[i].body==body {return true}}
+    }
+    false
+}
+priv fn select_pair(mut d:Desk,mode:str,position:i32) -> bool needs { Win,Chat,Lab } {
+    if mode=="broadcast" {dispatch(mut d,40000+position)}
+    else {
+        dispatch(mut d,50000+position)
+        wait_update(mut d)
+        dispatch(mut d,if mode=="internal" {712} else {713})
+    }
+    frame(mut d)
+    if Win.click(1540,0)!=1540 {return false}
+    dispatch(mut d,1540)
+    wait_update(mut d)
+    if d.box!=54 || d.selection.mode!=mode || d.selection.count!=1 || d.choice!=0 {return false}
+    dispatch(mut d,25)
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.selection.count!=2 || Win.click(1545,0)!=1545 {return false}
+    dispatch(mut d,1545)
+    dispatch(mut d,3)
+    frame(mut d)
+    d.waiting==0 && d.box==55 && d.selection.review.len()==2 && Win.click(1546,0)==1546
+}
+priv fn post_test(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    if !profile_room(mut d) {return 4}
+    dispatch(mut d,17)
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=33 {return 5}
+    dispatch(mut d,53)
+    wait_update(mut d)
+    if d.box!=13 || d.linkRole!="member" || d.link.is_empty() {return 6}
+    if Lab.peer(1)!=1 {return 7}
+    dispatch(mut d,2)
+    if Lab.peer(4)!=1 || !posts_ready(mut d,"Check this post") {return 8}
+    if Lab.peer(35)!=1 || !posts_ready(mut d,"Workshop 5") || d.posts.len()!=6 {return 9}
+    put("Keep this draft")
+    if !select_pair(mut d,"moderate",5) {let _=Lab.step(319);return 10}
+    if d.selection.rows.len()!=6 || d.selection.rows[1].body!="Workshop 4" {return 11}
+    dispatch(mut d,69)
+    dispatch(mut d,1408)
+    frame(mut d)
+    if d.choice!=4 || d.selection.count!=2 {return 12}
+    dispatch(mut d,1407)
+    frame(mut d)
+    let _=Lab.step(317)
+    dispatch(mut d,1545)
+    frame(mut d)
+    let _=Lab.step(318)
+    if Lab.peer(36)!=1 || !posts_ready(mut d,"Workshop revised") {return 13}
+    dispatch(mut d,1546)
+    wait_update(mut d)
+    if d.box!=0 || !d.info.starts_with("Messages or permissions changed") || d.posts.len()!=6 {
+        let _=Lab.step(321)
+        return 14
+    }
+    if !select_pair(mut d,"moderate",5) || d.selection.rows[1].body!="Workshop revised" {return 15}
+    dispatch(mut d,1546)
+    wait_update(mut d)
+    if d.info!="Moderation sent." || input()!="Keep this draft" {let _=Lab.step(320);return 16}
+    if Lab.peer(37)!=1 {return 17}
+    drain(mut d)
+    if !select_pair(mut d,"internal",3) || d.selection.rows.len()!=4 {return 18}
+    dispatch(mut d,1546)
+    wait_update(mut d)
+    if d.info!="Deleted for you." || input()!="Keep this draft" {return 19}
+    if Lab.peer(37)!=1 {return 20}
+    put("Owner one")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    put("Owner two")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if Lab.peer(38)!=1 {return 21}
+    for i in 0..30 {let _=Lab.step(0);drain(mut d)}
+    if !select_pair(mut d,"broadcast",d.posts.len().to_i32()-1) || d.selection.rows.len()!=2 {return 22}
+    dispatch(mut d,1546)
+    wait_update(mut d)
+    if d.info!="Deletion requested." || Lab.peer(39)!=1 {return 23}
+    0
+}
 priv fn bulk_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if !profile_room(mut d) {return 4}
     dispatch(mut d,17)
@@ -1798,6 +1885,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.sample(0,17)==1 {return history_flow(mut d)}
     if Lab.sample(0,28)==1 {return admission_flow(mut d)}
     if Lab.sample(0,44)==1 {return bulk_flow(mut d)}
+    if Lab.sample(0,49)==1 {return post_test(mut d)}
     if Lab.sample(0,29)==1 {return unread_flow(mut d)}
     if Lab.sample(0,30)==1 {return channel_flow(mut d)}
     let contact=Lab.sample(0,15)

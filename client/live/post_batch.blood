@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct PostChoice {
+    id:str
+    name:str
+    stamp:str
+    body:str
+    picked:bool
+}
+pub struct PostSelection {
+    group:str=""
+    mode:str=""
+    ticket:str=""
+    full:bool=false
+    count:i32=0
+    rows:Vec<PostChoice>=Vec.new<PostChoice>()
+    review:Vec<u64>=Vec.new<u64>()
+}
+pub fn select_posts(mut d:Desk,mode:str) needs { Win,Chat } {
+    if d.shared || d.waiting!=0 || d.key!=d.loaded || d.target.is_empty() {return}
+    let key=d.key.clone()
+    let id=d.target.clone()
+    submit(mut d,135,key,mode,id)
+    if d.waiting==135 {
+        popup(mut d,54)
+        d.selection=PostSelection {mode:mode.clone()}
+    }
+}
+pub fn post_choices(mut d:Desk) needs { Win,Chat } {
+    if d.waiting!=135 {return}
+    d.waiting=0
+    d.submitted=""
+    if d.box!=54 {return}
+    let room=selected(d)
+    let group=read(mut d.buffer,3)
+    let mode=read(mut d.buffer,4)
+    if read(mut d.buffer,0)!=d.key || read(mut d.buffer,1)!=d.target || room>=d.rooms.len() ||
+       group!=d.rooms[room].name || mode!=d.selection.mode {
+        dismiss(mut d)
+        d.info="Reopen the message."
+        return
+    }
+    d.selection.ticket=read(mut d.buffer,2)
+    d.selection.group=group.clone()
+    d.selection.full=Chat.number(0)==1
+    let same=false
+    for j in 0..Chat.rows().to_u64() {
+        Chat.row(j.to_i32())
+        let id=read(mut d.buffer,0)
+        let name=read(mut d.buffer,1)
+        let text=read(mut d.buffer,3)
+        let tile=read(mut d.buffer,4)
+        let picked=id==d.target
+        if picked {
+            for k in 0..d.posts.len() {
+                if d.posts[k].id==id {
+                    same=d.posts[k].body==text && d.posts[k].tile==tile && d.posts[k].name==name && d.posts[k].side!=2
+                    break
+                }
+            }
+            d.choice=j.to_i32()
+        }
+        let body=if tile.is_empty() {text.clone()} else if text.is_empty() {tile.clone()} else {"$tile  ·  $text"}
+        d.selection.rows.push(PostChoice {id:move id,name:move name,stamp:read(mut d.buffer,2),body:move body,picked:picked})
+    }
+    if !same {
+        dismiss(mut d)
+        d.info="Message changed. Open it again."
+        return
+    }
+    d.selection.count=1
+}
+pub fn post_selection_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.waiting!=0 {return}
+    let review=d.box==55
+    if id==2 || id==69 {
+        if review && id==69 {popup(mut d,54);d.choice=0}
+        else {dismiss(mut d)}
+        return
+    }
+    let total=if review {d.selection.review.len().to_i32()} else {d.selection.rows.len().to_i32()}
+    if id==24 || id==25 || id==4 || id==1407 || id==1408 {
+        let up=id==24 || id==1407 || (id==4 && Win.wheel()>0)
+        let step:i32=if id==24 || id==25 {1} else {4}
+        d.choice=larger(0,smaller(total-1,d.choice+(if up {-step} else {step})))
+        return
+    }
+    if !review && (id==3 || (id>=1541 && id<=1544)) {
+        let pos=if id==3 {d.choice} else {(d.choice/4)*4+id-1541}
+        if pos>=total {return}
+        let row=pos.to_u64()
+        let picked= !d.selection.rows[row].picked
+        d.selection.rows[row].picked=picked
+        d.selection.count+=if picked {1} else {-1}
+        d.choice=pos
+    }
+    if d.selection.count<2 || d.selection.ticket.is_empty() {return}
+    if !review && id==1545 {
+        d.selection.review.clear()
+        for i in 0..d.selection.rows.len() {
+            if d.selection.rows[i].picked {d.selection.review.push(i)}
+        }
+        d.choice=0
+        popup(mut d,55)
+    } else if review && id==1546 {
+        let ids:Vec<str>=[]
+        for i in 0..d.selection.review.len() {
+            ids.push(d.selection.rows[d.selection.review[i]].id.clone())
+        }
+        let ticket=d.selection.ticket.clone()
+        let key=d.key.clone()
+        submit(mut d,136,key,std.text.join(ids,","),ticket)
+    }
+}
+pub fn post_selection_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let s=d.selection
+    let review=d.box==55
+    let total=if review {s.review.len().to_i32()} else {s.rows.len().to_i32()}
+    let width=smaller(498,w-28)
+    let len=width-40
+    let slots=larger(1,smaller(total,4))
+    let height=if d.waiting==135 {132} else {slots*54+(if review {208} else {156})}
+    let x=(w-width)/2
+    let a=x+20
+    let y=(h-height)/2
+    Win.shade()
+    if d.waiting==0 {Win.hit(0,0,w,h,2)}
+    Win.rect(x,y,width,height,14,t.bg)
+    Win.hit(x,y,width,height,99)
+    if d.waiting==135 {mid(a,y+54,len,15,t.soft,"Checking nearby messages…");return}
+    let moderate=s.mode=="moderate"
+    let local=s.mode=="internal"
+    let count=s.count
+    let title=if review {"Review $count messages"} else if moderate {"Select posts to moderate"}
+        else if local {"Delete for me"} else {"Delete for everyone"}
+    label(a,y+11,len-32,119,t.ink,title)
+    if d.waiting==0 {button(t,x+width-45,y+9,2,14,false)}
+    let first=(d.choice/4)*4
+    label(a,y+43,len-(if total>4 {135} else {0}),114,t.accent,s.group)
+    batch_page(t,a,y+36,len,first,total,4)
+    Win.rect(x,y+72,width,1,0,t.line)
+    for j in 0..4 {
+        let pos=first+j.to_i32()
+        if pos>=total {break}
+        let idx=if review {s.review[pos.to_u64()]} else {pos.to_u64()}
+        let row=s.rows[idx]
+        let top=y+80+j.to_i32()*54
+        let id=1541+j.to_i32()
+        if !review && (pos==d.choice || Win.hover()==id) {Win.rect(a-6,top,len+12,52,8,t.field)}
+        let line=if review {len} else {len-32}
+        label(a,top+3,line-88,114,t.ink,row.name)
+        label(a+line-85,top+4,85,13,t.soft,row.stamp)
+        label(a,top+25,line,14,t.body,row.body)
+        if !review {
+            Win.rect(a+len-21,top+15,20,20,5,if row.picked {t.accent} else {t.dim})
+            if row.picked {mid(a+len-21,top+13,20,115,t.bg,"✓")}
+            else {Win.rect(a+len-19,top+17,16,16,4,t.bg)}
+            Win.hit(a-6,top,len+12,52,id)
+        }
+    }
+    let by=y+height-58
+    if review {
+        let effect=if local {"Only your history changes. Other people keep their copies."}
+            else if moderate && !s.full {"Mark these posts as moderated. Members may still see them."}
+            else if moderate {"Remove these posts as a moderator. People may still have copies."}
+            else {"Request deletion for everyone. People may still have copies."}
+        label(a,by-65,len,214,t.body,effect)
+        action(t,a,by,74,69,"Back",false)
+        let caption=if d.waiting!=0 {"Please wait…"} else if moderate {"Moderate posts"} else if local {"Delete for me"} else {"Delete for everyone"}
+        action(t,a+84,by,len-84,1546,caption,true)
+    } else if count<2 {label(a,by+9,len,14,t.soft,"Select at least 2 messages")}
+    else {
+        label(a,by+10,len-115,114,t.ink,"$count selected")
+        action(t,a+len-108,by,108,1545,"Review",true)
+    }
+}

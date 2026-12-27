@@ -383,6 +383,18 @@ static bool refreshUnread(const string& ref){
  e.head.num[1]=(int)yyjson_get_uint(get(get(chat,"chatStats"),"unreadMentions"));
  publish(std::move(e));return true;
 }
+// Bind an in-memory review to its exact contents without keeping another
+// copy of message text or embedded media after the worker returns.
+static string reviewDigest(const string& key){
+ BYTE digest[32];DWORD size=sizeof digest;
+ if(key.empty()||key.size()>MAXDWORD||
+    !CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM,0,nullptr,(BYTE*)key.data(),(DWORD)key.size(),digest,&size)||
+    size!=sizeof digest)return "";
+ const char* hex="0123456789abcdef";
+ string token;token.reserve(64);
+ for(auto c:digest){token+=hex[c>>4];token+=hex[c&15];}
+ return token;
+}
 #include "mentions.hpp"
 #include "attachment.hpp"
 #include "share.hpp"
@@ -690,6 +702,7 @@ static bool validLink(const string& link){
 }
 #ifndef VENA_SHARED
 #include "item.hpp"
+#include "post_batch.hpp"
 #include "connect.hpp"
 #include "catalog.hpp"
 #include "member_contact.hpp"
@@ -706,6 +719,7 @@ static bool handle(const Job& job){
  if(op!=3&&op!=5&&op!=9&&op!=14)return reject("Use SimpleX Desktop for this action.");
 #else
  if(op==134)return mentions::list(job);
+ if(op==135||op==136)return postBatch::request(job);
  if((op>=16&&op<=19)||op==131)return peopleAction(job);
  if((op>=40&&op<=51)||op==126)return accountAction(job);
  if(op==15||(op>=52&&op<=54))return inspectItem(job);
@@ -745,7 +759,7 @@ static bool handle(const Job& job){
     if(!ref.empty()&&!target(ref)&&!request)return reject("Select a chat.");
 #ifndef VENA_SHARED
     const bool opening=ref!=selected;
-    if(opening){clearPeople();channels::clear();shareReview.clear();conversation={};history={};lookup={};}
+    if(opening){clearPeople();channels::clear();postBatch::clear();shareReview.clear();conversation={};history={};lookup={};}
     if(ref!=extraChat)extraChat.clear();
 #else
     if(ref!=selected)history=70;

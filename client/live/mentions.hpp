@@ -13,14 +13,7 @@ static bool eligible(const Directory& dir,const Person& p){
 // A draft may outlive a directory refresh or a profile switch. Bind it
 // to both identities and the local name without handing raw IDs to the UI.
 static string binding(const Directory& dir,const Person& p){
- auto key=user+"\n"+dir.ref+"\n"+dir.me.identity+"\n"+p.id+"\n"+p.identity+"\n"+p.name;
- BYTE digest[32];DWORD size=sizeof digest;
- if(!CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM,0,nullptr,(BYTE*)key.data(),(DWORD)key.size(),digest,&size)||
-    size!=sizeof digest)return "";
- const char* hex="0123456789abcdef";
- string token;token.reserve(64);
- for(auto c:digest){token+=hex[c>>4];token+=hex[c&15];}
- return token;
+ return reviewDigest(user+"\n"+dir.ref+"\n"+dir.me.identity+"\n"+p.id+"\n"+p.identity+"\n"+p.name);
 }
 static bool load(Directory& dir,const string& ref){
  return dir.fetch(ref)&&!dir.channel&&!dir.me.blocked&&!dir.me.identity.empty()&&level(dir.me.role)>=2;

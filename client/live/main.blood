@@ -209,6 +209,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         return
     }
     if d.phase!=2 {return}
+    if d.box==54 || d.box==55 {post_selection_input(mut d,id);return}
     if d.box>=140 && d.box<=144 {batch_input(mut d,id);return}
     if d.box==130 {picture_input(mut d,id);return}
     if d.box>=114 && d.box<=116 {group_menu_input(mut d,id);return}
@@ -287,7 +288,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
             else if id==3 {search_pick(mut d,d.choice)}
             else if id>=500 && id<505 {search_pick(mut d,larger(0,d.choice-4)+id-500)}
             else {book_input(mut d,id)}
-        } else if d.box==15 && id==989 && d.waiting==0 {
+        } else if d.box==15 && id==1540 && d.waiting==0 {select_posts(mut d,"broadcast")}
+        else if d.box==15 && id==989 && d.waiting==0 {
             let message=d.target.clone()
             let body=if d.popover.link.is_empty() {d.popover.body.clone()} else {d.popover.link.clone()}
             let tile=d.popover.tile.clone()

@@ -118,7 +118,7 @@ pub fn batch_input(mut d:Desk,id:i32) needs { Win,Chat } {
         submit(mut d,131,key,action,std.text.join(tokens,","))
     }
 }
-priv fn batch_page(t:Paint,x:i32,y:i32,w:i32,first:i32,total:i32,limit:i32) needs { Win } {
+pub fn batch_page(t:Paint,x:i32,y:i32,w:i32,first:i32,total:i32,limit:i32) needs { Win } {
     if total<=limit {return}
     let start=first+1
     let end=smaller(first+limit,total)

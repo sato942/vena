@@ -67,7 +67,7 @@ static std::map<string,decltype(guardSessions)> parkedGuard;
 static void resetProfileState(const string& from,const string& to){
  pictures::clear();pictureReview={};
  selected.clear();extraChat.clear();history={};lookup={};
- clearPeople();channels::clear();inviteGroups.clear();account={};inspected={};conversation={};
+ clearPeople();channels::clear();postBatch::clear();inviteGroups.clear();account={};inspected={};conversation={};
  connection.clear();shareReview.clear();reviewedFile={};pendingFile={};
  if(!guardSessions.empty())parkedGuard[from]=std::move(guardSessions);
  guardSessions.clear();

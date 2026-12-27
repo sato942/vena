@@ -10,6 +10,26 @@ struct ItemCheck {
  }
 };
 static ItemCheck inspected;
+static ItemCheck itemCheck(const string& ref,J info,J item,bool writable){
+ auto meta=get(item,"meta"),dir=get(item,"chatDir"),author=get(dir,"groupMember");
+ ItemCheck check{ref,number(meta,"itemId"),field(meta,"itemSharedMsgId"),field(author,"memberId"),field(meta,"updatedAt")};
+ // An edit can leave meta.updatedAt identical on 7.1.7.0. Compare the
+ // actual content, attachments and identity as well as the record version.
+ auto content=encoded(get(item,"content"));
+ auto file=get(item,"file");
+ if(content.empty())check.version.clear();
+ if(!check.version.empty())check.version=reviewDigest(check.version+"\n"+type(dir)+"\n"+
+    encoded(get(author,"localDisplayName"))+"\n"+number(file,"fileId")+"\n"+
+    encoded(get(file,"fileName"))+"\n"+encoded(get(item,"mentions"))+"\n"+content);
+ if(type(dir)=="groupRcv"&&!check.author.empty()&&writable){
+    auto group=get(info,"groupInfo"),me=get(group,"membership");
+    int rank=level(field(me,"memberRole")),their=level(field(author,"memberRole"));
+    auto pref=get(get(group,"fullGroupPreferences"),"fullDelete");
+    check.full=field(pref,"enable")=="on"&&rank>=level(field(pref,"role"));
+    check.moderate=rank>=4&&their>0&&rank>their&&!flag(me,"blockedByAdmin")&&active(field(author,"memberStatus"));
+ }
+ return check;
+}
 static string routeLabel(J obj){
  if(!yyjson_is_bool(get(obj,"sentViaProxy")))return "";
  return flag(obj,"sentViaProxy")?" · Via proxy":" · No proxy";
@@ -76,14 +96,7 @@ static bool inspectItem(const Job& job){
     notice(5,"Deletion requested.",job.op,ref);
     return true;
  }
- ItemCheck check{ref,job.item,field(meta,"itemSharedMsgId"),field(author,"memberId"),field(meta,"updatedAt")};
- if(type(dir)=="groupRcv"&&!check.author.empty()&&room.num[0]==0){
-    auto group=get(info,"groupInfo"),me=get(group,"membership");
-    int rank=level(field(me,"memberRole")),their=level(field(author,"memberRole"));
-    auto pref=get(get(group,"fullGroupPreferences"),"fullDelete");
-    check.full=field(pref,"enable")=="on"&&rank>=level(field(pref,"role"));
-    check.moderate=rank>=4&&their>0&&rank>their&&!flag(me,"blockedByAdmin")&&active(field(author,"memberStatus"));
- }
+ auto check=itemCheck(ref,info,item,room.num[0]==0);
  if(job.op==52){
     Event out{13};Row& h=out.head;
     check.ticket=to_string(++serial);

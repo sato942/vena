@@ -179,6 +179,10 @@ pub fn item_input(mut d:Desk,id:i32) needs { Win,Chat } {
     let item=d.target.clone()
     if d.box!=50 {
         if id==69 {popup(mut d,50)}
+        else if id==1540 {
+            let mode=if d.box==52 {"moderate"} else {"internal"}
+            select_posts(mut d,mode)
+        }
         else if id==73 {
             let op:i32=if d.box==52 {54} else {53}
             let ticket=d.detail.ticket.clone()
@@ -259,7 +263,7 @@ pub fn item_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     if i>=d.rooms.len() {return}
     let bw=smaller(474,w-28)
     let len=bw-44
-    let bh:i32=if d.box!=50 {276} else if s.delivery {
+    let bh:i32=if d.box!=50 {310} else if s.delivery {
         152+49*larger(1,smaller(5,s.records.len().to_i32()))
     } else {397}
     let x=(w-bw)/2
@@ -289,9 +293,10 @@ pub fn item_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
             else if s.full {"Use your personal moderator role to remove this post from the group. People may still have copies."}
             else {"Mark this post as moderated for the group. Members may still see the original."}
         label(a,y+109,len,215,t.body,text)
-        action(t,a,y+215,82,69,"Cancel",false)
+        menu_link(t,a-6,y+201,118,1540,"Select more")
+        action(t,a,y+249,82,69,"Cancel",false)
         let caption=if d.waiting!=0 {"Please wait…"} else if d.box==51 {"Delete for me"} else {"Moderate post"}
-        action(t,a+92,y+215,len-92,73,caption,true)
+        action(t,a+92,y+249,len-92,73,caption,true)
         return
     }
     let p=s.page

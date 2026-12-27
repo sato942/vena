@@ -84,12 +84,13 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     if k>=80 {attachment_sheet(t,d,w,h);return}
     if k>=70 {hosting_sheet(t,d,w,h);return}
     if k>=60 {guard_sheet(t,d,w,h);return}
+    if k==54 || k==55 {post_selection_sheet(t,d,w,h);return}
     if k==53 {message_menu(t,d,w,h);return}
     if k>=50 {item_sheet(t,d,w,h);return}
     if k>=40 {settings_sheet(t,d,w,h);return}
     if k>=24 {people_sheet(t,d,w,h);return}
     let bw=smaller(445,w-32)
-    let bh:i32=match k {10=>353,11=>257,12=>318,13=>if d.target.is_empty() {249} else {321},17=>257,_=>225}
+    let bh:i32=match k {10=>353,11=>257,12=>318,13=>if d.target.is_empty() {249} else {321},17=>257,15=>265,_=>225}
     let x=(w-bw)/2
     let y=(h-bh)/2
     let a=x+22
@@ -152,6 +153,7 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         let msg="Ask SimpleX to delete this message for everyone. Other people may still have copies."
         label(a,y+51,len,115,t.ink,if d.popover.body.is_empty() {d.popover.tile} else {d.popover.body})
         label(a,y+83,len,214,t.body,msg)
-        action(t,a,y+163,len,989,"Delete for everyone",true)
+        menu_link(t,a-6,y+154,118,1540,"Select more")
+        action(t,a,y+203,len,989,"Delete for everyone",true)
     }
 }

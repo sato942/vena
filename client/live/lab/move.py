@@ -28,7 +28,7 @@ files = sys.argv[-1] == "--files-network"
 read_bench = sys.argv[-1] == "--read-bench"
 people = guard or files or sys.argv[-1] in (
     "--people", "--profiles", "--history", "--people-network", "--members-network", "--bulk-network", "--mentions-network",
-    "--admission-network", "--unread-network", "--channels-network", "--list-bench", "--scroll-bench",
+    "--admission-network", "--unread-network", "--channels-network", "--posts-network", "--list-bench", "--scroll-bench",
 )
 if len(sys.argv) != 4 + int(people or read_bench):
     raise SystemExit("Expected path to libs, yyjson and miniz")
@@ -83,6 +83,8 @@ def build(root):
                 "identities.blood",
                 "people.blood",
                 "batch.blood",
+                "post_batch.hpp",
+                "post_batch.blood",
                 "account.hpp",
                 "account.blood",
                 "item.hpp",
@@ -180,6 +182,9 @@ def test_people(root):
                  ("mention-small", ["--network", "--bulk", "--mentions", "--narrow", "--light"])]
     if sys.argv[-1] == "--unread-network":
         cases = [("unread", ["--network", "--unread"])]
+    if sys.argv[-1] == "--posts-network":
+        cases = [("posts", ["--network", "--posts"]),
+                 ("posts-small", ["--network", "--posts", "--narrow", "--light"])]
     if sys.argv[-1] == "--channels-network":
         cases = [("owner", ["--network", "--channels"]),
                  ("channels", ["--network", "--channels", "--narrow", "--light"])]

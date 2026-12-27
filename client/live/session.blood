@@ -181,6 +181,7 @@ pub struct Desk {
     sentBindings:str=""
     mention:MentionPicker=MentionPicker {}
     mentionRequest:i32=0
+    selection:PostSelection=PostSelection {}
     buffer:Vec<u8>
 }
 pub fn locate(d:Desk,key:str) -> u64 {
@@ -239,6 +240,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.batch=MemberBatch {}
     d.channel=ChannelPanel {}
     d.popover=MessageMenu {}
+    d.selection=PostSelection {}
     d.book.clear()
     d.matches.clear()
     d.bookTab=0
@@ -496,6 +498,12 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op==135 || op==136 {
+        d.submitted=""
+        if d.box==54 || d.box==55 {dismiss(mut d)}
+        if key==d.key {d.info=msg.clone()}
+        return
+    }
     if op==131 {
         d.submitted=""
         if key==d.key && d.box>=140 && d.box<=144 {
@@ -748,6 +756,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==30 {kind=Chat.pop();continue}
         else if kind==31 {group_menu_update(mut d)}
         else if kind==32 {mention_update(mut d)}
+        else if kind==33 {post_choices(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

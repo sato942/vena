@@ -135,6 +135,7 @@ When a different build is available on the server, stop and back up the service 
 - When available, the same view shows individual group members, proxy use and file servers. For forwarded messages, choose **Delivery & source**. SimpleX can withhold the original source. **Back** returns to the same edit.
 - **Message details** also shows previous versions. **Delete for me** clears your copy. For eligible posts by other group members, **Moderate** uses your personal role.
 - **Delete message** asks SimpleX to remove your post for everyone. Check the preview and click **Delete for everyone** to confirm. Recipients may keep copies.
+- To apply one of these actions to several messages, choose **Select more** in the confirmation. Check the nearby messages, choose **Review** and confirm. **Back** changes the selection. Vena checks the messages and permissions again before submitting.
 - Press **Ctrl K** to find a chat. In **Recent**, type **@** for direct chats or **#** for groups and channels. Add part of a name, use the arrows and press **Enter**. Personal also has **Contacts** and **Groups** tabs.
 - **Ctrl Up** and **Ctrl Down** switch chats. **Ctrl End** returns to the latest post.
 - Group initials on the left open a group directly. Hover to see its name and unread count. Scroll over the initials to see more groups. **Ctrl Shift Up** and **Ctrl Shift Down** cycle through groups. **Ctrl 1**, **Ctrl 2** and **Ctrl 3** show all chats, direct messages and groups respectively.
@@ -227,6 +228,8 @@ Use `--admission-network` for [owner approval](RESULTS.md#group-permissions) ove
 Use `--bulk-network` for [multi-member actions](RESULTS.md#starting-roles-and-removal). Each run creates one temporary owner and two temporary members over real relays. The group and all actions stay within that fixture.
 
 Use `--mentions-network` to check [mentions](RESULTS.md#group-mentions) between three temporary profiles, including a generated file with a caption.
+
+Use `--posts-network` for [multi-message actions](RESULTS.md#multi-message-actions) between two temporary profiles. This fixture edits a selected post before confirmation and checks which messages remain on the other profile.
 
 Use `--files-network` for [file transfers](RESULTS.md#file-transfers) between two disposable profiles. The lab supplies its own paths and sends random bytes over real relays.
 
