@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vena Guard · SimpleX moderation</title>
+  <link rel="icon" href="/rook.svg">
+  <link rel="manifest" href="/app.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <meta name="theme-color" content="#efede8">
+  <script src="/rook.js"></script>
+  <script src="/controls.js" defer></script>
+  <script src="/desk.js" defer></script>
+  <script src="/tools.js" defer></script>
+  <link rel="stylesheet" href="/rook.css">
+</head>
+<body>
+<div class="rookApp">
+  <header>
+    <div class="bar">
+      <div class="brand"><img src="/rook.svg" alt="" width="36" height="36">Vena</div>
+      <nav aria-label="Vena views">
+        <div role="group" aria-label="All groups or one group">
+          <button id="pending" data-action="pending" aria-pressed="true">Inbox</button>
+          <button id="history" data-action="history" aria-pressed="false">Activity</button>
+        </div>
+        <div role="group" aria-label="One group at a time">
+          <button id="messages" data-action="messages" aria-pressed="false">Messages</button>
+          <button id="manage" data-action="manage" aria-pressed="false">Group</button>
+          <button id="rules" data-action="rules" aria-pressed="false">Rules</button>
+          <button id="members" data-action="members" aria-pressed="false">Members</button>
+        </div>
+      </nav>
+      <div class="toptools">
+        <span id="mode"></span>
+        <button id="connect" class="primary" aria-label="Connect SimpleX" data-action="setup" hidden>Connect SimpleX</button>
+        <button id="theme" class="square" aria-label="Toggle dark mode"></button>
+        <button id="settings" data-action="settings" class="square" title="Settings" aria-label="Settings"></button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="heading">
+      <h1 id="viewTitle" aria-live="polite">Inbox</h1>
+      <label id="filter" hidden><span id="filterIcon"></span><select id="group" aria-label="Filter by group"></select><span id="downIcon"></span></label>
+      <button id="switchGroup" data-action="switchGroup" hidden>Switch group</button>
+    </div>
+    <div id="warning" role="alert" hidden></div>
+    <div id="access" role="status" hidden></div>
+    <div id="surge" class="note warn" role="status" hidden></div>
+    <div id="queues" hidden></div>
+    <section id="list" aria-labelledby="viewTitle"></section>
+    <footer id="foot"></footer>
+  </main>
+</div>
+  <dialog aria-labelledby="title">
+    <div class="dheader">
+      <h2 id="title"></h2>
+      <button class="square plain" data-action="close" aria-label="Close" id="close"></button>
+    </div>
+    <div id="panel"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

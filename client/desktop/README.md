@@ -1,6 +1,6 @@
 # SimpleX and Vena
 
-Private Windows x64 preview for SimpleX Desktop 7.1.10. Use your existing local profile in two windows. Messages you send are real.
+Windows x64 source preview for SimpleX Desktop 7.1.10. Use your existing local profile in two windows. Messages you send are real.
 
 ## Open both
 
@@ -38,7 +38,7 @@ The launcher checks that Desktop has released its [single-instance lock](https:/
 
 Keep `%LOCALAPPDATA%\VenaDesktop\Before-Vena.zip.dpapi` private. It normally requires this Windows account and PC. It covers only that directory at first launch. It never refreshes or restores automatically. Restoring an old copy can lose newer messages and connection state. Never run a copy of an active profile. For ongoing backups or a move, use [SimpleX data management](https://simplex.chat/docs/guide/managing-data.html).
 
-## Build from the repository root
+## Build from the client directory
 
 Use Temurin JDK 25 and SimpleX Desktop 7.1.10 under Program Files, Blood 0.0.23, Clang 21, MSVC x64 build tools and Windows SDK. Place `yyjson.c`, `yyjson.h` and `LICENSE` from [yyjson 0.12.0](https://github.com/ibireme/yyjson/releases/tag/0.12.0) together. Choose a fresh output directory.
 

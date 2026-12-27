@@ -25,7 +25,7 @@ No personal link, passphrase, live chat contents or bot data were used in these 
 
 ## Repeat the isolated test
 
-From a source checkout, use `python -B .\live\lab\move.py .\deps\core .\deps\yyjson .\deps\miniz`. The command below uses the directory layout of the packaged build.
+From `client/` in a source checkout, use `python -B .\live\lab\move.py .\deps\core .\deps\yyjson .\deps\miniz`. The command below uses the directory layout of the packaged build.
 
 Use the build dependencies in [README](README.md), Python 3.12 and installed Windows SimpleX Desktop 7.1.10. The script requires network access. It exchanges synthetic messages and uploads a synthetic archive to SimpleX relays. The fixture generates all identities and credentials locally. It takes only dependency directories as arguments and never needs Desktop to quit.
 

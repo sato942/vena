@@ -1,8 +1,8 @@
 # Vena client
 
-The Git root here is `sato942/vena`. Rook and Vena Guard have their own repository. Keep the client independent of the parent directory. Check tracked and untracked changes before editing.
+This is the `client/` directory in `sato942/vena`. Guard shares the repository and runs independently. Check tracked and untracked changes before editing.
 
-Start with [the project guide](README.md). The repository root builds the offline demo. Use `live/build.ps1` to assemble the standalone Windows client, `desktop/build.ps1` for the Desktop connector and `shared/build.ps1` for the disposable two-window lab.
+Start with [the client guide](README.md). From this directory, a plain Blood build produces the offline demo. Use `live/build.ps1` to assemble the standalone Windows client, `desktop/build.ps1` for the Desktop connector and `shared/build.ps1` for the disposable two-window lab.
 
 - Prioritize input latency, responsiveness, low idle CPU and memory. Keep disk and network work off the UI thread. Use short labels, warm day and charcoal dark themes and no blue.
 - Use fresh synthetic identities for testing. Never test on a personal or moderation profile. Keep passphrases and transfer links out of chats, logs, screenshots, fixtures and Git.

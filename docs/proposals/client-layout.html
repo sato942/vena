@@ -1,0 +1,371 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Vena · Offline example</title>
+<style>
+* { box-sizing: border-box }
+:root {
+  font: 16px/1.5 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;
+  color-scheme: dark;
+  --rail:#141413; --side:#1c1c1a; --main:#222220; --soft:#2f2f2c; --ink:#f5f3ef;
+  --muted:#b8b4ab; --accent:#ff897a; --tint:#482522; --edge:#3d3b37;
+  --send:#ff897a; --on-send:#291c14; --quote:#d9ad62;
+}
+:root.light {
+  color-scheme: only light;
+  --rail:#e7e3dc; --side:#f3f0ea; --main:#fffdf9; --soft:#efede8; --ink:#231f1b;
+  --muted:#625c54; --accent:#a02b20; --tint:#fbe4df; --edge:#ded8d0;
+  --send:#a02b20; --on-send:#fff; --quote:#865d19;
+}
+body { margin:0; background:var(--main); color:var(--ink) }
+::selection { background:var(--tint); color:var(--accent) }
+button,input { font:inherit; color:inherit; background:transparent; border:0; border-radius:9px }
+button { display:inline-flex; align-items:center; justify-content:center; gap:9px; padding:9px 12px; cursor:pointer; font-weight:600 }
+button:hover { background:var(--soft); color:var(--ink) }
+button[aria-pressed=true] { color:var(--accent); background:var(--tint) }
+:focus-visible { outline:2px solid var(--accent); outline-offset:1px }
+svg { width:21px; height:21px; flex:none; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round }
+small,time { font-size:13px; color:var(--muted) }
+h1,h2,p { margin:0 }
+h1,h2 { font-size:18px; line-height:1.3; letter-spacing:-.025em }
+main { display:flex; height:100vh; height:100dvh }
+nav,#rail,#list,#space,aside { display:flex; min-height:0 }
+#rail,#list,#space,aside { flex-direction:column }
+nav,aside { background:var(--side); flex:none }
+#rail { background:var(--rail); width:76px; align-items:center; gap:12px; padding:18px 0 12px; overflow:auto }
+#rail button { width:46px; height:46px; flex:none; padding:0; border-radius:15px; background:var(--soft); position:relative }
+#rail button:hover { color:var(--accent) }
+#rail button[aria-pressed=true] { background:var(--send); color:var(--on-send) }
+#rail button[aria-pressed=true]::before { content:""; position:absolute; left:-15px; height:25px; width:4px; background:var(--accent); border-radius:0 5px 5px 0 }
+#rail .mark { width:31px; height:31px; fill:#e74735; stroke:none; margin:3px 0 11px }
+#rail #theme { margin-top:auto; background:none }
+#list { width:236px; padding:0 12px 18px }
+#list h2,aside h2 { padding:22px 10px }
+#rooms { overflow:auto; flex:1; padding:3px }
+#rooms button { width:100%; justify-content:flex-start; color:var(--muted); font-weight:500; margin-bottom:3px; padding:10px 8px; gap:7px }
+#rooms button[aria-pressed=true] { color:var(--accent); font-weight:650 }
+#rooms button:hover { color:var(--ink) }
+#rooms small { display:block; padding:14px 10px 7px; font-weight:600 }
+#rooms .unread { margin-left:auto; color:var(--on-send); background:var(--send); min-width:21px; border-radius:6px; font-size:13px; text-align:center }
+#rooms svg { width:18px; height:18px }
+.person { display:flex; align-items:center; gap:11px; padding:8px 10px; line-height:1.35 }
+.person small { display:block; margin-top:3px }
+.avatar { border-radius:50%; display:grid; place-items:center; flex:none; width:38px; height:38px; font-weight:650; font-size:14px; color:#261d13; background:#e8bb76 }
+.noor { background:#f8a789 }
+.tess { background:#c5d89b }
+.you { background:#ede5d8 }
+#space { flex:1; min-width:0 }
+header { display:flex; align-items:center; min-height:70px; padding:8px 20px 8px 28px; gap:12px; border-bottom:1px solid var(--edge) }
+header>strong { color:var(--muted); font-size:22px }
+header small { margin-left:auto; white-space:nowrap }
+header button { color:var(--muted); padding:9px }
+#back { display:none }
+#timeline { flex:1; overflow:auto; scrollbar-color:var(--edge) transparent; padding:22px clamp(16px,3vw,48px) 8px; display:flex; flex-direction:column }
+#timeline>* { width:100%; max-width:880px; margin:0 auto }
+#timeline::before { content:""; flex:1 0 0; max-height:8vh }
+#timeline>button { flex:none; color:var(--accent); font-size:14px }
+#intro { padding:0 0 24px }
+#intro h2 { font-size:clamp(23px,2.5vw,32px); margin-bottom:6px }
+#intro p { color:var(--muted); max-width:52ch }
+article { display:flex; gap:14px; padding:11px 0 }
+article>div { min-width:0; overflow-wrap:anywhere }
+time { margin-left:10px; white-space:nowrap }
+article p { margin:3px 0 0; max-width:65ch; white-space:pre-wrap }
+blockquote { margin:5px 0 6px; padding-left:9px; border-left:2px solid var(--quote); color:var(--muted); font-size:14px }
+.reply { font-size:13px; padding:3px 8px; margin-left:6px; color:var(--muted) }
+footer { padding:14px clamp(16px,3vw,48px) 20px }
+footer>div { margin:auto; max-width:880px }
+#compose,#notice,#quoted { display:flex; align-items:center; background:var(--soft); padding:9px 10px 9px 16px; gap:9px; border-radius:13px }
+#compose input { flex:1; min-width:0; padding:8px 2px }
+input::placeholder { color:var(--muted); opacity:1 }
+#send { background:var(--send); color:var(--on-send) }
+#send:disabled { cursor:default; background:transparent; color:var(--muted) }
+#quoted { font-size:14px; margin-bottom:6px; color:var(--muted); padding-block:2px }
+#quoted span { flex:1; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+#notice { padding:15px 16px; justify-content:center; text-align:center }
+#notice button { color:var(--accent) }
+aside { width:205px; padding:0 10px; overflow:auto }
+aside h2 { font-size:16px }
+[hidden] { display:none!important }
+@media(max-width:980px) {
+  body.people nav { display:none }
+}
+@media(max-width:740px) {
+  #back { display:flex }
+  body:not(.browse) nav,body.browse #space,body.browse aside { display:none }
+  body.browse nav { display:flex; width:100% }
+  #list { flex:1 }
+  header { padding:7px 8px; gap:6px; min-height:60px }
+  header>strong { display:none }
+  header small { font-size:12px }
+  h1 { font-size:16px }
+  h1::after { display:block; content:attr(data-group); font-size:12px; color:var(--muted); font-weight:500; margin-top:2px }
+  body.people aside { position:absolute; right:0; top:60px; bottom:0; width:min(270px,90vw); box-shadow:-6px 10px 22px #15120d33 }
+  #timeline { padding:16px }
+  article { gap:10px }
+  .avatar { width:33px; height:33px; font-size:13px }
+  .reply { margin-left:1px }
+  #notice { flex-wrap:wrap }
+}
+</style>
+</head>
+<body>
+<svg hidden aria-hidden="true" width="0" height="0">
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M21 11a9 9 0 0 1-9 9c-1.4 0-2.7-.3-3.8-.8L3 21l1.7-5A9 9 0 1 1 21 11Z"/><path d="M8 12h.1M12 12h.1M16 12h.1"/></symbol>
+  <symbol id="hash" viewBox="0 0 24 24"><path d="M5 9h15M4 15h15M11 4 8 20M17 4l-3 16"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></symbol>
+  <symbol id="read" viewBox="0 0 24 24"><path d="M4 9h6l10-5v16l-10-5H4ZM6 15l2 5h3l-2-5M10 9v6"/></symbol>
+</svg>
+<main>
+  <nav aria-label="Conversations">
+    <div id="rail">
+      <svg class="mark" viewBox="0 0 48 48" aria-label="Vena"><path d="M2 6h8.6c3.6 0 5.9 1.7 7.3 5l4.4 10.2-6.6 15.2Z M18 40.2l12.2-29C31.5 8 34 6 37.6 6H46L31.3 38.4C29 43.5 21.5 44.8 18 40.2Z"/></svg>
+      <button data-community="Direct messages" aria-label="Direct messages" title="Direct messages"><svg><use href="#chat"/></svg></button>
+      <button data-community="Field Notes" aria-label="Field Notes" title="Field Notes">FN</button>
+      <button data-community="Print Club" aria-label="Print Club" title="Print Club">PC</button>
+      <button id="theme" aria-label="Switch theme" title="Switch theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></svg></button>
+    </div>
+    <div id="list">
+      <h2 id="community"></h2>
+      <div id="rooms"></div>
+      <div class="person"><span class="avatar you">AM</span><div><b>Alex Morgan</b><small id="role"></small></div></div>
+    </div>
+  </nav>
+  <section id="space" aria-label="Conversation">
+    <header>
+      <button id="back" aria-label="Show rooms"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <strong aria-hidden="true">#</strong>
+      <h1 id="room" tabindex="-1"></h1>
+      <small title="Fictional messages, stored only until you reload">Offline example</small>
+      <button id="members" title="Room members" aria-label="Room members" aria-controls="roster" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M2 20a7 7 0 0 1 14 0M16 5a3 3 0 0 1 0 6m1 3a6 6 0 0 1 5 6"/></svg>
+      </button>
+    </header>
+    <div id="timeline" aria-label="Messages" tabindex="0"></div>
+    <footer>
+      <div>
+        <div id="quoted" hidden><span></span><button aria-label="Cancel reply">×</button></div>
+        <div id="compose">
+          <input id="message" autocomplete="off" aria-label="Sample message" maxlength="1200">
+          <button id="send" aria-label="Add sample message" title="Add sample message" disabled><svg viewBox="0 0 24 24"><path d="m4 4 17 8-17 8 3-8zM7 12h14"/></svg></button>
+        </div>
+        <div id="notice" role="status" hidden></div>
+      </div>
+    </footer>
+  </section>
+  <aside id="roster" aria-label="Members of this room" hidden></aside>
+</main>
+<noscript>Enable JavaScript to explore this offline layout.</noscript>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const rooms = {
+  "Field Notes": [
+    {name:"General",topic:"Weekend photo walks",description:"Plan our next walk or share tips from the last one.",
+      role:"Member",people:["Noor","Tess","Leo"],messages:[
+        ["Noor","09:12","Saturday looks clear. Shall we try the old market before the stalls open?"],
+        ["Tess","09:16","Count me in. Is the tram running that early?"],
+        ["Leo","09:21","First one gets there at 6:40. I’ll bring the spare film rolls."],
+        ["You","09:24","Let’s meet by the clock tower at seven."],
+        ["Noor","09:25","Perfect. I’ll put the meeting point in Announcements.","You · Let’s meet by the clock tower at seven."]
+      ]},
+    {name:"Announcements",topic:"Walk updates",description:"Organizers post the meeting point and any changes here.",
+      role:"Observer",people:["Noor","Leo","Tess"],unread:1,messages:[
+        ["Noor","09:32","Saturday · Old market\nMeet by the clock tower at 7 am. We’ll finish near the tram stop around nine."]
+      ]},
+    {name:"Gear",topic:"Camera gear",description:"Ask about lenses, film and gear to borrow.",
+      role:"Member",people:["Tess","Leo"],messages:[
+        ["Tess","08:43","Does anyone have a spare light meter for Saturday?"],
+        ["Leo","09:02","I do. I’ll put it in my bag."]
+      ]},
+    {name:"Print swap",topic:"Print swap",description:"Exchange prints with other photographers. The organizers review requests.",
+      role:"Not joined",messages:[]}
+  ],
+  "Print Club": [
+    {name:"General",topic:"Print Club",description:"Meetups and ideas for the community print studio.",
+      role:"Admin",people:["Leo","Noor"],messages:[
+        ["Leo","10:04","The studio has an opening on Thursday. Can we book it?"],
+        ["Noor","10:09","Yes, the paper arrived this morning."]
+      ]},
+    {name:"Workshop",topic:"Open studio",description:"Plans for the next workshop.",
+      role:"Member",people:["Leo"],messages:[
+        ["Leo","08:54","I’ve reserved two tables for binding the zines."]
+      ]}
+  ],
+  "Direct messages": [
+    {name:"Noor",topic:"Noor",description:"Direct conversation",role:"Direct chat",
+      messages:[["Noor","10:02","Want to grab coffee after the walk?"]]},
+    {name:"Tess",topic:"Tess",description:"Direct conversation",role:"Direct chat",
+      messages:[["Tess","08:01","I’m bringing the little rangefinder this time."]]}
+  ]
+};
+const last = new Map();
+const communities = document.querySelectorAll("[data-community]");
+function make(tag,text,style) {
+  const el=document.createElement(tag);
+  if (text) el.textContent=text;
+  if (style) el.className=style;
+  return el;
+}
+function avatar(name) {
+  const badge=make("span",name==="You"?"AM":name[0],"avatar "+name.toLowerCase());
+  badge.setAttribute("aria-hidden","true");
+  return badge;
+}
+let current;
+function showMembers(open) {
+  open=Boolean(open && current.people);
+  document.body.classList.toggle("people",open);
+  $("members").setAttribute("aria-expanded",String(open));
+  $("roster").hidden=!open;
+  $("roster").replaceChildren();
+  if (!open) return;
+  $("roster").append(make("h2","Members · "+(current.people.length+1)));
+  [...current.people,"You"].forEach((person,i)=>{
+    const row=make("div","","person"), label=make("div");
+    label.append(make("b",person),make("small",person==="You"?current.role:i===0?"Owner":"Member"));
+    row.append(avatar(person),label);
+    $("roster").append(row);
+  });
+}
+function quote(text) {
+  current.quote=text;
+  $("quoted").hidden=!text;
+  $("quoted").querySelector("span").textContent=text||"";
+  if (!$("compose").hidden) $("message").focus();
+}
+function appendMessage([name,time,text,reply]) {
+  const row=make("article"), body=make("div");
+  body.append(make("b",name),make("time",time));
+  if (!$("compose").hidden) {
+    const btn=make("button","Reply","reply");
+    btn.setAttribute("aria-label","Reply to "+name+" at "+time);
+    btn.onclick=()=>quote(name+" · "+text);
+    body.append(btn);
+  }
+  if (reply) body.append(make("blockquote",reply));
+  body.append(make("p",text));
+  row.append(avatar(name),body);
+  $("timeline").append(row);
+}
+const pageSize=50;
+function showHistory(offset=0,forward=false) {
+  const log=$("timeline"), end=current.messages.length-offset, start=Math.max(0,end-pageSize);
+  log.replaceChildren();
+  if (start) {
+    const older=make("button","Older messages");
+    older.onclick=()=>showHistory(offset+pageSize);
+    log.append(older);
+  } else {
+    const intro=make("div");
+    intro.id="intro";
+    intro.append(make("h2",current.topic),make("p",current.description));
+    log.append(intro);
+  }
+  for (let i=start;i<end;i++) appendMessage(current.messages[i]);
+  if (offset) {
+    const newer=make("button","Newer messages");
+    newer.id="newer";
+    newer.onclick=()=>showHistory(offset-pageSize,true);
+    log.append(newer);
+    if (offset>pageSize) {
+      const latest=make("button","Jump to latest");
+      latest.onclick=()=>showHistory();
+      log.append(latest);
+    }
+  }
+  log.scrollTop=forward?0:log.scrollHeight;
+}
+function openRoom(group,item,focus=false) {
+  current=item;
+  last.set(group,item);
+  item.unread=0;
+  $("community").textContent=group;
+  $("room").textContent=item.name;
+  $("room").dataset.group=group;
+  $("role").textContent=item.role;
+  const direct=group==="Direct messages", locked=!direct&&!item.people;
+  document.querySelector("header strong").textContent=direct?"@":"#";
+  $("members").hidden=!item.people;
+  showMembers(document.body.classList.contains("people") && innerWidth>980);
+  document.body.classList.remove("browse");
+  for (const button of communities) button.setAttribute("aria-pressed",String(button.dataset.community===group));
+  $("rooms").replaceChildren(make("small",direct?"Contacts":"Rooms"));
+  for (const next of rooms[group]) {
+    const button=make("button");
+    const icon=direct?"chat":!next.people?"lock":next.role==="Observer"?"read":"hash";
+    button.innerHTML='<svg aria-hidden="true"><use href="#'+icon+'"/></svg>';
+    button.append(next.name);
+    if (next.unread) button.append(make("span",next.unread,"unread"));
+    button.setAttribute("aria-pressed",String(item===next));
+    button.onclick=()=>openRoom(group,next,true);
+    $("rooms").append(button);
+  }
+  $("compose").hidden=locked||item.role==="Observer";
+  $("notice").hidden=!$("compose").hidden;
+  $("notice").replaceChildren();
+  if (locked) {
+    if (item.pending) $("notice").textContent="Request pending · Example only";
+    else {
+      const request=make("button","Simulate join request");
+      request.onclick=()=>{item.pending=true;openRoom(group,item,true)};
+      $("notice").append("You haven’t joined this room.",request);
+    }
+  } else if (item.role==="Observer") {
+    $("notice").textContent="Read only · You’re an Observer in this room.";
+  }
+  $("message").value=item.draft||"";
+  $("message").placeholder="Try a sample message";
+  $("send").disabled=!$("message").value.trim();
+  $("quoted").hidden=!item.quote;
+  $("quoted").querySelector("span").textContent=item.quote||"";
+  showHistory();
+  if (focus) $("room").focus();
+}
+for (const button of communities) {
+  const group=button.dataset.community;
+  button.onclick=()=>openRoom(group,last.get(group)||rooms[group][0],true);
+}
+$("message").oninput=()=>{
+  current.draft=$("message").value;
+  $("send").disabled=!current.draft.trim();
+};
+$("send").onclick=()=>{
+  if ($("compose").hidden||!current.draft?.trim()) return;
+  const entry=["You","Just now",current.draft.trim(),current.quote];
+  const count=current.messages.push(entry);
+  if ($("newer")||count===pageSize+1) showHistory();
+  else {
+    if (count>pageSize) $("timeline").querySelector("article").remove();
+    appendMessage(entry);
+  }
+  current.draft=$("message").value="";
+  $("send").disabled=true;
+  quote("");
+  $("timeline").scrollTop=$("timeline").scrollHeight;
+};
+$("message").onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing) $("send").click()};
+$("quoted").querySelector("button").onclick=()=>quote("");
+$("theme").onclick=()=>document.documentElement.classList.toggle("light");
+$("members").onclick=()=>showMembers($("roster").hidden);
+$("back").onclick=()=>{
+  showMembers(false);
+  document.body.classList.add("browse");
+  document.querySelector("#rooms [aria-pressed=true]").focus();
+};
+document.onkeydown=e=>{
+  if (e.key!=="Escape") return;
+  if (document.body.classList.contains("browse")) {
+    document.body.classList.remove("browse");
+    $("room").focus();
+  } else if (!$("roster").hidden) showMembers(false);
+  else if (current.quote) quote("");
+};
+openRoom("Field Notes",rooms["Field Notes"][0]);
+</script>
+</body>
+</html>

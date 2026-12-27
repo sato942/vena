@@ -1,0 +1,15 @@
+# Optional overlay. Mount only the server certificate chain and its private key.
+services:
+  rook:
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./certs:/certs:ro
+    command:
+      - --connect
+      - --remote-url
+      - ${ROOK_REMOTE_URL:?Use the full HTTPS address including port 8443}
+      - --tls-cert
+      - /certs/fullchain.pem
+      - --tls-key
+      - /certs/privkey.pem

@@ -20,7 +20,7 @@ See the [test record](RESULTS.md) for measured performance and the precise scope
 
 ## Build and verify
 
-Use Windows x64, Blood 0.0.23, Clang 21, MSVC and the Windows SDK. The launcher also needs the specific installed Desktop and JDK above. From the repository root, put yyjson 0.12.0 in `deps/yyjson` and run the following with the compilers on PATH.
+Use Windows x64, Blood 0.0.23, Clang 21, MSVC and the Windows SDK. The launcher also needs the specific installed Desktop and JDK above. From the `client/` directory, put yyjson 0.12.0 in `deps/yyjson` and run the following with the compilers on PATH.
 
 ```powershell
 $env:BLOOD_CC = (Get-Command clang.exe).Source

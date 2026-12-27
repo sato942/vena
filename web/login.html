@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Vena</title>
+  <link rel="icon" href="/rook.svg">
+  <link rel="manifest" href="/app.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <meta name="theme-color" content="#efede8">
+  <script src="/login.js"></script>
+  <link rel="stylesheet" href="/rook.css">
+</head>
+<body class="welcome">
+  <main>
+    <div class="brand"><img src="/rook.svg" width="36" height="36" alt="">Vena</div>
+    <h1>Sign in</h1>
+    <p id="hint">Get a code from <strong>Settings → Pair device</strong> on the computer running Vena.</p>
+    <form method="post" id="pair">
+      <label for="code">One-time code</label>
+      <input id="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required maxlength="40">
+      <p role="alert" id="error" hidden></p>
+      <button class="primary">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Vena Guard · SimpleX moderation",
+  "short_name": "Vena",
+  "description": "Moderate your SimpleX groups with Vena Guard.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#20201f",
+  "theme_color": "#20201f",
+  "icons": [
+    {"src":"/icon-192.png","type":"image/png","sizes":"192x192","purpose":"any"},
+    {"src":"/icon-512.png","type":"image/png","sizes":"512x512","purpose":"any"},
+    {"src":"/icon-512.png","type":"image/png","sizes":"512x512","purpose":"maskable"}
+  ]
+}
