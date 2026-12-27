@@ -25,7 +25,7 @@ live = scripts.parent
 base = live.parent
 guard = sys.argv[-1] == "--guard-network"
 files = sys.argv[-1] == "--files-network"
-people = guard or files or sys.argv[-1] in ("--people", "--people-network", "--members-network", "--list-bench", "--scroll-bench")
+people = guard or files or sys.argv[-1] in ("--people", "--profiles", "--people-network", "--members-network", "--list-bench", "--scroll-bench")
 if len(sys.argv) != 4 + int(people):
     raise SystemExit("Expected path to libs, yyjson and miniz")
 libs, yyjson, miniz = [pathlib.Path(s).resolve() for s in sys.argv[1:4]]
@@ -68,6 +68,8 @@ def build(root):
                 "migration.hpp",
                 "people.hpp",
                 "member_contact.hpp",
+                "identities.hpp",
+                "identities.blood",
                 "people.blood",
                 "account.hpp",
                 "account.blood",
@@ -138,6 +140,8 @@ def test_people(root):
         print((fixture / (sys.argv[-1][2:].split("-")[0] + ".csv")).read_text(encoding="ascii"))
         return
     cases = [("wide", []), ("small", ["--narrow", "--light"])]
+    if sys.argv[-1] == "--profiles":
+        cases = [("profiles", ["--profiles"]), ("picker", ["--profiles", "--narrow", "--light"])]
     if sys.argv[-1] == "--people-network":
         cases.append(("network", ["--network"]))
     if sys.argv[-1] == "--members-network":
@@ -160,6 +164,14 @@ def test_people(root):
         print("Members", name, p.returncode, flush=True)
         if p.returncode:
             raise RuntimeError("Members " + name + " failed")
+        if "--profiles" in flags:
+            restart = subprocess.run(
+                [str(lab / "test.exe"), "--profiles-restart"], cwd=lab, timeout=60,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            print("Restart profiles", restart.returncode, flush=True)
+            restart.check_returncode()
         if name == "wide" and not files:
             for flag in ("--net-restored", "--net-defaults", "--net-damaged"):
                 if flag == "--net-damaged":
@@ -450,6 +462,7 @@ def test(root):
             wait_for(peer, ref, "Vena reply")
             print("Two-way direct exchange verified")
             run("restart", key + "\n", "--resume")
+            run("second profile", key + "\n", "--resume", "--second-profile")
             print("PASS")
         finally:
             stop(a)

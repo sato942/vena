@@ -14,6 +14,7 @@ FN int vena_fixture(int mode){
  if(mode==2)return arg(L"--cancel")?1:0;
  if(mode==3)return arg(L"--light")?1:0;
  if(mode==4)return arg(L"--resume")?1:0;
+ if(mode==6)return arg(L"--second-profile")?1:0;
  if(mode>10){
    wchar_t out[32];swprintf_s(out,L"test-%d.png",mode);
    screenshot(out);return 1;

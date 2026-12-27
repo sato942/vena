@@ -56,9 +56,16 @@ For an Admin or Owner paired with **Review and edit rules**, open **Rules** in t
 
 Select your name below the chat list or press **Ctrl + comma**. On a narrow window, open the chat list first.
 
+- **Switch or add a profile** opens the profile list. **Ctrl Shift P** goes there directly. Choose a profile, then **Switch profile**. **Add profile** creates a new personal identity on this PC.
 - **My profile** edits your display name, full name and short description. These details are shared with contacts and groups.
 - **SimpleX address** creates a reusable way for people to contact you. You can copy it, show or hide it on your profile, change how requests are handled and delete it. Hiding an address leaves existing copies usable. Deleting it keeps your existing contacts. A registered name requires prior registration for that address.
 - **Requests** controls automatic acceptance of member contacts and group invitations separately. A reusable address has its own acceptance setting. Choosing **Auto** skips manual approval.
+
+### Switching profiles
+
+Each profile has its own contacts and chats. Drafts stay in memory until you close Vena. Switching clears open actions, including unsent file selections. A Guard pairing is available only in its original profile and group, while the session is valid. Theme and network settings are shared across this installation.
+
+To permanently remove an **inactive** profile, select its name, choose **Delete profile**, and type its exact name. **Delete relay queues** asks SimpleX to remove that profile’s queues on the servers. The final button deletes the profile, its local chats and associated files. Other people may keep their copies. Switch to another profile first if you want to delete the one you’re using.
 
 ### Network
 
@@ -114,15 +121,15 @@ Open **+** beside the message field or press **Ctrl Shift A**. Use the arrow key
 
 ## Profile and privacy
 
-New profiles use a random database key protected by the current Windows account through [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Imported databases keep their original passphrase. Vena checks it before each launch. Neither mode locks automatically after opening. Protect your Windows session.
+Profiles share a database on this PC. A new database uses a random key protected by the current Windows account through [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). An imported database keeps its original passphrase, including for profiles you add later. Vena checks it before each launch. Neither mode locks automatically after opening. Anyone with access to an open Vena window can switch between visible profiles. Protect your Windows session.
 
 Storage is in `%LOCALAPPDATA%\VenaPersonal`. A successful transfer installs the database pair and supported files together in `Migrated`. The transfer worker uses a fresh temporary folder and requests no schema upgrades or downgrades. Treat any leftover `Move-` folders after a crash as sensitive. Files in the archive may include readable attachments. Do not rename, copy or remove individual database or key files.
 
-Only one Vena instance can open this profile. The client uses the bundled SimpleX engine and its relay defaults. Closing the window shuts down the worker and the store. Allow it to finish before reopening. Use only your own personal transfer link. Vena never needs a path to Desktop or Guard.
+Only one Vena instance can open this database. The client uses the bundled SimpleX engine and its relay defaults. Closing the window shuts down the worker and the store. Allow it to finish before reopening. Use only your own personal transfer link. Vena never needs a path to Desktop or Guard.
 
 ## Current scope
 
-This unsigned local preview supports one Windows identity, text and individual file transfers. Phone linking, a backup wizard, calling, OS notifications and complete group administration remain open. Inline media and some system messages are omitted or reduced to labels. Check [migration tests and limits](MIGRATION.md) and the [earlier measurements](RESULTS.md).
+This unsigned local preview supports multiple visible personal profiles, text and individual file transfers. The initial migration still requires one visible profile. Hidden profiles, phone linking, a backup wizard, calling, OS notifications and complete group administration remain open. Inline media and some system messages are omitted or reduced to labels. Check [migration tests and limits](MIGRATION.md) and the [earlier measurements](RESULTS.md).
 
 ## Build from source
 
@@ -141,6 +148,8 @@ $env:BLOOD_CC = (Get-Command clang.exe).Source
 The personal client is AGPL-3.0-only. The local build includes the Vena sources, SimpleX core binaries, yyjson, miniz and their notices. This is a private evaluation build. Review corresponding upstream source and redistribution requirements before any public release.
 
 From this directory, run `python -B lab/move.py PATH_TO_CORE PATH_TO_YYJSON PATH_TO_MINIZ --people` to build a separate, hidden test client. It uses a fresh disposable store and checks both themes, finding yourself, preserving a draft, renaming a group, refusing an outdated confirmation and leaving. Replace `--people` with `--people-network` to also exercise links, an invitation between two disposable profiles, role changes, blocking, unblocking and removal. That option makes real relay connections. Omitting the flag runs the separate [migration test](MIGRATION.md).
+
+Use `--profiles` for [profile switching](RESULTS.md#profiles), draft isolation, deletion and restart with disposable stores.
 
 Use `--members-network` for [member contacts](RESULTS.md#member-contacts) in both directions, cross-group invitations and a change to the direct message policy. Each direction creates a fresh pair of profiles on real relays.
 

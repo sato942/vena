@@ -89,6 +89,10 @@ static std::condition_variable cv;
 static std::thread engine;
 static std::atomic<bool> stopping{false};
 static bool changed=false;
+#ifndef VENA_SHARED
+// Protected by lock from submission until the window consumes the result.
+static bool profileChange=false;
+#endif
 static void publish(Event e){
  bool wake;
  {
@@ -301,6 +305,9 @@ static Row directoryChat(const string& ref){
 static bool chats(){
  Answer r("/_get chats "+user+" {\"type\":\"filters\",\"favorite\":false,\"unread\":false}");
  if(r.tag!="apiChats")return false;
+#ifndef VENA_SHARED
+ if(number(get(r.result,"user"),"userId")!=user)return false;
+#endif
  Event out{3};
  J entry;size_t i,n;
  yyjson_arr_foreach(get(r.result,"chats"),i,n,entry){
@@ -415,6 +422,9 @@ static bool view(){
  if(!target(selected))return true;
  Answer a("/_get chat "+selected+" count="+to_string(history));
  if(a.tag!="apiChat")return false;
+#ifndef VENA_SHARED
+ if(number(get(a.result,"user"),"userId")!=user)return false;
+#endif
  auto chat=get(a.result,"chat");
  Event out{4};out.head=describe(get(chat,"chatInfo"));
  if(out.head.text[0]!=selected)return false;
@@ -440,6 +450,12 @@ static bool startSession(){
  Answer who("/user");
  if(who.tag!="activeUser")return false;
  auto me=get(who.result,"user");
+#ifndef VENA_SHARED
+ if(!flag(me,"activeUser")||get(me,"viewPwdHash")||flag(me,"userChatRelay")||flag(me,"clientService")){
+    networkStartupError="Choose a visible personal profile in SimpleX before migration.";
+    return false;
+ }
+#endif
  user=number(me,"userId");
  if(!digits(user))return false;
 #ifdef VENA_DESKTOP
@@ -472,6 +488,7 @@ static bool validLink(const string& link){
 #include "connect.hpp"
 #include "catalog.hpp"
 #include "member_contact.hpp"
+#include "identities.hpp"
 #endif
 static bool handle(const Job& job){
  int op=job.op;
@@ -493,6 +510,7 @@ static bool handle(const Job& job){
  if(op>=91&&op<=97)return catalogRequest(job);
  if(op>=98&&op<=100)return networkRequest(job);
  if(op>=101&&op<=105)return memberContactAction(job);
+ if(op>=106&&op<=109)return identityAction(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -690,6 +708,7 @@ FN void vena_finish(){
  if(sx::guardWorker.joinable())sx::guardWorker.join();
  if(sx::hostingWorker.joinable())sx::hostingWorker.join();
  sx::guardSessions.clear();
+ sx::parkedGuard.clear();
 #endif
  for(auto& j:sx::jobs)if(j.op>=30 && !j.body.empty())SecureZeroMemory(&j.body[0],j.body.size());
 #ifndef VENA_SHARED
@@ -724,6 +743,10 @@ FN int vena_transfer(int op){
 FN int vena_request(int op,const char*ref,size_t rl,const char*body,size_t bl,const char*item,size_t il){
  std::lock_guard<std::mutex> l(sx::lock);
  if(sx::jobs.size()>=32||sx::stopping)return 0;
+#ifndef VENA_SHARED
+ if(sx::profileChange)return 0;
+ if(op>=107&&op<=109)sx::profileChange=true;
+#endif
  if(op==3&&!sx::jobs.empty()&&sx::jobs.back().op==3)sx::jobs.pop_back();
  sx::jobs.push_back({op,std::string(ref,rl),std::string(body,bl),std::string(item,il)});
  sx::cv.notify_one();return 1;
@@ -752,7 +775,7 @@ FN int vena_file_picker(int op,const char* ref,size_t rl,const char* item,size_t
  auto path=sx::chooseDiskFile(op==85,std::string(name,nl));
  if(path.empty())return 0;
  std::lock_guard<std::mutex> guard(sx::lock);
- if(sx::jobs.size()>=32||sx::stopping)return -1;
+ if(sx::jobs.size()>=32||sx::stopping||sx::profileChange)return -1;
  sx::jobs.push_back({op,std::string(ref,rl),std::string(token,tl),std::string(item,il),std::move(path)});
  sx::cv.notify_one();return 1;
 #endif
@@ -765,6 +788,12 @@ FN int vena_pop(){
  if(sx::updates.empty())return 0;
  sx::current=std::move(sx::updates.front());sx::updates.pop_front();
  sx::cursor=&sx::current.head;
+#ifndef VENA_SHARED
+ auto op=sx::cursor->num[0];
+ if(sx::current.kind==24||((sx::current.kind==6||sx::current.kind==23)&&op>=107&&op<=109))
+    sx::profileChange=false;
+ if(sx::current.kind==24||sx::current.kind==8)sx::eraseSecret(sx::link);
+#endif
  if(sx::current.kind==7)sx::link=sx::cursor->text[0];
  if(sx::current.kind==12)sx::link=sx::cursor->text[3];
  return sx::current.kind;

@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct IdentityRow {
+    ticket:str
+    name:str
+    full:str
+    current:bool
+}
+pub struct Profiles {
+    rows:Vec<IdentityRow>=Vec.new<IdentityRow>()
+    ticket:str=""
+    queues:bool=true
+}
+pub struct SavedDraft {
+    slot:str
+    key:str
+    body:str
+    prior:str
+    edit:str
+    reply:str
+    quote:str
+}
+// Keep only composer state in memory across switches. Rejoin by immutable
+// session identity and chat key, never by a name or a position in the list.
+priv fn retained(d:Desk,skip:str) -> Vec<SavedDraft> {
+    let out:Vec<SavedDraft>=[]
+    for i in 0..d.saved.len() {
+        let p=d.saved[i]
+        if p.slot==skip {continue}
+        out.push(SavedDraft {slot:p.slot.clone(),key:p.key.clone(),body:p.body.clone(),
+            prior:p.prior.clone(),edit:p.edit.clone(),reply:p.reply.clone(),quote:p.quote.clone()})
+    }
+    out
+}
+pub fn restore_composers(mut d:Desk) {
+    for i in 0..d.saved.len() {
+        let p=d.saved[i]
+        if p.slot!=d.slot {continue}
+        let j=locate(d,p.key)
+        if j>=d.rooms.len() {continue}
+        d.rooms[j].draft=p.body.clone()
+        d.rooms[j].prior=p.prior.clone()
+        d.rooms[j].edit=p.edit.clone()
+        d.rooms[j].reply=p.reply.clone()
+        d.rooms[j].quote=p.quote.clone()
+    }
+    d.resumeDrafts=false
+}
+pub fn switch_identity(mut d:Desk) needs { Win,Chat } {
+    let name=read(mut d.buffer,0)
+    let next=read(mut d.buffer,1)
+    let saved=retained(d,d.slot)
+    for i in 0..d.rooms.len() {
+        let r=d.rooms[i]
+        if r.draft.is_empty() && r.reply.is_empty() && r.edit.is_empty() {continue}
+        saved.push(SavedDraft {slot:d.slot.clone(),key:r.key.clone(),body:r.draft.clone(),
+            prior:r.prior.clone(),edit:r.edit.clone(),reply:r.reply.clone(),quote:r.quote.clone()})
+    }
+    let light=d.light
+    Win.field(0,0,0,0,0,0)
+    put("")
+    d=Desk {rooms:[],posts:[],people:[],contacts:[],buffer:Vec.filled(16384,0),
+        phase:2,profile:move name,slot:move next,light:light,saved:move saved,resumeDrafts:true}
+}
+pub fn identity_update(mut d:Desk) needs { Win,Chat } {
+    let op=Chat.number(0)
+    if d.waiting!=op {return}
+    d.waiting=0
+    d.submitted=""
+    if d.box!=46 && d.box!=49 {return}
+    d.slot=read(mut d.buffer,1)
+    if op==109 {
+        let deleted=read(mut d.buffer,2)
+        let kept=retained(d,deleted)
+        d.saved=move kept
+    }
+    d.profiles=Profiles {ticket:read(mut d.buffer,0)}
+    for i in 0..Chat.rows().to_u64() {
+        Chat.row(i.to_i32())
+        d.profiles.rows.push(IdentityRow {ticket:read(mut d.buffer,0),name:read(mut d.buffer,1),
+            full:read(mut d.buffer,2),current:Chat.number(0)==1})
+    }
+    put("")
+    d.choice=0
+    popup(mut d,46)
+    if op==109 {d.info="Profile deleted."}
+}
+pub fn open_identities(mut d:Desk) needs { Win,Chat } {
+    if d.shared || d.waiting!=0 {return}
+    d.profiles=Profiles {}
+    d.choice=0
+    popup(mut d,46)
+    submit(mut d,106,"","","")
+}
+pub fn identity_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.waiting!=0 || d.shared {return}
+    if id==69 {
+        if d.box==46 {settings_back(mut d)}
+        else {popup(mut d,if d.box==49 {47} else {46})}
+        return
+    }
+    if d.profiles.ticket.is_empty() {return}
+    let count=d.profiles.rows.len().to_i32()
+    if d.box==46 {
+        if id==24 || id==25 || id==4 {
+            let up=id==24 || (id==4 && Win.wheel()>0)
+            d.choice=larger(0,smaller(count-1,d.choice+(if up {-1} else {1})))
+        } else if id==1130 {
+            popup(mut d,48)
+            put("")
+        } else if id==3 || (id>=1140 && id<1145) {
+            let pos=if id==3 {d.choice} else {larger(0,d.choice-4)+id-1140}
+            if pos<0 || pos>=count {return}
+            d.choice=pos
+            if d.profiles.rows[pos.to_u64()].current {dismiss(mut d)}
+            else {popup(mut d,47)}
+        }
+        return
+    }
+    if d.box==48 {
+        if id!=1132 {return}
+        let name=d.field.trim()
+        if name.is_empty() {d.info="Enter a display name.";return}
+        let ticket=d.profiles.ticket.clone()
+        submit(mut d,108,"",name,ticket)
+        return
+    }
+    if d.choice<0 || d.choice>=count {return}
+    let p=d.profiles.rows[d.choice.to_u64()]
+    if p.current {return}
+    let ticket=p.ticket.clone()
+    if d.box==47 {
+        if id==1131 || id==3 {submit(mut d,107,"","",ticket)}
+        else if id==1133 {
+            d.profiles.queues=true
+            popup(mut d,49)
+            put("")
+        }
+    } else if d.box==49 {
+        if id==1134 {d.profiles.queues= !d.profiles.queues}
+        if id!=1135 {return}
+        if d.field!=p.name {d.info="Type the exact profile name.";return}
+        let name=d.field.clone()
+        let queues=if d.profiles.queues {"on"} else {"off"}
+        submit(mut d,109,queues,name,ticket)
+    }
+}
+pub fn identity_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let k=d.box
+    let width=smaller(422,w-28)
+    let x=(w-width)/2
+    let a=x+21
+    let len=width-42
+    let count=d.profiles.rows.len().to_i32()
+    let height:i32=match k {46=>155+smaller(5,larger(1,count))*53,47=>310,48=>300,_=>411}
+    let y=(h-height)/2
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(x,y,width,height,14,t.bg)
+    Win.hit(x,y,width,height,99)
+    label(a,y+16,51,114,t.accent,"Back")
+    Win.hit(a-7,y+8,55,35,69)
+    let title=match k {46=>"Profiles",47=>"Switch profile",48=>"New profile",_=>"Delete profile?"}
+    label(a+55,y+11,len-87,119,t.ink,title)
+    button(t,x+width-47,y+9,2,14,false)
+    Win.rect(x,y+53,width,1,0,t.line)
+    if d.waiting!=0 && k==46 {mid(a,y+77,len,15,t.soft,"Loading…");return}
+    if d.profiles.ticket.is_empty() {mid(a,y+87,len,15,t.soft,"Reopen Profiles to retry.");return}
+    if k==46 {
+        let start=larger(0,d.choice-4)
+        for j in 0..5 {
+            let pos=start+j.to_i32()
+            if pos>=count {break}
+            let r=d.profiles.rows[pos.to_u64()]
+            let top=y+64+j.to_i32()*53
+            let id=1140+j.to_i32()
+            if Win.hover()==id || pos==d.choice {Win.rect(a-6,top,len+12,49,8,t.field)}
+            face(t,a+4,top+7,36,r.name,false)
+            label(a+51,top+3,len-75,116,t.ink,r.name)
+            let sub=if r.current {"Current profile"} else if r.full.is_empty() {"Switch profile"} else {r.full.clone()}
+            label(a+51,top+26,len-53,13,if r.current {t.accent} else {t.soft},sub)
+            if r.current {mid(a+len-25,top+15,24,617,t.accent,"")}
+            else {label(a+len-14,top+7,16,120,t.soft,"›")}
+            Win.hit(a-6,top,len+12,49,id)
+        }
+        if count>5 {
+            let top=y+64+start*224/(count-5)
+            Win.rect(x+width-9,top,3,37,1,t.dim)
+        }
+        action(t,a,y+height-62,len,1130,"Add profile",true)
+        return
+    }
+    if k==48 {
+        label(a,y+68,len,215,t.body,"Start with separate chats and contacts. Your other profiles stay on this PC.")
+        input_box(t,a,y+136,len,"Display name",48,d.field)
+        if !d.info.is_empty() {label(a,y+192,len,214,t.accent,d.info)}
+        action(t,a,y+height-62,len,1132,if d.waiting==108 {"Creating…"} else {"Create and switch"},true)
+        return
+    }
+    if d.choice<0 || d.choice>=count {return}
+    let p=d.profiles.rows[d.choice.to_u64()]
+    face(t,a,y+71,40,p.name,false)
+    label(a+52,y+77,len-54,118,t.ink,p.name)
+    if k==47 {
+        label(a,y+126,len,214,t.soft,"Your chats, drafts and Guard access stay with each profile.")
+        action(t,a,y+height-112,len,1131,if d.waiting==107 {"Switching…"} else {"Switch profile"},true)
+        setting_row(t,a,y+height-61,len,1133,"Delete profile","")
+    } else {
+        label(a,y+123,len,214,t.body,"Delete this profile, its chats and files stored by Vena. You can’t undo this.")
+        setting_row(t,a,y+187,len,1134,"Delete relay queues",if d.profiles.queues {"Yes"} else {"No"})
+        label(a,y+237,len,114,t.soft,"Type the profile name to confirm")
+        input_box(t,a,y+261,len,"",49,d.field)
+        if !d.info.is_empty() {label(a,y+314,len,214,t.accent,d.info)}
+        action(t,a,y+height-58,len,1135,if d.waiting==109 {"Deleting…"} else {"Delete permanently"},true)
+    }
+}

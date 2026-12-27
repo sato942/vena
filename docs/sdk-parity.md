@@ -9,8 +9,8 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Surface | State | Commands | Reachable behavior or gap |
 | --- | --- | --- | --- |
 | Session | Available | `ShowActiveUser` `StartChat` `APIStopChat` | Open, start and stop the personal controller. |
-| Profile creation | Partial | `CreateActiveUser` `ListUsers` | Create a first identity. Migration checks the number of users offline. No profile chooser. |
-| Identity | Open | `APISetActiveUser` `APIDeleteUser` | Switching and deletion. Keep hidden identities protected. |
+| Profile creation | Partial | `CreateActiveUser` `ListUsers` | Create and list visible personal profiles. Relay and service identities, generated names and past timestamps remain outside the chooser. |
+| Identity | Partial | `APISetActiveUser` `APIDeleteUser` | Switch visible profiles and delete an inactive one with optional queue removal. No password-based hidden-profile flow. |
 | Profile | Partial | `APIUpdateProfile` | Display name, full name and short description. No photo editor or badge support. |
 | Personal address | Available | `APICreateMyAddress` `APIDeleteMyAddress` `APIShowMyAddress` `APISetProfileAddress` | Create, inspect, copy, show, hide and delete the active user's address. |
 | Address options | Partial | `APISetUserDomain` `APISetAddressSettings` | Registered name input and ordinary approval settings. No verification with a registered name yet. Business and custom acceptance policies are preserved. |
@@ -54,3 +54,4 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 - The [message checks](../client/live/RESULTS.md#conversation-layout) compare two versions of an edited post and delete its local copy. A mismatched broadcast confirmation was refused. A separate single-member group post and an address card returned successful broadcast deletion responses. The network run adds and removes a thumbs-up, reads back both reaction states and confirms a moderation command. It does not verify erasure on another device.
 - [Earlier messaging checks](../client/live/RESULTS.md) and [migration evidence](../client/live/MIGRATION.md) apply to their stated builds. The [shared Desktop connector](../client/desktop/README.md) has its own permission boundary.
 - A command match is only the first layer. Verify argument variants, response data, errors, subscription and reconnect behavior, event handling, SDK convenience methods and native file helpers. Personal currently refreshes snapshots for many events. It cannot yet present every event or response. Keep unverified behaviors open.
+- [Profile checks](../client/live/RESULTS.md#profiles) include same-name groups, draft and attachment isolation, Guard pairing scope, inactive deletion and relaunch. Initial migration still requires one visible identity.

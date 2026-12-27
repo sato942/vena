@@ -57,6 +57,10 @@ pub struct Channel {
 }
 pub struct Desk {
     profile:str=""
+    slot:str=""
+    profiles:Profiles=Profiles {}
+    saved:Vec<SavedDraft>=Vec.new<SavedDraft>()
+    resumeDrafts:bool=false
     settings:Settings=Settings {}
     detail:Detail=Detail {}
     guard:GuardInbox=GuardInbox {}
@@ -106,6 +110,7 @@ pub struct Desk {
     // 28 confirm group action, 29 grant ownership, 30 decline request
     // 33 choose initial link role, 34 revoke link, 35 edit link role, 36 rename group
     // 40 settings, 41 profile, 42 address, 43 requests, 44 confirm, 45 edit
+    // 46 profiles, 47 switch, 48 new profile, 49 delete inactive profile
     // 50 message details, 51 delete for me, 52 moderate
     // 60 Guard, 61 guarded pairing field, 62 keep, 63 remove, 64 disconnect
     // 70 SSH login, 71 services, 72 manage, 73 server name, 74 review, 75 copy
@@ -127,7 +132,7 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96}
 pub fn command(mut d:Desk,op:i32,key:str,text:str,item:str) -> bool needs { Chat } {
     if Chat.request(op,std.bytes.of_str(key),std.bytes.of_str(text),std.bytes.of_str(item))==0 {
         d.info="Busy. Try again in a moment."
@@ -154,6 +159,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.link=""
     d.linkRole=""
     d.settings=Settings {}
+    d.profiles=Profiles {}
     d.detail=Detail {}
     d.guard=GuardInbox {}
     d.hosting=Hosting {}
@@ -193,7 +199,8 @@ pub fn remember(mut d:Desk) needs { Win } {
     if d.phase==1 || has_field(d.box) {
         let value=buffered_input(mut d.buffer)
         let changed=value!=d.field
-        if changed {d.choice=0}
+        if changed && d.box!=49 {d.choice=0}
+        if changed && (d.box==48 || d.box==49) {d.info=""}
         d.field=move value
         if changed && (d.box==14 || d.box==16) {filter_results(mut d)}
         return
@@ -235,6 +242,7 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
     }
     d.rooms=move list
     d.indices=move indices
+    if d.resumeDrafts {restore_composers(mut d)}
     if d.box==53 || d.box==15 {recheck_menu(mut d)}
     if d.box==14 && d.bookTab==0 {filter_results(mut d)}
     let i=selected(d)
@@ -504,6 +512,8 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==19 || kind==20 {catalog_update(mut d,kind)}
         else if kind==21 {network_update(mut d)}
         else if kind==22 {member_contact_update(mut d)}
+        else if kind==23 {identity_update(mut d)}
+        else if kind==24 {switch_identity(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

@@ -240,6 +240,7 @@ static int key(WPARAM c){
  if(c==VK_PRIOR||c==VK_NEXT){wheel=c==VK_PRIOR?H-200:200-H;return 4;}
  if(GetKeyState(VK_CONTROL)<0){
 #ifdef VENA_CONNECTED
+   if(c=='P'&&GetKeyState(VK_SHIFT)<0)return 1129;
    if(c=='M')return 26;
    if(c=='G')return 66;
    if(c=='I')return 948;

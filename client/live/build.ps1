@@ -32,6 +32,7 @@ foreach ($f in 'host.blood','paint.blood','window.cpp','art.png','app.png') {
 }
 foreach ($f in 'core.h','bridge.hpp','migration.hpp','people.hpp','account.hpp','item.hpp','guard.hpp','hosting.hpp','hosting.blood','attachment.hpp','attachment.blood',
                 'share.hpp','share.blood','connect.hpp','connect.blood','catalog.hpp','catalog.blood','network.hpp','network.blood','member_contact.hpp',
+                'identities.hpp','identities.blood',
                 'package.blood','main.blood','menu.blood','session.blood','people.blood','account.blood','item.blood','guard.blood','view.blood') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $work
 }

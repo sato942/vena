@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Standalone Personal only. The active user is fixed for this session.
+// Standalone Personal only. Profile changes invalidate the account snapshot.
 // Read settings on demand. Changing a setting always needs a fresh matching view.
 static string encoded(J obj){
  if(!obj)return "";

@@ -132,6 +132,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.phase!=1 || d.box<19 {remember(mut d)}
     if Win.width()>=765 {d.drawer=false}
     if id==60 {drain(mut d);return}
+    if d.waiting>=107 && d.waiting<=109 {return}
     if id==1 || id==99 {return}
     if d.phase==1 && d.box>=19 {
         if d.waiting!=0 && d.waiting!=30 {return}
@@ -165,8 +166,9 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.phase!=2 {return}
     let i=selected(d)
     let key=d.key.clone()
-    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=38 && d.box!=53 && d.box!=84 && d.box!=85 && d.box!=105 &&
+    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=38 && d.box!=46 && d.box!=53 && d.box!=84 && d.box!=85 && d.box!=105 &&
         (d.box<60 || d.box>68) {d.info="";return}
+    if d.box>=46 && d.box<=49 && id!=2 {identity_input(mut d,id);return}
     if d.box>=40 && d.box<50 && (id==2 || id==69) {
         if d.box==40 || id==2 {dismiss(mut d);d.info=""}
         else {settings_back(mut d)}
@@ -245,6 +247,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         popup(mut d,60)
         guard_load(mut d,60)
     }
+    else if id==1129 && !d.shared && d.waiting==0 {open_identities(mut d)}
     else if id==68 && !d.shared && d.waiting==0 {
         popup(mut d,40)
         submit(mut d,40,"","","")

@@ -1202,6 +1202,146 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.network.current!="0000" {return 237}
     0
 }
+priv fn profile_index(d:Desk,name:str) -> i32 {
+    for i in 0..d.profiles.rows.len() {
+        if d.profiles.rows[i].name==name {return 1140+i.to_i32()}
+    }
+    0
+}
+priv fn profile_room(mut d:Desk) -> bool needs { Win,Chat,Lab } {
+    dispatch(mut d,10)
+    dispatch(mut d,22)
+    put("Studio")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    for j in 0..500 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.rooms.len()==1 && d.key==d.loaded && d.rooms[0].name=="Studio" {return true}
+    }
+    false
+}
+priv fn profile_flow(mut d:Desk,restarted:bool) -> u8 needs { Win,Chat,Lab } {
+    wait_update(mut d)
+    if restarted {
+        if d.phase!=2 || d.profile!="Sable" {return 101}
+        dispatch(mut d,1129)
+        wait_update(mut d)
+        if d.profiles.rows.len()!=2 || profile_index(d,"Elm")!=0 || !d.saved.is_empty() {return 102}
+        dispatch(mut d,profile_index(d,"Rowan"))
+        dispatch(mut d,1131)
+        wait_update(mut d)
+        if !wait_chat_list(mut d) || d.profile!="Rowan" || !d.rooms[0].draft.is_empty() {return 103}
+        return 0
+    }
+    if d.phase!=1 {return 1}
+    put("Rowan")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.phase!=2 || d.profile!="Rowan" {return 2}
+    if Lab.step(3)==1 {dispatch(mut d,8)}
+    if !profile_room(mut d) {return 3}
+    let room=d.key.clone()
+    dispatch(mut d,78)
+    wait_update(mut d)
+    if d.box!=81 || d.ticket.is_empty() {return 25}
+    let upload=d.ticket.clone()
+    dispatch(mut d,2)
+    put("Draft for Rowan")
+    dispatch(mut d,68)
+    wait_update(mut d)
+    if Win.click(1129,0)!=1129 {return 4}
+    let _=Lab.step(200)
+    dispatch(mut d,1129)
+    wait_update(mut d)
+    if d.box!=46 || d.profiles.rows.len()!=1 || !d.profiles.rows[0].current {return 5}
+    let first=d.profiles.rows[0].ticket.clone()
+    submit(mut d,109,"off","Rowan",first)
+    wait_update(mut d)
+    if d.info!="Profiles changed. Choose again." {return 6}
+    dispatch(mut d,1130)
+    put("Elm")
+    dispatch(mut d,3)
+    if d.waiting!=0 || d.box!=48 {return 7}
+    frame(mut d)
+    let _=Lab.step(201)
+    dispatch(mut d,1132)
+    if d.waiting!=108 || command(mut d,10,"","Wrong profile","") {return 8}
+    dispatch(mut d,2)
+    if d.box!=48 {return 9}
+    wait_update(mut d)
+    if d.profile!="Elm" || !d.key.is_empty() || !d.rooms.is_empty() || !d.posts.is_empty() {return 10}
+    if d.box!=0 || !input().is_empty() || d.saved.len()!=1 || !d.settings.ticket.is_empty() {return 11}
+    if !profile_room(mut d) || d.key==room || !input().is_empty() {return 12}
+    let other=d.key.clone()
+    put("Draft for Elm")
+    dispatch(mut d,1129)
+    wait_update(mut d)
+    if d.profiles.rows.len()!=2 {return 13}
+    let _=Lab.step(202)
+    submit(mut d,107,"","",first)
+    wait_update(mut d)
+    if d.info!="Profiles changed. Choose again." || d.profile!="Elm" {return 14}
+    dispatch(mut d,profile_index(d,"Rowan"))
+    frame(mut d)
+    let _=Lab.step(203)
+    dispatch(mut d,1131)
+    wait_update(mut d)
+    if !wait_chat_list(mut d) || d.profile!="Rowan" || d.rooms[0].key!=room {return 15}
+    choose(mut d,0)
+    if !wait_chat(mut d,room) || input()!="Draft for Rowan" {return 16}
+    submit(mut d,81,room,"Old attachment",upload)
+    wait_update(mut d)
+    if d.info!="Choose the file again." || input()!="Draft for Rowan" {return 26}
+    dispatch(mut d,1129)
+    wait_update(mut d)
+    dispatch(mut d,profile_index(d,"Elm"))
+    dispatch(mut d,1131)
+    wait_update(mut d)
+    if !wait_chat_list(mut d) || d.rooms[0].key!=other {return 17}
+    choose(mut d,0)
+    if !wait_chat(mut d,other) || input()!="Draft for Elm" {return 18}
+    dispatch(mut d,1129)
+    wait_update(mut d)
+    dispatch(mut d,profile_index(d,"Rowan"))
+    dispatch(mut d,1131)
+    wait_update(mut d)
+    if !wait_chat_list(mut d) || d.profile!="Rowan" {return 19}
+    dispatch(mut d,1129)
+    wait_update(mut d)
+    dispatch(mut d,profile_index(d,"Elm"))
+    dispatch(mut d,1133)
+    put("Rowan")
+    dispatch(mut d,1135)
+    if d.waiting!=0 || d.box!=49 || d.info.is_empty() {return 20}
+    put("Elm")
+    dispatch(mut d,1134)
+    dispatch(mut d,3)
+    frame(mut d)
+    let _=Lab.step(204)
+    if d.waiting!=0 || d.box!=49 || d.profiles.queues {return 21}
+    if !d.light {dispatch(mut d,1134)}
+    dispatch(mut d,1135)
+    wait_update(mut d)
+    if d.profiles.rows.len()!=1 || d.profiles.rows[0].name!="Rowan" || d.box!=46 {return 22}
+    for n in 0..d.saved.len() {
+        if d.saved[n].body=="Draft for Elm" {return 23}
+    }
+    dispatch(mut d,1130)
+    put("Sable")
+    dispatch(mut d,1132)
+    wait_update(mut d)
+    if d.profile!="Sable" || !d.rooms.is_empty() {return 24}
+    0
+}
+priv fn wait_chat_list(mut d:Desk) -> bool needs { Win,Chat,Lab } {
+    for i in 0..300 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.rooms.len()==1 && !d.resumeDrafts {return true}
+    }
+    false
+}
 pub fn main() -> u8 {
     provide { Win,Chat,Lab } {
         if Win.open()==0 {return 1}
@@ -1216,7 +1356,9 @@ pub fn main() -> u8 {
         if timeline!=0 {let _=Win.close();return timeline}
         Chat.start()
         let restart=Lab.sample(0,11)
-        let code=if restart==0 {test_flow(mut d)} else {check_restart(mut d,restart)}
+        let profiles=Lab.sample(0,16)
+        let code=if profiles>0 {profile_flow(mut d,profiles==2)}
+            else if restart==0 {test_flow(mut d)} else {check_restart(mut d,restart)}
         let _=Lab.peer(3)
         Chat.finish()
         let _=Win.close()

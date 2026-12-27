@@ -1,5 +1,13 @@
 # Vena Personal verification
 
+## Profiles
+
+The Windows `--profiles` fixture created independent groups with identical names under two visible users. The client restored the correct draft on both sides and rejected an upload approval issued before switching. A command issued during creation was refused. A stale selection, an active-profile deletion and an incorrect name were refused. Enter did not delete a profile. The lab removed inactive profiles with each queue option, verified that their entries disappeared, created another profile and reopened the store. The last active profile persisted. Drafts did not survive restart. This test does not verify relay-side queue removal.
+
+The `--guard-network` fixture paired a group Admin in Preview, saved a rule, switched to a different profile, created a group of the same name and verified that it required its own pairing. Switching back restored the draft and the authorized room session. The test explicitly disconnected that session afterward. The [migration test](MIGRATION.md) also reopened a transferred database after adding a profile.
+
+The native 7.1.7.0 core returned `agentUserId` as a decimal string. The generated SDK describes an integer. Vena validates either representation. A separate disposable core check confirmed that `/users` includes hidden entries. The picker excludes those entries and service identities. There is no hidden-profile sign-in flow.
+
 ## Member contacts
 
 The `--members-network` lab joined a group through a link, starting without a direct connection. Both scenarios used fresh Windows 7.1.7.0 stores and real relays.

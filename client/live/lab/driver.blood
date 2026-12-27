@@ -14,6 +14,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     settle(mut d)
     d.light=Lab.step(3)==1
     let again=Lab.step(4)==1
+    let second=Lab.step(6)==1
     if !again {
         if d.phase!=1 || d.box!=0 {return 2}
         dispatch(mut d,26)
@@ -49,6 +50,16 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
             return 0
         }
         dispatch(mut d,27)
+        settle(mut d)
+    }
+    if second {
+        if d.phase!=2 || d.profile!="Sable" {return 20}
+        dispatch(mut d,1129)
+        settle(mut d)
+        if d.profiles.rows.len()!=2 {return 21}
+        let pos:i32=if d.profiles.rows[0].name=="Original" {0} else {1}
+        dispatch(mut d,1140+pos)
+        dispatch(mut d,1131)
         settle(mut d)
     }
     if d.phase!=2 || d.profile!="Original" {let _=Lab.step(42);return 12}
@@ -100,6 +111,15 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
                 }
             }
             return 19
+        }
+        if !second {
+            dispatch(mut d,1129)
+            settle(mut d)
+            dispatch(mut d,1130)
+            put("Sable")
+            dispatch(mut d,1132)
+            settle(mut d)
+            if d.profile!="Sable" || !d.posts.is_empty() || !d.rooms.is_empty() {return 22}
         }
         return 0
     }

@@ -40,13 +40,25 @@ static bool pairPresent(const wstring& dir){
     realEntry(dir+L"\\simplex_v1_agent.db",false)&&realEntry(dir+L"\\simplex_v1_files",true)&&
     realEntry(dir+L"\\simplex_v1_assets",true)&&realEntry(dir+L"\\temp",true);
 }
-static string checkProfile(const wstring& dir){
+static string checkProfile(const wstring& dir,bool installed=false){
  if(!pairPresent(dir)||!pathsFor(dir))return "";
  Answer users("/users"),who("/user");
  auto list=get(users.result,"users"),account=get(who.result,"user");
  auto id=number(account,"userId");
- if(users.tag!="usersList"||yyjson_arr_size(list)!=1||who.tag!="activeUser"||
-    !digits(id)||!flag(account,"activeUser")||get(account,"viewPwdHash"))return "";
+ // The incoming archive must contain exactly one identity. After activation,
+ // Personal can create more profiles in the already installed store.
+ if(users.tag!="usersList"||!yyjson_arr_size(list)||(!installed&&yyjson_arr_size(list)!=1)||who.tag!="activeUser"||
+    !digits(id)||!flag(account,"activeUser")||get(account,"viewPwdHash")||
+    flag(account,"userChatRelay")||flag(account,"clientService"))return "";
+ size_t activeUsers=0,idx,total;J entry;
+ yyjson_arr_foreach(list,idx,total,entry){
+    auto p=get(entry,"user");
+    if(flag(p,"activeUser")){
+       if(number(p,"userId")!=id||get(p,"viewPwdHash"))return "";
+       ++activeUsers;
+    }
+ }
+ if(activeUsers!=1)return "";
  Answer roster("/_get chats "+id+" {\"type\":\"filters\",\"favorite\":false,\"unread\":false}");
  auto rows=get(roster.result,"chats");
  if(roster.tag!="apiChats"||!yyjson_is_arr(rows))return "";
@@ -235,7 +247,7 @@ struct Transfer {
        if(!pairPresent(dest))return Failed;
        if(!openAt(dest+L"\\simplex_v1",job.body,false))
            return show(23,"Check the passphrase and database version.");
-       if(checkProfile(dest).empty())return Failed;
+       if(checkProfile(dest,true).empty())return Failed;
        return Done;
     }
     if(job.op==33){clear();return show(0);}
