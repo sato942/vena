@@ -1,5 +1,11 @@
 # Vena Personal verification
 
+## Conversation layout
+
+The `--people` fixture renders ten fictional messages through the native projection and Blood view before opening a temporary store. The checks cover local date changes, separate headers for two members with the same name, a three-message run, and replying to its middle message using the hover bar. Layouts were inspected in both themes at widths from 345 to 1380 pixels. The relay test also found a sent card by its profile name.
+
+Only adjacent plain posts from the same sender less than five minutes apart share a header. A run has at most six posts. Group messages require matching member IDs. The restricted Desktop view omits incoming member IDs and keeps those posts separate. The timing comparison below predates message grouping.
+
 ## Sharing
 
 The Windows `--people-network` run delivered a personal address card over real relays. A second disposable 7.1.7.0 controller recognized the contact card and expected profile. The sender ignored Enter at confirmation, rejected an expired review, preserved a draft and reopened the sent card without connecting. The personal address was absent during the separate missing-address check.

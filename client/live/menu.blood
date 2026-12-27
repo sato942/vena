@@ -6,7 +6,8 @@ pub fn lookup(d:Desk,pos:i32) -> u64 {
     let n:i32=0
     for i in 0..max {
         let idx=if chats {i} else {max-1-i}
-        if (chats && fits(d.rooms[idx].name,d.field)) || (!chats && fits(d.posts[idx].body,d.field)) {
+        if (chats && fits(d.rooms[idx].name,d.field)) ||
+            (!chats && (fits(d.posts[idx].body,d.field) || fits(d.posts[idx].tile,d.field))) {
             if n==pos {return idx}
             n+=1
         }
@@ -157,7 +158,8 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
                 label(a+7,by+26,len-14,13,t.soft,d.rooms[idx].role)
             } else {
                 label(a+7,by+3,len-14,115,t.accent,d.posts[idx].name)
-                label(a+7,by+26,len-14,14,t.body,d.posts[idx].body)
+                let tile= !d.posts[idx].tile.is_empty() && (d.posts[idx].body.is_empty() || fits(d.posts[idx].tile,d.field))
+                label(a+7,by+26,len-14,14,t.body,if tile {d.posts[idx].tile} else {d.posts[idx].body})
             }
             Win.hit(a-5,by,len+10,50,id)
         }

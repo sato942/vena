@@ -50,7 +50,12 @@ static string utf(const wstring& s){
  WideCharToMultiByte(CP_UTF8,0,s.c_str(),-1,&out[0],len,nullptr,nullptr);
  out.pop_back();return out;
 }
-static string shortTime(const string& s){
+struct MessageTime {
+ uint64_t seconds=0;
+ int day=0;
+ string date;
+};
+static string shortTime(const string& s,MessageTime* stamp=nullptr){
  SYSTEMTIME utc={},local={};
  int y,m,d,h,n,sec;
  if(sscanf(s.c_str(),"%d-%d-%dT%d:%d:%d",&y,&m,&d,&h,&n,&sec)!=6)return "";
@@ -58,13 +63,23 @@ static string shortTime(const string& s){
  if(!SystemTimeToTzSpecificLocalTime(nullptr,&utc,&local))return "";
  SYSTEMTIME today;GetLocalTime(&today);
  char buf[48];
- if(today.wYear==local.wYear && today.wMonth==local.wMonth && today.wDay==local.wDay)
+ bool sameDay=today.wYear==local.wYear && today.wMonth==local.wMonth && today.wDay==local.wDay;
+ if(stamp){
+    FILETIME ft{};
+    if(!SystemTimeToFileTime(&utc,&ft))return "";
+    stamp->seconds=((uint64_t(ft.dwHighDateTime)<<32)+ft.dwLowDateTime)/10000000;
+    stamp->day=local.wYear*10000+local.wMonth*100+local.wDay;
+    const char* months[]={"","Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+    if(sameDay)stamp->date="Today";
+    else stamp->date=string(months[local.wMonth])+" "+to_string(local.wDay)+", "+to_string(local.wYear);
+ }
+ if(sameDay||stamp)
    sprintf_s(buf,"%02u:%02u",local.wHour,local.wMinute);
  else sprintf_s(buf,"%04u-%02u-%02u  %02u:%02u",local.wYear,local.wMonth,local.wDay,local.wHour,local.wMinute);
  return buf;
 }
 // The UI gets immutable snapshots, never pointers into the engine or its JSON.
-struct Row {string text[9];int num[6]={};};
+struct Row {string text[10];int num[7]={};};
 struct Event {int kind; Row head;std::vector<Row> rows;};
 struct Job {int op;string ref,body,item;wstring path;};
 static std::deque<Job> jobs;
@@ -279,13 +294,42 @@ static bool chats(){
 #include "attachment.hpp"
 #include "share.hpp"
 #endif
+// Keep identity checks on the worker. Equal member names alone never combine rows.
+struct MessageRun {
+ string author;
+ uint64_t seconds=0;
+ int day=0,count=0;
+ void append(std::vector<Row>& rows,Row row,J item){
+    auto meta=get(item,"meta"),dir=get(item,"chatDir");
+    MessageTime stamp;
+    row.text[2]=shortTime(field(meta,"itemTs"),&stamp);
+    bool edited=flag(meta,"itemEdited");
+    if(edited)row.text[2]+="  ·  edited";
+    if(stamp.day!=day&&(day!=0||stamp.date!="Today"))row.text[9]=stamp.date;
+    auto direction=type(dir);
+    string who;
+    if(direction=="groupRcv"){
+       auto id=number(get(dir,"groupMember"),"groupMemberId");
+       if(digits(id))who="m"+id;
+    }else if(direction=="directRcv"||direction=="directSnd"||direction=="groupSnd")who=direction;
+    bool plain=row.num[0]!=2&&!edited&&!get(item,"quotedItem")&&!get(meta,"itemForwarded")&&
+       !get(item,"file")&&type(get(get(item,"content"),"msgContent"))=="text"&&
+       (row.text[5].empty()||row.text[5]=="Sent"||row.text[5]=="Received");
+    if(plain&&!who.empty()&&author==who&&stamp.day!=0&&stamp.day==day&&stamp.seconds>=seconds&&
+       stamp.seconds-seconds<300&&count<6&&!rows.empty()&&rows.back().text[1]==row.text[1]){
+       // Bit 1 hides the repeated header. Bit 2 tightens the space below.
+       rows.back().num[6]|=2;row.num[6]=1;count++;
+    }else count=1;
+    day=stamp.day;seconds=stamp.seconds;author=plain?std::move(who):"";
+    rows.push_back(std::move(row));
+ }
+};
 static bool messageRow(Row& r,J item,const string& contact){
  auto meta=get(item,"meta"),dir=get(item,"chatDir"),content=get(item,"content");
  auto k=type(dir);
  bool mine=k=="directSnd"||k=="groupSnd";
  r.text[0]=number(meta,"itemId");
  r.text[1]=mine?"You":k=="groupRcv"?field(get(dir,"groupMember"),"localDisplayName"):contact;
- r.text[2]=shortTime(field(meta,"itemTs"));
  r.num[0]=mine?1:0;
  if(get(meta,"itemDeleted")||type(content)=="sndDeleted"||type(content)=="rcvDeleted"){
    r.text[3]="Message deleted";r.num[0]=2;return true;
@@ -307,7 +351,6 @@ static bool messageRow(Row& r,J item,const string& contact){
  if(r.text[3].empty())r.text[3]="Unsupported message";
  }
  if(get(item,"quotedItem"))r.text[4]=field(get(get(item,"quotedItem"),"content"),"text");
- if(flag(meta,"itemEdited"))r.text[2]+="  ·  edited";
  auto status=type(get(meta,"itemStatus"));
  if(mine){
    if(status=="sndNew")r.text[5]="Sending";
@@ -340,6 +383,7 @@ static bool view(){
  size_t i,n;J item;
  auto items=get(chat,"chatItems");
  out.head.num[3]=yyjson_arr_size(items)>=(size_t)history && history<700;
+ MessageRun run;
  string unread;
  yyjson_arr_foreach(items,i,n,item){
    Row row;
@@ -348,7 +392,8 @@ static bool view(){
       auto id=number(meta,"itemId");
       if(digits(id)){if(!unread.empty())unread+=",";unread+=id;}
    }
-   if(messageRow(row,item,out.head.text[1]))out.rows.push_back(std::move(row));
+   if(messageRow(row,item,out.head.text[1]))run.append(out.rows,std::move(row),item);
+   else run.author.clear();
  }
  out.head.text[3]=std::move(unread);
  publish(std::move(out));return true;
@@ -689,9 +734,9 @@ FN int vena_rows(){return (int)sx::current.rows.size();}
 FN void vena_row(int i){
  sx::cursor=i<0||i>=(int)sx::current.rows.size()?&sx::current.head:&sx::current.rows[i];
 }
-FN int vena_number(int k){return k<0||k>=6?0:sx::cursor->num[k];}
+FN int vena_number(int k){return k<0||k>=7?0:sx::cursor->num[k];}
 FN int vena_string(int k,char* dest,size_t len){
- if(k<0||k>=9)return 0;
+ if(k<0||k>=10)return 0;
  const auto& data=sx::cursor->text[k];
  if(data.size()>len)return -1;
  if(!data.empty())memcpy(dest,data.data(),data.size());

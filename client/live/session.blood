@@ -34,6 +34,8 @@ pub struct Letter {
     subtitle:str=""
     card:i32=0
     link:str=""
+    date:str=""
+    run:i32=0
 }
 pub struct Channel {
     key:str
@@ -270,6 +272,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
         let p=Letter {id:read(mut d.buffer,0),name:read(mut d.buffer,1),stamp:read(mut d.buffer,2),
             body:read(mut d.buffer,3),quote:read(mut d.buffer,4),status:read(mut d.buffer,5),reactions:read(mut d.buffer,6),
             tile:read(mut d.buffer,7),subtitle:read(mut d.buffer,8),card:Chat.number(5),
+            date:read(mut d.buffer,9),run:Chat.number(6),
             side:Chat.number(0),edit:Chat.number(1)==1,remove:Chat.number(2)==1,hearts:Chat.number(3),reacted:Chat.number(4)==1}
         if p.card!=0 {p.link=p.body.clone();p.body=""}
         if p.id==old {anchor=j+1}

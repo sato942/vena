@@ -140,37 +140,57 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
     button(t,276,h-51,8,if d.light {12} else {11},false)
 }
 pub fn same_height(a:Letter,b:Letter) -> bool {
-    a.id==b.id && a.body==b.body && a.tile.is_empty()==b.tile.is_empty() &&
+    a.id==b.id && a.body==b.body && a.run==b.run && a.date.is_empty()==b.date.is_empty() &&
+    a.tile.is_empty()==b.tile.is_empty() &&
     a.quote.is_empty()==b.quote.is_empty() &&
     (a.hearts>0 || !a.reactions.is_empty())==(b.hearts>0 || !b.reactions.is_empty())
 }
 pub fn letter_height(p:Letter,w:i32) -> i32 needs { Win } {
-    let ht:i32=46
+    let ht:i32=match p.run {1=>14,2=>34,3=>5,_=>46}
+    if !p.date.is_empty() {ht+=38}
     if !p.body.is_empty() {ht+=Win.text(0,0,w,216,-1,std.bytes.of_str(p.body))}
     if !p.tile.is_empty() {ht+=69}
     if !p.quote.is_empty() {ht+=24}
     if p.hearts>0 || !p.reactions.is_empty() {ht+=33}
     ht
 }
-priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,shared:bool) needs { Win } {
-    let top=larger(y,59)
+priv fn over_post(i:i32) -> bool needs { Win } {
     let id=Win.hover()
-    let hover=id==1000000+i || (id>=10000 && id<70000 && id%10000==i)
-    if hover {Win.rect(x,y,w+96,h,0,t.hover)}
-    Win.hit(x,top,w+96,smaller(y+h,b)-top,1000000+i)
+    id==1000000+i || (id>=10000 && id<70000 && id%10000==i)
+}
+priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,shared:bool) needs { Win } {
+    let base=y
+    if !p.date.is_empty() {
+        let size=measure(113,p.date)+18
+        let line=(w+56-size)/2
+        Win.rect(x+20,base+20,line,1,0,t.line)
+        Win.rect(x+20+line+size,base+20,line,1,0,t.line)
+        mid(x+20+line,base+11,size,113,t.soft,p.date)
+        base+=38
+    }
+    let top=larger(base,59)
+    let id=Win.hover()
+    let hover=over_post(i)
+    if hover {Win.rect(x,base,w+96,y+h-base,0,t.hover)}
+    if top<b {Win.hit(x,top,w+96,smaller(y+h,b)-top,1000000+i)}
     let a=x+76
-    let sy=y+9
+    let compact=p.run==1 || p.run==3
+    let sy=base+(if compact {2} else {9})
     if !p.quote.is_empty() {
         icon(315,a,sy,16)
         label(a+23,sy-2,w-30,14,t.soft,p.quote)
         sy+=24
     }
-    face(t,x+20,sy,41,p.name,false)
-    let length=smaller(measure(116,p.name),w/2)
-    label(a,sy-3,length+1,116,if p.side==1 {t.accent} else {t.ink},p.name)
-    let tag=if p.status.is_empty() {p.stamp.clone()} else {let stamp=p.stamp.clone();let state=p.status.clone();"$stamp  ·  $state"}
-    label(a+length+11,sy+1,w-length-12,12,if p.status=="Failed" {t.accent} else {t.dim},tag)
-    sy+=22
+    if compact {
+        if hover {mid(x+8,sy+4,60,12,t.dim,p.stamp)}
+    } else {
+        face(t,x+20,sy,41,p.name,false)
+        let length=smaller(measure(116,p.name),w/2)
+        label(a,sy-3,length+1,116,if p.side==1 {t.accent} else {t.ink},p.name)
+        let tag=if p.status.is_empty() {p.stamp.clone()} else {let stamp=p.stamp.clone();let state=p.status.clone();"$stamp  ·  $state"}
+        label(a+length+11,sy+1,w-length-12,12,if p.status=="Failed" {t.accent} else {t.dim},tag)
+        sy+=22
+    }
     if !p.body.is_empty() {sy+=Win.text(a,sy,w,216,if p.side==2 {t.soft} else {t.body},std.bytes.of_str(p.body))}
     if !p.tile.is_empty() {
         let size=smaller(w,365)
@@ -195,15 +215,23 @@ priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,sha
         label(a+shift+9,sy+9,size-10,414,t.body,p.reactions)
         if !shared && sy+7>=59 {Win.hit(a+shift,sy+7,size,smaller(26,b-sy-7),50000+i)}
     }
-    if hover && (can || !shared) && p.side!=2 && top+34<b {
+}
+priv fn post_actions(t:Paint,p:Letter,i:i32,a:i32,top:i32,w:i32,can:bool,shared:bool) needs { Win } {
+    let id=Win.hover()
+    if (can || !shared) && p.side!=2 {
         if shared {
             Win.rect(a+w-38,top,42,34,7,t.nav)
+            Win.hit(a+w-38,top,42,34,1000000+i)
             button(t,a+w-34,top+1,10000+i,15,false)
             return
         }
         let width:i32=if can {102+(if p.edit {52} else {0})+(if p.remove {65} else {0})} else {34}
         let bx=a+w-width
-        Win.rect(bx-4,top,width+8,34,7,t.nav)
+        let status=if (p.run==1 || p.run==3) && !p.status.is_empty() && w>width+92 {measure(12,p.status)+19} else {0}
+        Win.rect(bx-5-status,top-1,width+10+status,36,8,t.line)
+        Win.rect(bx-4-status,top,width+8+status,34,7,t.nav)
+        Win.hit(bx-4-status,top,width+8+status,34,1000000+i)
+        if status>0 {label(bx+5-status,top+9,status-8,12,t.soft,p.status)}
         mid(a+w-34,top+2,34,119,if id==50000+i {t.accent} else {t.ink},"…")
         Win.hit(a+w-34,top,34,34,50000+i)
         if !can {return}
@@ -281,13 +309,24 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     let skipped=rows_below(d,offset)
     let y=b+offset-depth(d,skipped)
     let n=d.posts.len()-skipped
+    let over=d.posts.len()
+    let tools_y:i32=0
     Win.clip(x,59,w-x,b-59)
     while n>0 && skipped<d.depths.len() && y>59 {
         n-=1
         let ht=d.depths[skipped]-depth(d,skipped)
         skipped+=1
         y-=ht
-        if y+ht>59 && y<b {letter(t,d.posts[n],n.to_i32(),x,y,tw,ht,b,can,d.shared)}
+        if y+ht>59 && y<b {
+            letter(t,d.posts[n],n.to_i32(),x,y,tw,ht,b,can,d.shared)
+            if over_post(n.to_i32()) {
+                over=n
+                let base=y+(if d.posts[n].date.is_empty() {0} else {38})
+                let compact=d.posts[n].run==1 || d.posts[n].run==3
+                tools_y=if compact && base<94 {smaller(y+ht-1,b-35)}
+                    else {larger(60,smaller(base-(if compact {33} else {21}),b-35))}
+            }
+        }
     }
     if n==0 && !d.older && !d.posts.is_empty() && y>229 {
         face(t,x+21,y-149,55,r.name,member(r.key))
@@ -303,6 +342,7 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
         mid(x,y-26,w-x,114,t.accent,"Load earlier messages")
         Win.hit(x,y-26,w-x,24,24)
     }
+    if over<d.posts.len() {post_actions(t,d.posts[over],over.to_i32(),x+76,tools_y,tw,can,d.shared)}
     Win.unclip()
     if offset>0 {
         Win.rect(w-153,b-43,135,33,16,t.rail)

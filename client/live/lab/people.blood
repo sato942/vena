@@ -4,6 +4,27 @@ pub extern service Lab {
     fn peer(mode:i32) -> i32 = "vena_peer"
     fn sample(count:i32,turn:i32) -> i32 = "vena_sample"
 }
+priv fn check_transcript() -> u8 needs { Win,Chat,Lab } {
+    let d=Desk {rooms:[],posts:[],people:[],contacts:[],buffer:Vec.filled(16384,0),
+        phase:2,profile:"Elm",light:Lab.step(3)==1,key:"#7",loaded:"#7"}
+    d.indices.insert("#7",0)
+    d.rooms.push(Channel {key:"#7",name:"Workshop",role:"member",access:0,unread:0,manage:false})
+    if Lab.sample(0,7)!=1 {return 140}
+    drain(mut d)
+    if d.posts.len()!=10 || d.posts[0].run!=2 || d.posts[1].run!=1 || d.posts[2].run!=0 {return 141}
+    if d.posts[7].date.is_empty() || d.posts[7].run!=2 || d.posts[8].run!=3 || d.posts[9].run!=1 {return 142}
+    frame(mut d)
+    let _=Lab.step(120)
+    if Win.click(1000008,1)!=1000008 {return 143}
+    frame(mut d)
+    let _=Lab.step(121)
+    if Win.click(10008,0)!=10008 {return 144}
+    dispatch(mut d,10008)
+    if d.rooms[0].reply!="9" {return 145}
+    dispatch(mut d,2)
+    frame(mut d)
+    0
+}
 priv fn bench_list(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     for pass in 0..3 {
         let count:i32=match pass {0=>100,1=>1000,_=>5000}
@@ -138,6 +159,11 @@ priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
                 dispatch(mut d,25)
                 frame(mut d)
                 let _=Lab.step(114)
+                dispatch(mut d,5)
+                put("Elm")
+                dispatch(mut d,1)
+                if d.box!=16 || lookup(d,0)!=i {return 146}
+                dispatch(mut d,2)
                 dispatch(mut d,60000+i.to_i32())
                 if d.box!=11 || d.field.is_empty() || d.waiting!=0 {return 121}
                 dispatch(mut d,2)
@@ -540,6 +566,8 @@ pub fn main() -> u8 {
             let _=Win.close()
             return result
         }
+        let timeline=check_transcript()
+        if timeline!=0 {let _=Win.close();return timeline}
         Chat.start()
         let code=test_flow(mut d)
         let _=Lab.peer(3)

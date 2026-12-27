@@ -5,8 +5,33 @@
 // A second, independent controller connects only to the freshly generated fixture.
 // No externally supplied address, database path or existing identity is accepted.
 static void* peer=nullptr;
+// Local projection fixture. Run before the lab starts either controller.
+static int sampleTranscript(){
+ sx::Event e{4};e.head.text[0]="#7";e.head.text[2]="member";
+ sx::MessageRun run;
+ const char* body[]={"I'll bring the paper.","And pencils.","We have plenty of ink.","I'll open the studio.",
+    "Which room are we in?","The print room, next to the courtyard.","See you at noon!","The door is open.",
+    "Come in when you're ready.","I saved a spot for you."};
+ for(int j=0;j<10;j++){
+    bool me=j==4||j==6;
+    auto name=j<3||j==5?"Rowan":"Linden";
+    std::string dir=me?"{\"type\":\"groupSnd\"}":"{\"type\":\"groupRcv\",\"groupMember\":{\"groupMemberId\":"+
+       std::to_string(j==2?6:j<2?5:j==5?5:3)+",\"localDisplayName\":"+sx::json(name)+"}}";
+    auto date=std::string(j<7?"2025-08-08":"2025-08-09")+"T09:"+(j<3?"15":j<7?"26":"35")+":00Z";
+    auto raw="{\"chatDir\":"+dir+",\"meta\":{\"itemId\":"+std::to_string(j+1)+",\"itemTs\":"+sx::json(date)+
+       ",\"itemStatus\":{\"type\":\"sndSent\"},\"editable\":true,\"deletable\":true},\"content\":{\"msgContent\":{\"type\":\"text\",\"text\":"+sx::json(body[j])+"}}"+
+       (j==5?",\"quotedItem\":{\"content\":{\"text\":\"Which room are we in?\"}}":"")+"}";
+    auto doc=yyjson_read(raw.data(),raw.size(),0);if(!doc)return 0;
+    auto item=yyjson_doc_get_root(doc);
+    sx::Row row;
+    if(!sx::messageRow(row,item,"")){yyjson_doc_free(doc);return 0;}
+    run.append(e.rows,std::move(row),item);yyjson_doc_free(doc);
+ }
+ sx::publish(std::move(e));return 1;
+}
 // Measure a decoded snapshot entering the actual Blood list handler. No controller or network.
 FN int vena_sample(int count,int turn){
+ if(count==0&&turn==7)return sampleTranscript();
  static double started;
  static std::vector<double> samples;
  static const bool scroll=arg(L"--scroll-bench");
