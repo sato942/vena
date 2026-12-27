@@ -118,11 +118,25 @@ The Windows `--guard-network` lab connected two disposable profiles using real S
 
 `test_room_access.py` also covers a temporary HTTPS server with a Python client, role changes, expiry, restricted routes, pagination and stale confirmations. Live removal uses a mocked moderator in that test. Remote Windows pairing and a real Live removal through the room inbox remain unverified.
 
+## Unread messages
+
+The Windows `--unread-network` check sent one batch of 76 direct messages between two disposable profiles on real relays. Personal opened at the first message, kept later messages offscreen unread, updated the badge and reopened at the next unread message. **Jump to latest** reached message 76. The test passed at 1380 × 894 in dark mode and 345 × 490 in light mode. The compact run used the single-chat badge refresh. The test simulated foreground and background focus in the hidden window. Background focus and an open search dialog left all 71 loaded unread rows untouched. The `--people-network` check also read an incoming group message and checked that its badge cleared. These are local read-state checks. Sender-side receipts, operating system focus transitions and every non-message event are unverified.
+
+The `--read-bench` lab measured an isolated badge refresh on the 7.1.7.0 core with empty single-member groups. Each pair alternated order for 24 samples after one warmup per request. Times include native query and Python JSON decoding in milliseconds. They exclude painting, the read command itself and delivery.
+
+| Groups | Full list median | One chat median | Full list p95 | One chat p95 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.016 | 0.658 | 1.301 | 0.740 |
+| 30 | 7.960 | 0.759 | 13.502 | 0.953 |
+| 120 | 47.264 | 0.903 | 51.215 | 1.080 |
+
+The worker requests `initial=1` for the updated count after a read. If that response lacks usable stats, it refreshes the full list. Real profile sizes, machine load and chat contents affect these timings.
+
 ## History paging
 
 The Windows `--history` fixture sent 770 posts in a temporary, single-member group using core 7.1.7.0. The standalone client loaded the latest 70, reached the first post, returned to the newest post by moving forward, jumped to the end and sent the preserved draft from an older page. At each backward step the fixture checked the original row ID and its vertical position in pixels. Each loaded page contained at most 141 items. Both dark and light runs passed, including an extra run with a 345 × 490 light window.
 
-The worker uses `around` with one extra item on each end to detect more history. Events without a visible message still count toward the page. Reading earlier pages does not issue read acknowledgments. This fixture did not test received-message receipts, expiring posts or a second device. Shared Desktop still uses its approved bounded requests.
+The worker uses `initial` on opening and `around` with one extra item on each end to detect more history. Events without a visible message still count toward the page. The foreground view submits visible incoming items for reading, including on older pages. This fixture did not test expiring posts or a second device. Shared Desktop still uses its approved bounded requests and handles its own read state.
 
 The extended `--history` run compared the 70 loaded matches with 30 results per full-chat search page, paged both ways, checked an empty result and opened post 40 after searching with different capitalization. The selected ID and draft survived the jump. The `--people-network` run found and reopened the first direct greeting between two temporary profiles. A separate native command check showed that the core treats `%` and `_` as wildcards. The immediate on-screen filter uses literal text and folds ASCII case. Whole-chat search follows the core’s text matching and does not promise filename or card title matching.
 

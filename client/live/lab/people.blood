@@ -955,6 +955,64 @@ priv fn admission_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.peer(18)!=1 {return 20}
     0
 }
+priv fn unread_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    if !profile_room(mut d) {return 41}
+    dispatch(mut d,20)
+    wait_update(mut d)
+    if d.box!=13 || Lab.peer(1)!=1 {return 42}
+    dispatch(mut d,2)
+    if Lab.peer(19)!=1 {return 43}
+    let direct=""
+    for attempt in 0..2500 {
+        let _=Lab.step(0)
+        drain(mut d)
+        for j in 0..d.rooms.len() {
+            if d.rooms[j].name=="Linden" && d.rooms[j].unread==76 {direct=d.rooms[j].key.clone()}
+        }
+        if !direct.is_empty() {break}
+        if attempt%100==99 {dispatch(mut d,9)}
+    }
+    if direct.is_empty() {return 44}
+    activate(mut d,direct.clone())
+    if !wait_chat(mut d,direct.clone()) {return 45}
+    frame(mut d)
+    let _=Lab.step(241)
+    if !d.pinned || !d.newer || d.unreadRows!=71 || d.rooms[selected(d)].offset==0 {return 46}
+    let first=d.posts.len()-71
+    if !d.posts[first].divider || d.posts[first].body!="Studio note 1" {return 47}
+    read_visible(mut d,false)
+    if d.unreadRows!=71 {return 48}
+    dispatch(mut d,5)
+    read_visible(mut d,true)
+    if d.box==0 || d.unreadRows!=71 {return 49}
+    dispatch(mut d,2)
+    frame(mut d)
+    read_visible(mut d,true)
+    let count=71-d.unreadRows
+    if count<=0 || count>=71 || d.posts[first].unread || !d.posts[d.posts.len()-1].unread {return 50}
+    let next=d.posts[first+count.to_u64()].id.clone()
+    read_visible(mut d,true)
+    if d.unreadRows!=71-count {return 51}
+    for j in 0..400 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.rooms[selected(d)].unread==76-count {break}
+    }
+    if d.rooms[selected(d)].unread!=76-count {return 52}
+    activate(mut d,"#1")
+    if !wait_chat(mut d,"#1") {return 53}
+    activate(mut d,direct.clone())
+    if !wait_chat(mut d,direct.clone()) {return 54}
+    frame(mut d)
+    let _=Lab.step(242)
+    let marker=for j in 0..d.posts.len() {if d.posts[j].divider {break d.posts[j].id.clone()}} else {""}
+    if marker!=next || d.rooms[selected(d)].offset==0 {return 55}
+    dispatch(mut d,11)
+    if d.paging && !finish_page(mut d) {return 56}
+    frame(mut d)
+    if d.pinned || d.rooms[selected(d)].offset!=0 || d.posts[d.posts.len()-1].body!="Studio note 76" {return 57}
+    0
+}
 priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=1 {return 2}
@@ -965,6 +1023,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.step(3)==1 {dispatch(mut d,8)}
     if Lab.sample(0,17)==1 {return history_flow(mut d)}
     if Lab.sample(0,28)==1 {return admission_flow(mut d)}
+    if Lab.sample(0,29)==1 {return unread_flow(mut d)}
     let contact=Lab.sample(0,15)
     if contact!=0 {return member_contacts(mut d,contact==2)}
     dispatch(mut d,68)
@@ -1461,6 +1520,15 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
             if !d.posts.is_empty() && d.posts[0].body=="Check this post" {break}
         }
         if d.posts.is_empty() || d.posts[0].body!="Check this post" {return 68}
+        frame(mut d)
+        if !d.posts[0].unread || d.rooms[selected(d)].unread==0 {return 201}
+        read_visible(mut d,true)
+        for turn in 0..400 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if d.rooms[selected(d)].unread==0 {break}
+        }
+        if d.rooms[selected(d)].unread!=0 {return 202}
         dispatch(mut d,50000)
         wait_update(mut d)
         if !d.detail.moderate {return 69}

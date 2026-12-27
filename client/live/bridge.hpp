@@ -225,7 +225,7 @@ static string user,selected;
 static int history=70;
 #else
 // Use raw item IDs, including events without a message row, to cross gaps.
-struct HistoryWindow {string center,first,last;};
+struct HistoryWindow {string center,first,last,divider;};
 static HistoryWindow history;
 struct HistoryLookup {
  string chat,term,older,newer;
@@ -346,6 +346,19 @@ static bool chats(){
  publish(std::move(out));return true;
 }
 #ifndef VENA_SHARED
+// Reading visible items changes a single badge. Fetching every chat for
+// each wheel step is expensive on large profiles. Initial supplies stats.
+static bool refreshUnread(const string& ref){
+ Answer a("/_get chat "+ref+" initial=1");
+ auto chat=get(a.result,"chat");
+ if(a.tag!="apiChat"||!sameUser(a)||describe(get(chat,"chatInfo")).text[0]!=ref)return false;
+ auto count=get(get(chat,"chatStats"),"unreadCount");
+ auto after=get(get(a.result,"navInfo"),"afterUnread");
+ if(!yyjson_is_uint(count)||!yyjson_is_uint(after)||yyjson_get_uint(after)>yyjson_get_uint(count)||
+    yyjson_get_uint(count)>2147483647)return false;
+ Event e{27};e.head.text[0]=ref;e.head.num[0]=(int)yyjson_get_uint(count);
+ publish(std::move(e));return true;
+}
 #include "attachment.hpp"
 #include "share.hpp"
 static const string symbols[]={"👍","👎","😀","😢","❤","🚀"};
@@ -435,17 +448,18 @@ static bool messageRow(Row& r,J item,const string& contact){
  }
  return true;
 }
-// Motion: 0 refresh, 1 earlier, 2 newer, 3 jump to latest, 4 search result.
+// Motion: 0 refresh, 1 earlier, 2 newer, 3 latest, 4 search result, 5 first open.
 static bool transcript(int motion=0,const string& hit={}){
  if(!target(selected))return true;
 #ifdef VENA_SHARED
  Answer a("/_get chat "+selected+" count="+to_string(history));
 #else
  constexpr size_t page=70;
- const auto center=motion==1?history.first:motion==2?history.last:motion==3?string{}:motion==4?hit:history.center;
+ auto center=motion==1?history.first:motion==2?history.last:motion==3?string{}:motion==4?hit:history.center;
  if((motion==1||motion==2)&&!digits(center))return false;
  // One extra item on each side tells us whether another page exists.
- Answer a("/_get chat "+selected+(center.empty()?"":" around="+center)+" count="+to_string(page+1));
+ string range=motion==5?" initial=":(center.empty()?"":" around="+center)+" count=";
+ Answer a("/_get chat "+selected+range+to_string(page+1));
 #endif
  if(a.tag!="apiChat")return false;
 #ifndef VENA_SHARED
@@ -463,6 +477,18 @@ static bool transcript(int motion=0,const string& hit={}){
  const size_t size=yyjson_arr_size(items);
  auto idAt=[&](size_t index){return number(get(yyjson_arr_get(items,index),"meta"),"itemId");};
  size_t begin=0,end=size;
+ string divider=motion==3?"":history.divider;
+ if(motion==5){
+    auto first=number(get(chat,"chatStats"),"minUnreadItemId");
+    if(digits(first)){
+       size_t pivot=0;
+       while(pivot<size&&idAt(pivot)!=first)++pivot;
+       if(pivot==size)return false;
+       // Stay on the live tail whenever the first unread fits on it.
+       if(size-pivot>page||yyjson_get_uint(get(get(a.result,"navInfo"),"afterTotal")))center=first;
+       divider=first;
+    }
+ }
  if(!center.empty()){
     size_t pivot=0;
     while(pivot<size&&idAt(pivot)!=center)++pivot;
@@ -471,32 +497,36 @@ static bool transcript(int motion=0,const string& hit={}){
     end=std::min(size,pivot+page+1);
  }else if(size>page)begin=size-page;
  HistoryWindow window{center};
+ window.divider=divider;
  if(begin<end){
     window.first=idAt(begin);window.last=idAt(end-1);
     if(!digits(window.first)||!digits(window.last))return false;
  }
  out.head.num[3]=begin>0;
- out.head.num[5]=end<size;
+ out.head.num[5]=end<size||yyjson_get_uint(get(get(a.result,"navInfo"),"afterTotal"))>0;
  out.head.num[6]=motion;
  out.head.num[7]=!center.empty();
  if(motion==4)out.head.text[6]=center;
 #endif
  MessageRun run;
- string unread;
  yyjson_arr_foreach(items,i,n,item){
 #ifndef VENA_SHARED
    if(i<begin||i>=end)continue;
 #endif
    Row row;
-   auto meta=get(item,"meta");
-   if(type(get(meta,"itemStatus"))=="rcvNew"){
-      auto id=number(meta,"itemId");
-      if(digits(id)){if(!unread.empty())unread+=",";unread+=id;}
-   }
-   if(messageRow(row,item,out.head.text[1]))run.append(out.rows,std::move(row),item);
-   else run.author.clear();
+   if(!messageRow(row,item,out.head.text[1])){run.author.clear();continue;}
+#ifndef VENA_SHARED
+   const bool unread=type(get(get(item,"meta"),"itemStatus"))=="rcvNew"&&digits(row.text[0]);
+   const bool boundary=!divider.empty()&&row.text[0]==divider;
+   if(boundary)run.author.clear();
+#endif
+   run.append(out.rows,std::move(row),item);
+#ifndef VENA_SHARED
+   // The low two bits are the grouped message layout.
+   if(unread)out.rows.back().num[6]|=4;
+   if(boundary)out.rows.back().num[6]|=8;
+#endif
  }
- out.head.text[3]=std::move(unread);
 #ifndef VENA_SHARED
  if(motion==4&&std::none_of(out.rows.begin(),out.rows.end(),
     [&](const Row& r){return r.text[0]==center&&r.num[0]!=2;}))return false;
@@ -657,12 +687,16 @@ static bool handle(const Job& job){
     bool request=ref.size()>1&&ref[0]=='?'&&digits(ref.substr(1));
     if(!ref.empty()&&!target(ref)&&!request)return reject("Select a chat.");
 #ifndef VENA_SHARED
-    if(ref!=selected){clearPeople();shareReview.clear();conversation={};history={};lookup={};}
+    const bool opening=ref!=selected;
+    if(opening){clearPeople();shareReview.clear();conversation={};history={};lookup={};}
     if(ref!=extraChat)extraChat.clear();
 #else
     if(ref!=selected)history=70;
 #endif
     selected=ref;
+#ifndef VENA_SHARED
+    if(opening&&target(selected)&&transcript(5))return false;
+#endif
     if(!view())return reject("History unavailable. Refresh to retry.");
     return false;
  }
@@ -709,12 +743,14 @@ static bool handle(const Job& job){
     return success("Accepted. Connecting…");
  }
  if(!target(ref))return reject("Chat unavailable.");
+#ifndef VENA_SHARED
  if(op==13){
     if(ref!=selected||body.empty()||body.find_first_not_of("0123456789,")!=string::npos)return false;
     Answer read("/_read chat items "+ref+" "+body);
-    if(read.tag=="itemsReadForChat")chats();
+    if(read.tag=="itemsReadForChat"&&sameUser(read)&&!refreshUnread(ref))chats();
     return false;
  }
+#endif
  if(!id.empty()&&!digits(id))return reject("Message unavailable.");
  if(op==5||op==7){
     if(body.empty()||body.size()>12000)return reject("Shorten the message.");

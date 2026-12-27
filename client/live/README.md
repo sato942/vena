@@ -104,10 +104,10 @@ When a different build is available on the server, stop and back up the service 
 - Use **Ctrl K** for recent chats, contacts and groups. **Ctrl Up** and **Ctrl Down** switch chats. **Ctrl End** returns to the latest post.
 - Group initials on the left open a group directly. Hover to see its name and unread count. Scroll over the initials to see more groups. **Ctrl Shift Up** and **Ctrl Shift Down** cycle through groups. **Ctrl 1**, **Ctrl 2** and **Ctrl 3** show all chats, direct messages and groups respectively.
 - **Ctrl F** instantly filters loaded messages, filenames and card names. Type to filter, move with the arrow keys or wheel and press **Enter** to open. In standalone Personal, choose **Search entire chat** for text in the chat's locally stored history. If there are no matches on this page, **Enter** also starts that search. Use **Older** and **Newer** for more results. Opening a result highlights it in context.
-- Scroll up for earlier messages. Scroll down to continue or choose **Jump to latest**. Standalone Personal pages through locally available history, starting with 70 items and keeping up to 141 at a time. Opening another chat or sending a new post returns to recent messages. Shared windows retain the 700-item limit.
+- Open a chat at its first unread message, marked **NEW**. A caught-up chat opens at the latest 70 items. Scroll up for earlier messages, scroll down to continue or choose **Jump to latest**. Personal keeps up to 141 items on the current page. Sending a new post returns to recent messages. Shared windows retain the 700-item limit.
 - Switching conversations preserves drafts during the session. Closing the application discards unsent drafts.
 - **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.
-- Opening a conversation in the foreground at the latest message marks loaded items read. SimpleX settings can allow receipts. The view is read-only when your group role prevents posting.
+- In Personal, visible messages in a focused chat can be marked read as you scroll, including older pages. Jumping past unseen posts can leave an unread badge. Reopen the chat to find them. SimpleX settings can allow receipts. The view is read-only when your group role prevents posting.
 
 ### Chat details
 
@@ -166,6 +166,8 @@ From this directory, run `python -B lab/move.py PATH_TO_CORE PATH_TO_YYJSON PATH
 Use `--profiles` for [profile switching](RESULTS.md#profiles), draft isolation, deletion and restart with disposable stores.
 
 Use `--history` for [history paging](RESULTS.md#history-paging) in a new group with no other members. The fixture writes 770 posts, moves in both directions and sends a draft from an older page.
+
+Use `--unread-network` to open a backlog of 76 direct messages exchanged between disposable profiles on real relays. Use `--read-bench` to compare badge refresh costs in a temporary store with up to 120 groups. See [unread checks](RESULTS.md#unread-messages).
 
 Use `--members-network` for [member contacts](RESULTS.md#member-contacts) in both directions, cross-group invitations and a change to the direct message policy. Each direction creates a fresh pair of profiles on real relays.
 

@@ -159,7 +159,6 @@ priv fn scroll(mut d:Desk,i:u64) needs { Win,Chat } {
         d.rooms[i].offset=offset
         if !d.shared && delta>0 && desired>offset && d.older {history_page(mut d,"older")}
         else if delta<0 && offset==0 && d.pinned {history_page(mut d,if d.newer {"newer"} else {"latest"})}
-        else if !d.pinned && offset==0 && d.rooms[i].unread>0 {let _=command(mut d,9,"","","")}
     }
 }
 pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
@@ -365,6 +364,41 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         }
     }
 }
+// Use the exact measured rows of the frame we presented. Opening a search
+// sheet, browsing a different chat or loading the next page is not a read.
+pub fn read_visible(mut d:Desk,focused:bool) needs { Win,Chat } {
+    if !focused || d.shared || d.phase!=2 || d.box!=0 || d.drawer || d.unreadRows==0 ||
+       d.loaded!=d.key || (d.panel && floating(Win.width())) {return}
+    let room=selected(d)
+    if room>=d.rooms.len() || d.rooms[room].access>=2 {return}
+    let offset=d.rooms[room].offset
+    let bottom=history_bottom(d,d.rooms[room],Win.height())
+    let edge=bottom+offset
+    let start=rows_below(d,offset)
+    let shown:Vec<u64>=[]
+    let ids=""
+    for i in start..d.depths.len() {
+        let lower=edge-(if i==0 {0} else {d.depths[i-1]})
+        if lower<=59 {break}
+        let n=d.posts.len()-1-i
+        let p=d.posts[n]
+        if !p.unread {continue}
+        let upper=edge-d.depths[i]+(if p.date.is_empty() {0} else {38})+(if p.divider {28} else {0})
+        let text=upper+(if p.run==1 || p.run==3 {2} else {31})+(if p.quote.is_empty() {0} else {24})
+        if smaller(bottom,lower-4)-larger(text,59)<12 {continue}
+        let id=p.id.clone()
+        ids=if ids.is_empty() {id.clone()} else {"$ids,$id"}
+        shown.push(n)
+    }
+    if ids.is_empty() {return}
+    let key=d.key.clone()
+    if command(mut d,13,key,ids,"") {
+        for i in 0..shown.len() {
+            d.posts[shown[i]].unread=false
+            d.unreadRows-=1
+        }
+    }
+}
 pub fn main() -> u8 {
     provide { Win,Chat } {
         if Win.open()==0 {return 1}
@@ -375,6 +409,7 @@ pub fn main() -> u8 {
         while id!=0 {
             dispatch(mut d,id)
             frame(mut d)
+            if d.unreadRows>0 {read_visible(mut d,Chat.active()==1)}
             id=Win.next()
         }
         Chat.finish()

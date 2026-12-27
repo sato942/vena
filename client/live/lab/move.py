@@ -25,8 +25,12 @@ live = scripts.parent
 base = live.parent
 guard = sys.argv[-1] in ("--guard-network", "--guard-actions-network")
 files = sys.argv[-1] == "--files-network"
-people = guard or files or sys.argv[-1] in ("--people", "--profiles", "--history", "--people-network", "--members-network", "--admission-network", "--list-bench", "--scroll-bench")
-if len(sys.argv) != 4 + int(people):
+read_bench = sys.argv[-1] == "--read-bench"
+people = guard or files or sys.argv[-1] in (
+    "--people", "--profiles", "--history", "--people-network", "--members-network",
+    "--admission-network", "--unread-network", "--list-bench", "--scroll-bench",
+)
+if len(sys.argv) != 4 + int(people or read_bench):
     raise SystemExit("Expected path to libs, yyjson and miniz")
 libs, yyjson, miniz = [pathlib.Path(s).resolve() for s in sys.argv[1:4]]
 desktop = pathlib.Path(os.environ["ProgramFiles"]) / "SimpleX" / "app" / "resources"
@@ -37,7 +41,7 @@ def require(path, expected):
         raise RuntimeError("Check installed Desktop or test dependency version")
 
 
-if not people:
+if not people and not read_bench:
     require(
         desktop / "libsimplex.dll",
         "AEBF3D15193FE1974C7F3A3265D01B4CB63E9D0F8FBCE32500AA601FFDF44092",
@@ -154,6 +158,8 @@ def test_people(root):
                  ("incoming", ["--network", "--incoming", "--narrow", "--light"])]
     if sys.argv[-1] == "--admission-network":
         cases = [("admission", ["--network", "--admission"])]
+    if sys.argv[-1] == "--unread-network":
+        cases = [("unread", ["--network", "--unread"])]
     if files:
         cases = [("files", ["--network"])]
     for name, flags in cases:
@@ -215,7 +221,7 @@ if people:
     raise SystemExit(0)
 
 
-dll = c.CDLL(str(desktop / "libsimplex.dll"), winmode=0x900)
+dll = c.CDLL(str((libs if read_bench else desktop) / "libsimplex.dll"), winmode=0x900)
 rt = c.CDLL("ucrtbase")
 v = c.c_void_p
 t = c.c_char_p
@@ -316,6 +322,51 @@ def new(d, name, key):
     )
     req(a, "/_start main=on", "chatStarted")
     return a
+
+
+def benchmark_badges(folder):
+    """Isolate the two core reads, including JSON decoding, in an empty fixture."""
+    import statistics
+
+    a = new(folder, "Reader", secrets.token_hex(24))
+    all_chats = '/_get chats 1 {"type":"filters","favorite":false,"unread":false}'
+    badge = "/_get chat #1 initial=1"
+
+    def sample(command):
+        start = time.perf_counter()
+        response = req(a, command)
+        elapsed = 1000 * (time.perf_counter() - start)
+        if command == badge:
+            assert response["chat"]["chatStats"]["unreadCount"] == 0
+            assert response["navInfo"]["afterUnread"] == 0
+        else:
+            assert len(response["chats"]) >= count
+        return elapsed
+
+    try:
+        print("groups,request,median_ms,p95_ms")
+        for count in range(1, 121):
+            profile = dict(displayName=f"Studio{count}", fullName="")
+            req(a, "/_group 1 " + json.dumps(profile), "groupCreated")
+            if count not in (1, 30, 120):
+                continue
+            results = {all_chats: [], badge: []}
+            for command in results:
+                sample(command)
+            for turn in range(24):
+                for command in (reversed(results) if turn % 2 else results):
+                    results[command].append(sample(command))
+            for command, values in results.items():
+                label = "all" if command == all_chats else "badge"
+                print(f"{count},{label},{statistics.median(values):.3f},{sorted(values)[22]:.3f}")
+    finally:
+        stop(a)
+
+
+if read_bench:
+    with tempfile.TemporaryDirectory(prefix="VenaBadge-") as workspace:
+        benchmark_badges(pathlib.Path(workspace))
+    raise SystemExit(0)
 
 
 def connect(d, source):

@@ -38,6 +38,8 @@ pub struct Letter {
     link:str=""
     date:str=""
     run:i32=0
+    unread:bool=false
+    divider:bool=false
 }
 pub struct Channel {
     key:str
@@ -112,7 +114,7 @@ pub struct Desk {
     choice:i32=0
     key:str=""
     loaded:str=""
-    seen:str=""
+    unreadRows:i32=0
     nextKey:str=""
     older:bool=false
     newer:bool=false
@@ -223,7 +225,7 @@ pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
         d.loaded=""
         d.posts.clear()
         d.depths.clear()
-        d.seen=""
+        d.unreadRows=0
         d.older=false
         d.found=""
         d.newer=false
@@ -352,12 +354,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
     d.pinned=Chat.number(7)==1
     if motion!=0 {d.paging=false}
     if motion==3 {d.rooms[k].offset=0}
-    let unseen=read(mut d.buffer,3)
-    if unseen.is_empty() {d.seen=""}
-    if !d.shared && !d.pinned && d.rooms[k].access<2 && !unseen.is_empty() && d.seen!=unseen && Chat.active()==1 && d.box==0 && !d.drawer && d.rooms[k].offset==0 {
-        let key=d.key.clone()
-        if command(mut d,13,key,unseen,"") {d.seen=unseen.clone()}
-    }
+    d.unreadRows=0
     let fresh:Vec<Letter>=[]
     let anchor:u64=0
     let w=content_width(d,Win.width())
@@ -372,12 +369,15 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
     let valid=d.older || d.newer || (d.rooms[k].reply.is_empty() && d.rooms[k].edit.is_empty())
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
+        let layout=Chat.number(6)
         let p=Letter {id:read(mut d.buffer,0),name:read(mut d.buffer,1),stamp:read(mut d.buffer,2),
             body:read(mut d.buffer,3),quote:read(mut d.buffer,4),status:read(mut d.buffer,5),reactions:read(mut d.buffer,6),
             tile:read(mut d.buffer,7),subtitle:read(mut d.buffer,8),card:Chat.number(5),
-            date:read(mut d.buffer,9),run:Chat.number(6),reactionsMine:Chat.number(7),
+            date:read(mut d.buffer,9),run:layout%4,unread:layout%8>=4,divider:layout>=8,reactionsMine:Chat.number(7),
             side:Chat.number(0),edit:Chat.number(1)==1,remove:Chat.number(2)==1,hearts:Chat.number(3),reacted:Chat.number(4)==1}
         if p.card!=0 {p.link=p.body.clone();p.body=""}
+        if p.unread {d.unreadRows+=1}
+        if motion==5 && p.divider {keep=j+1}
         if p.id==old {anchor=j+1}
         if p.id==pin {keep=j+1}
         if p.id==d.rooms[k].reply || p.id==d.rooms[k].edit {valid=p.side!=2}
@@ -402,7 +402,11 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
         d.depths.clear()
     }
     d.posts=move fresh
-    if motion==4 && keep>0 {
+    if motion==5 && keep>0 {
+        let depth=measure_history(mut d,w,d.posts.len()-keep+1,1000000000)
+        let height=history_bottom(d,d.rooms[k],Win.height())-59
+        d.rooms[k].offset=larger(0,depth-height+24)
+    } else if motion==4 && keep>0 {
         position_hit(mut d,k,keep-1)
     } else if page {
         if keep>0 {
@@ -620,6 +624,11 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==24 {switch_identity(mut d)}
         else if kind==25 {history_results(mut d)}
         else if kind==26 {permissions_update(mut d)}
+        else if kind==27 {
+            let key=read(mut d.buffer,0)
+            let i=locate(d,key)
+            if i<d.rooms.len() {d.rooms[i].unread=Chat.number(0)}
+        }
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()
