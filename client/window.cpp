@@ -226,8 +226,8 @@ static __declspec(noinline) void putParagraph(const char*s,size_t len){
 }
 FN void vena_put(const char*s,size_t len){
  if(edit==paragraph){putParagraph(s,len);return;}
- wchar_t str[4098];wide(s,len,str,4098);SetWindowTextW(edit,str);
- SendMessage(edit,EM_SETSEL,-1,-1);
+ wchar_t str[4098];int n=wide(s,len,str,4098);SetWindowTextW(edit,str);
+ SendMessage(edit,EM_SETSEL,n,n);
 }
 FN void vena_focus(){if(!headless)SetFocus(edit);}
 // A list-only wheel event can reuse the rest of the previously painted DIB.
@@ -315,7 +315,43 @@ FN void vena_cue(const char* s,size_t n,int color){
     InvalidateRect(edit,nullptr,TRUE);
  }
 }
+// Use the native UTF-16 selection. Never replace a highlighted range, a
+// partial word to the right of the caret, or the middle of an email address.
+static bool mentionRange(HWND h,wchar_t (&text)[4098],int& start,int& end,int& length){
+ DWORD a=0,b=0;
+ SendMessageW(h,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
+ if(!a||a!=b)return false;
+ length=GetWindowTextW(h,text,4098);
+ if(a>(DWORD)length||(a<(DWORD)length&&text[a]>32))return false;
+ start=end=(int)a;
+ while(start>0&&text[start-1]>32)--start;
+ return text[start]==L'@'&&end-start<=401&&!wcschr(L".,!?;:،؟。！？，",text[end-1]);
+}
+FN int vena_mention_query(char* dst,size_t cap){
+ wchar_t text[4098];int start,end,length;
+ if(focusMode!=137||!mentionRange(edit,text,start,end,length))return -1;
+ int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text+start,end-start,dst,(int)cap,nullptr,nullptr);
+ return n>0?n:-1;
+}
+FN int vena_mention_insert(const char* s,size_t len){
+ wchar_t text[4098],value[412];int start,end,length;
+ if(focusMode!=137||!mentionRange(edit,text,start,end,length)||len>403)return 0;
+ int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,(int)len,value,408);
+ if(n<2||value[0]!=L'@')return 0;
+ if(end==length)value[n++]=L' ';
+ if(length-end+start+n>VENA_LIMIT)return 0;
+ value[n]=0;
+ SendMessageW(edit,EM_SETSEL,start,end);
+ SendMessageW(edit,EM_REPLACESEL,TRUE,(LPARAM)value);
+ if(end<length)SendMessageW(edit,EM_SETSEL,start+n+1,start+n+1);
+ return 1;
+}
 static LRESULT CALLBACK textProc(HWND h,UINT msg,WPARAM a,LPARAM b){
+ if(focusMode==137){
+   if(msg==WM_KEYDOWN&&a==VK_TAB){queued=1504;return 0;}
+   if(msg==WM_CHAR&&a==9)return 0;
+   if(msg==WM_LBUTTONUP||(msg==WM_KEYUP&&(a==VK_HOME||a==VK_END||a==VK_LEFT||a==VK_RIGHT)))dirty=1;
+ }
  if(focusMode>=134&&focusMode<=136){
    if(msg==WM_KEYDOWN&&a==VK_TAB){queued=GetKeyState(VK_SHIFT)<0?1339:1338;return 0;}
    if(msg==WM_KEYDOWN&&a==VK_RETURN&&GetKeyState(VK_CONTROL)<0){queued=1340;return 0;}
@@ -395,7 +431,13 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM a,LPARAM b){
      // The native editor repaints its own glyphs. Only invalidate the surrounding
      // window for search results or when the Send button has to change state.
      bool hasText=GetWindowTextLengthW((HWND)b)>0;
-     if(focusMode==132){
+     if(focusMode==137){
+        static bool suggesting=false;
+        wchar_t text[4098]={};int start,end,length;
+        bool now=mentionRange((HWND)b,text,start,end,length)||text[0]=='/';
+        if(now||suggesting||hasText!=hadText)dirty=1;
+        suggesting=now;
+     }else if(focusMode==132){
         // Only slash queries change suggestions. Ordinary typing still
         // relies on the native control to paint its own text.
         static bool slash=false;

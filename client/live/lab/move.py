@@ -27,7 +27,7 @@ guard = sys.argv[-1] in ("--guard-network", "--guard-actions-network")
 files = sys.argv[-1] == "--files-network"
 read_bench = sys.argv[-1] == "--read-bench"
 people = guard or files or sys.argv[-1] in (
-    "--people", "--profiles", "--history", "--people-network", "--members-network", "--bulk-network",
+    "--people", "--profiles", "--history", "--people-network", "--members-network", "--bulk-network", "--mentions-network",
     "--admission-network", "--unread-network", "--channels-network", "--list-bench", "--scroll-bench",
 )
 if len(sys.argv) != 4 + int(people or read_bench):
@@ -98,6 +98,8 @@ def build(root):
                 "share.blood",
                 "commands.hpp",
                 "commands.blood",
+                "mentions.hpp",
+                "mentions.blood",
                 "group_menu.hpp",
                 "group_menu.blood",
                 "connect.hpp",
@@ -173,6 +175,9 @@ def test_people(root):
         cases = [("admission", ["--network", "--admission"])]
     if sys.argv[-1] == "--bulk-network":
         cases = [("bulk", ["--network", "--bulk"]), ("bulk-small", ["--network", "--bulk", "--narrow", "--light"])]
+    if sys.argv[-1] == "--mentions-network":
+        cases = [("mention", ["--network", "--bulk", "--mentions"]),
+                 ("mention-small", ["--network", "--bulk", "--mentions", "--narrow", "--light"])]
     if sys.argv[-1] == "--unread-network":
         cases = [("unread", ["--network", "--unread"])]
     if sys.argv[-1] == "--channels-network":

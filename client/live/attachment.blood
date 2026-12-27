@@ -50,7 +50,8 @@ pub fn attachment_input(mut d:Desk,id:i32) needs { Win,Chat } {
             return
         }
         let caption=d.field.trim()
-        submit(mut d,81,key,caption,ticket)
+        let item=with_bindings(ticket,d.rooms[i].bindings)
+        submit(mut d,81,key,caption,item)
     } else if d.box==83 && d.attachment.revoke {
         let item=d.target.clone()
         submit(mut d,84,key,ticket,item)

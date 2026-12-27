@@ -2,6 +2,7 @@
 namespace vena
 
 pub fn popup(mut d:Desk,box:i32) needs { Win } {
+    d.mention=MentionPicker {}
     let _=Win.paragraph(0)
     d.findReady=false
     d.drawer=false
@@ -71,7 +72,8 @@ priv fn search_pick(mut d:Desk,pos:i32) needs { Win,Chat } {
     }
 }
 priv fn reset_edit(mut r:Channel) needs { Win } {
-    if !r.edit.is_empty() {r.draft=r.prior.clone();put(r.draft)}
+    if !r.edit.is_empty() {r.draft=r.prior.clone();r.bindings=r.priorBindings.clone();put(r.draft)}
+    r.priorBindings=""
     r.prior=""
     r.reply=""
     r.quote=""
@@ -120,6 +122,9 @@ priv fn interact(mut d:Desk,id:i32,i:u64) needs { Win,Chat } {
         reset_edit(mut d.rooms[i])
         let prior=d.rooms[i].draft.clone()
         d.rooms[i].prior=move prior
+        let tags=d.rooms[i].bindings.clone()
+        d.rooms[i].priorBindings=move tags
+        d.rooms[i].bindings=""
         d.rooms[i].edit=msg.clone()
         d.rooms[i].draft=d.posts[idx].body.clone()
         put(d.rooms[i].draft)
@@ -169,6 +174,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     // The native password control passes credentials directly to the worker.
     if d.phase!=1 || d.box<19 {remember(mut d)}
     if Win.width()>=765 {d.drawer=false}
+    sync_mention(mut d)
     if id==60 {drain(mut d);return}
     if d.waiting>=107 && d.waiting<=109 {return}
     if id==1 || id==99 {return}
@@ -208,6 +214,9 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.box>=114 && d.box<=116 {group_menu_input(mut d,id);return}
     let i=selected(d)
     let key=d.key.clone()
+    if i<d.rooms.len() && !(d.panel && floating(Win.width())) && choosing_mention(d,d.rooms[i]) &&
+        mention_input(mut d,i,id) {return}
+    if id>=1500 && id<=1504 {return}
     if i<d.rooms.len() && !(d.panel && floating(Win.width())) && choosing_shortcut(d,d.rooms[i]) &&
         shortcut_input(mut d,i,id) {return}
     if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=38 && d.box!=46 && d.box!=50 && d.box!=53 && d.box!=84 && d.box!=85 && d.box!=105 &&
@@ -368,15 +377,18 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
             if text.is_empty() {return}
             let edit=d.rooms[i].edit.clone()
             let reply=d.rooms[i].reply.clone()
+            let tags=d.rooms[i].bindings.clone()
             if edit.is_empty() {
-                submit(mut d,5,key,text,reply)
+                submit(mut d,5,key,text,with_bindings(reply,tags))
                 // Keep the exact submitted text separately while the next draft is typed.
                 if d.waiting==5 {
+                    d.sentBindings=move tags
+                    d.rooms[i].bindings=""
                     d.rooms[i].draft=""
                     put("")
                     Win.focus()
                 }
-            } else {submit(mut d,7,key,text,edit)}
+            } else {submit(mut d,7,key,text,with_bindings(edit,tags))}
         }
     }
 }
@@ -386,7 +398,8 @@ pub fn read_visible(mut d:Desk,focused:bool) needs { Win,Chat } {
     if !focused || d.shared || d.phase!=2 || d.box!=0 || d.drawer || d.unreadRows==0 ||
        d.loaded!=d.key || (d.panel && floating(Win.width())) {return}
     let room=selected(d)
-    if room>=d.rooms.len() || d.rooms[room].access>=2 || choosing_shortcut(d,d.rooms[room]) {return}
+    if room>=d.rooms.len() || d.rooms[room].access>=2 || choosing_shortcut(d,d.rooms[room]) ||
+       choosing_mention(d,d.rooms[room]) {return}
     let offset=d.rooms[room].offset
     let bottom=history_bottom(d,d.rooms[room],Win.height())
     let edge=bottom+offset

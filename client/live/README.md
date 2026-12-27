@@ -144,6 +144,12 @@ When a different build is available on the server, stop and back up the service 
 - **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.
 - In Personal, visible messages in a focused chat can be marked read as you scroll, including older pages. Jumping past unseen posts can leave an unread badge. Reopen the chat to find them. SimpleX settings can allow receipts. The view is read-only when your group role prevents posting.
 
+### Mention a member
+
+In a regular group, type **@** and part of a name. Click a member or use the arrows and **Enter** or **Tab**. Review the draft before sending. **Esc** keeps the text without selecting anyone.
+
+Choose members before attaching a file to include them in its caption. Vena checks the chosen identities again before sending. Messages that mention you have a colored edge. The chat list shows unread mentions.
+
 ### Slash commands
 
 Type **/** in the message box or choose **+ → Commands** in an empty draft. The list only appears when a group or contact offers commands. Type part of a command or its label to narrow the list. Use the arrow keys and **Enter**, or click a suggestion, to insert it.
@@ -219,6 +225,8 @@ Use `--members-network` for [member contacts](RESULTS.md#member-contacts) in bot
 Use `--admission-network` for [owner approval](RESULTS.md#group-permissions) over real relays. A disposable second profile follows the lab group link and checks its role after admission.
 
 Use `--bulk-network` for [multi-member actions](RESULTS.md#starting-roles-and-removal). Each run creates one temporary owner and two temporary members over real relays. The group and all actions stay within that fixture.
+
+Use `--mentions-network` to check [mentions](RESULTS.md#group-mentions) between three temporary profiles, including a generated file with a caption.
 
 Use `--files-network` for [file transfers](RESULTS.md#file-transfers) between two disposable profiles. The lab supplies its own paths and sends random bytes over real relays.
 

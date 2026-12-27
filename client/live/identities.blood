@@ -18,6 +18,8 @@ pub struct SavedDraft {
     key:str
     body:str
     prior:str
+    bindings:str
+    priorBindings:str
     edit:str
     reply:str
     quote:str
@@ -30,6 +32,7 @@ priv fn retained(d:Desk,skip:str) -> Vec<SavedDraft> {
         let p=d.saved[i]
         if p.slot==skip {continue}
         out.push(SavedDraft {slot:p.slot.clone(),key:p.key.clone(),body:p.body.clone(),
+            bindings:p.bindings.clone(),priorBindings:p.priorBindings.clone(),
             prior:p.prior.clone(),edit:p.edit.clone(),reply:p.reply.clone(),quote:p.quote.clone()})
     }
     out
@@ -42,6 +45,8 @@ pub fn restore_composers(mut d:Desk) {
         if j>=d.rooms.len() {continue}
         d.rooms[j].draft=p.body.clone()
         d.rooms[j].prior=p.prior.clone()
+        d.rooms[j].bindings=p.bindings.clone()
+        d.rooms[j].priorBindings=p.priorBindings.clone()
         d.rooms[j].edit=p.edit.clone()
         d.rooms[j].reply=p.reply.clone()
         d.rooms[j].quote=p.quote.clone()
@@ -56,6 +61,7 @@ pub fn switch_identity(mut d:Desk) needs { Win,Chat } {
         let r=d.rooms[i]
         if r.draft.is_empty() && r.reply.is_empty() && r.edit.is_empty() {continue}
         saved.push(SavedDraft {slot:d.slot.clone(),key:r.key.clone(),body:r.draft.clone(),
+            bindings:r.bindings.clone(),priorBindings:r.priorBindings.clone(),
             prior:r.prior.clone(),edit:r.edit.clone(),reply:r.reply.clone(),quote:r.quote.clone()})
     }
     let light=d.light

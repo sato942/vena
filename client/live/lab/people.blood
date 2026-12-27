@@ -1580,6 +1580,110 @@ priv fn bulk_select(mut d:Desk) -> bool needs { Win,Chat,Lab } {
     dispatch(mut d,1405)
     d.box==141 && d.batch.review.len()==2
 }
+priv fn wait_mentions(mut d:Desk) -> bool needs { Win,Chat,Lab } {
+    for j in 0..900 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if !d.mention.loading {break}
+    }
+    frame(mut d)
+    !d.mention.loading && !d.mention.unavailable
+}
+priv fn mentions_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,7)
+    frame(mut d)
+    put("sample@cedar")
+    dispatch(mut d,1)
+    if !d.mention.query.is_empty() {return 40}
+    put("Hi ")
+    if Lab.sample(0,47)!=1 {return 66}
+    dispatch(mut d,1)
+    if d.mention.query!="@" {return 41}
+    if !wait_mentions(mut d) {return 63}
+    if d.mention.matches.len()!=2 {return if d.mention.rows.is_empty() {64} else {65}}
+    dispatch(mut d,25)
+    if d.mention.choice!=1 {return 42}
+    let request=d.mention.request.clone()
+    frame(mut d)
+    let _=Lab.step(315)
+    dispatch(mut d,2)
+    if !d.mention.hidden {return 43}
+    put("Hi @ce there")
+    let _=Lab.sample(0,46)
+    dispatch(mut d,1)
+    frame(mut d)
+    if request!=d.mention.request || d.mention.matches.len()!=1 || Win.click(1500,0)!=1500 {return 44}
+    dispatch(mut d,1500)
+    if input()!="Hi @Cedar there" || d.waiting!=0 || !d.mention.query.is_empty() {return 45}
+    let good=d.rooms[selected(d)].bindings.clone()
+    if good.len()!=71 {return 46}
+    let i=selected(d)
+    d.rooms[i].bindings="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@Cedar\n"
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if !d.info.starts_with("Mention changed") || input()!="Hi @Cedar there" {return 47}
+    let room=selected(d)
+    d.rooms[room].bindings=good.clone()
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.waiting!=0 || !input().is_empty() || !d.rooms[selected(d)].bindings.is_empty() {return 48}
+    let received=Lab.peer(30)
+    if received!=1 {return if received==2 {50} else {49}}
+    drain(mut d)
+    if d.posts.is_empty() {return 51}
+    let idx=d.posts.len()-1
+    if d.posts[idx].body!="Hi @Cedar there" {return 52}
+    put("Next @li")
+    dispatch(mut d,1)
+    if !wait_mentions(mut d) || d.mention.matches.len()!=1 {return 53}
+    let tab=Lab.sample(0,48)
+    if tab!=1504 {return 67}
+    dispatch(mut d,tab)
+    if input()!="Next @Linden " {return 54}
+    dispatch(mut d,30000+idx.to_i32())
+    if input()!="Hi @Cedar there" || !d.rooms[selected(d)].bindings.is_empty() {return 55}
+    put("Welcome @Cedar!")
+    dispatch(mut d,3)
+    if !d.mention.query.is_empty() {return 68}
+    wait_update(mut d)
+    if input()!="Next @Linden " || d.rooms[selected(d)].bindings.is_empty() {return 56}
+    if Lab.peer(31)!=1 {return 57}
+    put("Plain @Cedar text")
+    dispatch(mut d,1)
+    if !d.rooms[selected(d)].bindings.is_empty() {return 58}
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if Lab.peer(32)!=1 {return 59}
+    if Lab.peer(33)!=1 {return 60}
+    for j in 0..1800 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if !d.posts.is_empty() && d.posts[d.posts.len()-1].body=="Thanks @Rowan!" {break}
+    }
+    if d.posts.is_empty() || !d.posts[d.posts.len()-1].mentioned || d.rooms[selected(d)].mentions!=1 {return 61}
+    frame(mut d)
+    let _=Lab.step(316)
+    read_visible(mut d,true)
+    for j in 0..500 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.rooms[selected(d)].mentions==0 {break}
+    }
+    if d.rooms[selected(d)].mentions!=0 {return 62}
+    put("File for @ce")
+    dispatch(mut d,1)
+    if !wait_mentions(mut d) || d.mention.matches.len()!=1 {return 69}
+    dispatch(mut d,3)
+    if input()!="File for @Cedar " || d.waiting!=0 {return 70}
+    dispatch(mut d,78)
+    wait_update(mut d)
+    if d.box!=81 || d.field!="File for @Cedar " {return 71}
+    dispatch(mut d,920)
+    wait_update(mut d)
+    if d.box!=0 || !d.rooms[selected(d)].bindings.is_empty() {return 72}
+    if Lab.peer(34)!=1 {return 73}
+    0
+}
 priv fn bulk_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if !profile_room(mut d) {return 4}
     dispatch(mut d,17)
@@ -1600,6 +1704,7 @@ priv fn bulk_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     if !d.multiReady || d.people.len()!=3 || d.people[0].access!=6 {return 8}
     if d.people[1].role!="member" || d.people[2].role!="member" {return 9}
+    if Lab.sample(0,45)==1 {return mentions_flow(mut d)}
     frame(mut d)
     let _=Lab.step(300)
     if Win.click(1400,0)!=1400 {return 10}

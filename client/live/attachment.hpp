@@ -147,7 +147,7 @@ static bool sendUpload(const Job& job){
  if(fileBusy)return reject("A file is being prepared.");
  if(fileWorker.joinable())fileWorker.join();
  fileBusy=true;
- fileWorker=std::thread([](PendingFile file,string caption){
+ fileWorker=std::thread([](PendingFile file,string caption,string bindings){
     auto fail=[&](string why){fileBusy=false;notice(6,std::move(why),81,file.ref);};
     OpenFileRef input;
     if(!diskFile(file.source)||!input.open(file.source)||!input.matches(file.info))
@@ -165,28 +165,37 @@ static bool sendUpload(const Job& job){
     if(stopping||payload.empty()){
        DeleteFileW(tmp.c_str());return fail("Could not prepare the encrypted copy.");
     }
-    string msg="{\"msgContent\":{\"type\":\"file\",\"text\":"+json(caption)+"},\"mentions\":{}";
+    string msg="{\"msgContent\":{\"type\":\"file\",\"text\":"+json(caption)+"}";
     if(!file.quote.empty())msg+=",\"quotedItemId\":"+file.quote;
-    msg+=",\"fileSource\":{\"filePath\":"+json(utf(file.name))+",\"cryptoArgs\":"+payload+"}}";
+    msg+=",\"fileSource\":{\"filePath\":"+json(utf(file.name))+",\"cryptoArgs\":"+payload+"}";
     eraseSecret(payload);
     {
        std::lock_guard<std::mutex> guard(lock);
        if(stopping){DeleteFileW(tmp.c_str());fileBusy=false;return;}
-       jobs.push_back({86,file.ref,std::move(msg),utf(file.name),tmp});
+       jobs.push_back({86,file.ref,std::move(msg),utf(file.name),tmp,std::move(bindings)});
        cv.notify_one();
     }
- },std::move(pendingFile),job.body);
+ },std::move(pendingFile),job.body,job.bindings);
  pendingFile={};return false;
 }
 static bool postUpload(const Job& job){
  fileBusy=false;
  auto reject=[&](string why){notice(6,why,81,job.ref);return false;};
+ string names="{}";
+ if(!job.bindings.empty()){
+    auto body=job.body+"}";
+    auto doc=yyjson_read(body.data(),body.size(),0);
+    auto caption=doc?get(yyjson_doc_get_root(doc),"msgContent"):nullptr;
+    bool ok=caption&&mentions::encode(job.ref,field(caption,"text"),job.bindings,"",names);
+    yyjson_doc_free(doc);
+    if(!ok){DeleteFileW(job.path.c_str());return reject(mentions::retry);}
+ }
  wstring name;
  if(stopping||selected!=job.ref||!plainName(job.item,name)||!realEntry(managedFiles,true)||
     !MoveFileExW(job.path.c_str(),(managedFiles+L"\\"+name).c_str(),MOVEFILE_WRITE_THROUGH)){
     DeleteFileW(job.path.c_str());return reject("File not sent. Choose it again.");
  }
- string commandText="/_send "+job.ref+" json ["+job.body+"]";
+ string commandText="/_send "+job.ref+" json ["+job.body+",\"mentions\":"+names+"}]";
  Answer sent(commandText);eraseSecret(commandText);
  if(sent.tag!="newChatItems"||!yyjson_arr_size(get(sent.result,"chatItems"))){
     // If the response was lost the core may still own the encrypted file.

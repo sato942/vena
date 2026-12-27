@@ -90,7 +90,7 @@ static string shortTime(const string& s,MessageTime* stamp=nullptr){
 // The UI gets immutable snapshots, never pointers into the engine or its JSON.
 struct Row {string text[10];int num[9]={};};
 struct Event {int kind; Row head;std::vector<Row> rows;std::vector<BYTE> image;};
-struct Job {int op;string ref,body,item;wstring path;};
+struct Job {int op;string ref,body,item;wstring path;string bindings;};
 static std::deque<Job> jobs;
 static std::deque<int> pictureQueue;
 static std::deque<Event> updates;
@@ -167,6 +167,7 @@ static bool databaseKey(char (&secret)[65]){
  SecureZeroMemory(key,sizeof key);return true;
 }
 static void (*releaseResult)(void*);
+static char* (*parseMarkdown)(const char*);
 static char* (*command)(void*,const char*);
 static char* (*receive)(void*,int);
 static char* (*closeStore)(void*);
@@ -184,6 +185,7 @@ static bool init(){
  auto boot=(void(*)(int*,char***))GetProcAddress(dll,"hs_init_with_rtsopts");
  openStore=(decltype(openStore))GetProcAddress(dll,"chat_migrate_init");
  command=(decltype(command))GetProcAddress(dll,"chat_send_cmd");
+ parseMarkdown=(decltype(parseMarkdown))GetProcAddress(dll,"chat_parse_markdown");
  receive=(decltype(receive))GetProcAddress(dll,"chat_recv_msg_wait");
  closeStore=(decltype(closeStore))GetProcAddress(dll,"chat_close_store");
  encryptFile=(decltype(encryptFile))GetProcAddress(dll,"chat_encrypt_file");
@@ -351,6 +353,7 @@ static bool chats(){
    auto row=describe(get(entry,"chatInfo"),true);
    if(row.text[0].empty())continue;
    row.num[1]=(int)yyjson_get_uint(get(get(entry,"chatStats"),"unreadCount"));
+   row.num[7]=(int)yyjson_get_uint(get(get(entry,"chatStats"),"unreadMentions"));
    out.rows.push_back(std::move(row));
  }
 #ifndef VENA_SHARED
@@ -377,8 +380,10 @@ static bool refreshUnread(const string& ref){
  if(!yyjson_is_uint(count)||!yyjson_is_uint(after)||yyjson_get_uint(after)>yyjson_get_uint(count)||
     yyjson_get_uint(count)>2147483647)return false;
  Event e{27};e.head.text[0]=ref;e.head.num[0]=(int)yyjson_get_uint(count);
+ e.head.num[1]=(int)yyjson_get_uint(get(get(chat,"chatStats"),"unreadMentions"));
  publish(std::move(e));return true;
 }
+#include "mentions.hpp"
 #include "attachment.hpp"
 #include "share.hpp"
 static const string symbols[]={"👍","👎","😀","😢","❤","🚀"};
@@ -568,6 +573,8 @@ static bool transcript(int motion=0,const string& hit={}){
    // The low two bits are the grouped message layout.
    if(unread)out.rows.back().num[6]|=4;
    if(boundary)out.rows.back().num[6]|=8;
+   if(direction=="groupRcv"&&out.rows.back().num[0]!=2&&flag(get(item,"meta"),"userMention"))
+      out.rows.back().num[6]|=16;
 #endif
  }
 #ifndef VENA_SHARED
@@ -698,6 +705,7 @@ static bool handle(const Job& job){
  if(op==12)return false;
  if(op!=3&&op!=5&&op!=9&&op!=14)return reject("Use SimpleX Desktop for this action.");
 #else
+ if(op==134)return mentions::list(job);
  if((op>=16&&op<=19)||op==131)return peopleAction(job);
  if((op>=40&&op<=51)||op==126)return accountAction(job);
  if(op==15||(op>=52&&op<=54))return inspectItem(job);
@@ -803,7 +811,11 @@ static bool handle(const Job& job){
  if(!id.empty()&&!digits(id))return reject("Message unavailable.");
  if(op==5||op==7){
     if(body.empty()||body.size()>12000)return reject("Shorten the message.");
-    string msg="{\"msgContent\":{\"type\":\"text\",\"text\":"+json(body)+"},\"mentions\":{}";
+    string names="{}";
+#ifndef VENA_SHARED
+    if(!mentions::encode(ref,body,job.bindings,op==7?id:"",names))return reject(mentions::retry);
+#endif
+    string msg="{\"msgContent\":{\"type\":\"text\",\"text\":"+json(body)+"},\"mentions\":"+names;
     if(op==5){
        if(!id.empty())msg+=",\"quotedItemId\":"+id;
        Answer send("/_send "+ref+" json ["+msg+"}]");
@@ -996,6 +1008,13 @@ FN int vena_request(int op,const char*ref,size_t rl,const char*body,size_t bl,co
 #endif
  if(op==3&&!sx::jobs.empty()&&sx::jobs.back().op==3)sx::jobs.pop_back();
  sx::jobs.push_back({op,std::string(ref,rl),std::string(body,bl),std::string(item,il)});
+#ifndef VENA_SHARED
+ if(op==5||op==7||op==81){
+    auto& job=sx::jobs.back();
+    auto pos=job.item.find('|');
+    if(pos!=std::string::npos){job.bindings=job.item.substr(pos+1);job.item.resize(pos);}
+ }
+#endif
  sx::cv.notify_one();return 1;
 }
 FN int vena_guard_pair(const char*ref,size_t len){

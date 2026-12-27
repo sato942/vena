@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct MentionChoice {
+    name:str
+    role:str
+    token:str
+    handle:str
+    avatar:i32
+}
+pub struct MentionPicker {
+    rows:Vec<MentionChoice>=Vec.new<MentionChoice>()
+    matches:Vec<u64>=Vec.new<u64>()
+    request:str=""
+    query:str=""
+    choice:i32=0
+    loading:bool=false
+    hidden:bool=false
+    unavailable:bool=false
+}
+// Each line holds a fixed-length identity ticket followed by its visible
+// @handle. Forget a selection when the handle leaves the draft. The worker
+// uses SimpleX formatting and fresh membership for the final decision.
+pub fn keep_bindings(tags:str,text:str,replace:str) -> str {
+    if text.is_empty() || tags.is_empty() {return ""}
+    let out=""
+    let start:u64=0
+    let bytes=std.bytes.of_str(tags)
+    for j in 0..tags.len() {
+        if tags.byte(j)!=10 {continue}
+        if j>start+65 {
+            let handle=std.text.from_utf8_slice(bytes[start+64..j]) catch {std.Malformed=>return tags.clone()}
+            if handle!=replace && !handle.is_empty() && fits(text,handle) {
+                let line=std.text.from_utf8_slice(bytes[start..j]) catch {std.Malformed=>return tags.clone()}
+                out="$out$line\n"
+            }
+        }
+        start=j+1
+    }
+    out
+}
+pub fn with_bindings(item:str,tags:str) -> str {
+    if tags.is_empty() {item.clone()} else {"$item|$tags"}
+}
+pub fn can_mention(d:Desk,r:Channel) -> bool {
+    !d.shared && !r.relay && r.access==0 && member(r.key) && r.key==d.loaded
+}
+pub fn choosing_mention(d:Desk,r:Channel) -> bool {
+    d.box==0 && !d.drawer && d.waiting==0 && !d.mention.hidden && !d.mention.query.is_empty() && can_mention(d,r)
+}
+priv fn filter_mentions(mut m:MentionPicker) {
+    m.matches.clear()
+    m.choice=0
+    if m.query.is_empty() {return}
+    let term=std.text.from_utf8_slice(std.bytes.of_str(m.query)[1..m.query.len()]) catch {std.Malformed=>m.query.clone()}
+    for j in 0..m.rows.len() {
+        if fits(m.rows[j].name,term) {m.matches.push(j)}
+    }
+}
+pub fn sync_mention(mut d:Desk) needs { Win,Chat } {
+    if d.shared || d.phase!=2 || d.box!=0 || d.drawer || d.waiting!=0 || (d.panel && floating(Win.width())) {return}
+    let i=selected(d)
+    if i>=d.rooms.len() || !can_mention(d,d.rooms[i]) {return}
+    if d.rooms[i].draft.is_empty() && d.mention.query.is_empty() {return}
+    let n=Chat.mention_query(mut d.buffer)
+    if n<1 {
+        if !d.mention.query.is_empty() {d.mention=MentionPicker {}}
+        return
+    }
+    let query=std.text.from_utf8_slice(d.buffer[0..n.to_u64()]) catch {std.Malformed=>return}
+    if query==d.mention.query {return}
+    if d.mention.query.is_empty() {
+        let key=d.key.clone()
+        d.mentionRequest+=1
+        let seq=d.mentionRequest
+        let request="$seq"
+        if !command(mut d,134,key,"",request) {return}
+        d.mention=MentionPicker {request:move request,loading:true}
+    }
+    d.mention.query=move query
+    d.mention.hidden=false
+    filter_mentions(mut d.mention)
+}
+pub fn mention_update(mut d:Desk) needs { Chat } {
+    if read(mut d.buffer,0)!=d.key || read(mut d.buffer,1)!=d.mention.request || !d.mention.loading {return}
+    d.mention.loading=false
+    d.mention.unavailable=Chat.number(0)==0
+    for j in 0..Chat.rows().to_u64() {
+        Chat.row(j.to_i32())
+        d.mention.rows.push(MentionChoice {name:read(mut d.buffer,0),token:read(mut d.buffer,1),
+            role:role_text(read(mut d.buffer,2)),handle:read(mut d.buffer,3),avatar:Chat.number(8)})
+    }
+    filter_mentions(mut d.mention)
+}
+pub fn mention_input(mut d:Desk,i:u64,id:i32) -> bool needs { Win,Chat } {
+    if id==2 {d.mention.hidden=true;return true}
+    let count=d.mention.matches.len().to_i32()
+    if id==4 && (Win.hover()<1500 || Win.hover()>1503) {return false}
+    if id==24 || id==25 || id==4 {
+        if count>0 {
+            let up=id==24 || (id==4 && Win.wheel()>0)
+            d.mention.choice=(d.mention.choice+(if up {count-1} else {1}))%count
+        }
+        return true
+    }
+    if id!=3 && (id<1500 || id>1504) {return false}
+    if d.mention.loading {return true}
+    if count==0 {d.mention.hidden=true;return true}
+    let pos=if id==3 || id==1504 {d.mention.choice} else {larger(0,d.mention.choice-3)+id-1500}
+    if pos>=count {return true}
+    let row=d.mention.rows[d.mention.matches[pos.to_u64()]]
+    let handle=row.handle.clone()
+    let token=row.token.clone()
+    if Chat.mention_insert(std.bytes.of_str(handle))==0 {
+        d.info="Make room for the mention."
+        return true
+    }
+    let text=buffered_input(mut d.buffer)
+    let keep=keep_bindings(d.rooms[i].bindings,text,handle)
+    d.rooms[i].draft=move text
+    d.rooms[i].bindings="$keep$token$handle\n"
+    d.mention=MentionPicker {}
+    d.info=""
+    Win.focus()
+    true
+}
+pub fn mention_menu(t:Paint,m:MentionPicker,bx:i32,by:i32,width:i32) needs { Win } {
+    let count=m.matches.len().to_i32()
+    let rows=smaller(4,count)
+    let first=larger(0,m.choice-3)
+    let height=40+rows*42
+    let y=by-height
+    let w=smaller(398,width)
+    Win.rect(bx-1,y-1,w+2,height+2,11,t.line)
+    Win.rect(bx,y,w,height,11,t.nav)
+    Win.hit(bx,y,w,height,99)
+    let title=if m.loading {"Finding members…"} else if m.unavailable {"Members unavailable"}
+        else if count==0 {"No matches  ·  Esc to dismiss"} else {"Mention  ·  Enter to insert"}
+    label(bx+14,y+8,w-(if count>4 {93} else {26}),113,t.soft,title)
+    let n=m.choice+1
+    if count>4 {label(bx+w-75,y+8,70,13,t.soft,"$n / $count")}
+    for j in 0..rows.to_u64() {
+        let pos=first+j.to_i32()
+        let id=1500+j.to_i32()
+        let row=m.rows[m.matches[pos.to_u64()]]
+        let top=y+34+42*j.to_i32()
+        if Win.hover()==id || pos==m.choice {
+            Win.rect(bx+6,top,w-12,40,7,if pos==m.choice {t.select} else {t.field})
+        }
+        profile_face(t,bx+14,top+5,30,row.name,false,row.avatar)
+        label(bx+54,top+8,w-152,115,t.ink,row.name)
+        label(bx+w-89,top+9,78,13,t.soft,row.role)
+        Win.hit(bx+6,top,w-12,40,id)
+    }
+}

@@ -123,6 +123,17 @@ FN int vena_sample(int count,int turn){
  if(count==0&&turn==17)return arg(L"--history")?1:0;
  if(count==0&&turn==28)return arg(L"--admission")?1:0;
  if(count==0&&turn==44)return arg(L"--bulk")?1:0;
+ if(count==0&&turn==45)return arg(L"--mentions")?1:0;
+ if(count==0&&turn==46){SendMessageW(edit,EM_SETSEL,6,6);return 1;}
+ if(count==0&&turn==47){
+    dirty=0;
+    SendMessageW(edit,WM_CHAR,L'@',1);
+    return dirty;
+ }
+ if(count==0&&turn==48){
+    SendMessageW(edit,WM_KEYDOWN,VK_TAB,1);
+    int cmd=queued;queued=0;return cmd;
+ }
  if(count==0&&turn==29)return arg(L"--unread")?1:0;
  if(count==0&&turn==30)return arg(L"--channels")?1:0;
  if(count==0&&turn==18){mouseX=W-80;mouseY=220;wheel=240;return 1;}
@@ -308,6 +319,39 @@ static int checkMemberContact(int step){
     auto result=readValue(get(yyjson_doc_get_root(doc),"result"));
     yyjson_doc_free(doc);return result;
  };
+ if((step>=30&&step<=32)||step==34){
+    string text=step==30?"Hi @Cedar there":step==31?"Welcome @Cedar!":step==34?"File for @Cedar":"Plain @Cedar text";
+    for(int j=0;j<160;j++){
+       auto state=value("/_get chat #1 count=30",[&](J r){
+          auto chat=get(r,"chat"),me=get(get(get(chat,"chatInfo"),"groupInfo"),"membership");
+          J row;size_t i,n;
+          yyjson_arr_foreach(get(chat,"chatItems"),i,n,row){
+             if(field(get(get(row,"content"),"msgContent"),"text")!=text)continue;
+             if(step==34&&type(get(get(row,"content"),"msgContent"))!="file")return string("wrong");
+             auto tags=get(row,"mentions"),recipient=get(tags,"Cedar");
+             bool ping=flag(get(row,"meta"),"userMention");
+             if(step==32)return string(!ping&&!yyjson_obj_size(tags)?"ok":"wrong");
+             return string(ping&&yyjson_obj_size(tags)==1&&field(me,"memberId")==field(recipient,"memberId")&&
+                number(me,"groupMemberId")==number(get(recipient,"memberRef"),"groupMemberId")?"ok":"wrong");
+          }
+          return string{};
+       });
+       if(!state.empty())return state=="ok"?1:2;
+       Sleep(125);
+    }
+    return 0;
+ }
+ if(step==33){
+    auto id=value("/_members #1",[](J r){
+       J p;size_t i,n;
+       yyjson_arr_foreach(get(get(r,"group"),"members"),i,n,p){
+          if(field(p,"localDisplayName")=="Rowan")return number(p,"groupMemberId");
+       }
+       return string{};
+    });
+    if(!digits(id))return 0;
+    return peerRequest("/_send #1 json [{\"msgContent\":{\"type\":\"text\",\"text\":\"Thanks @Rowan!\"},\"mentions\":{\"Rowan\":"+id+"}}]")=="newChatItems";
+ }
  if(step==27){
     for(int j=0;j<100;++j){
        auto label=value("/_members #1",[](J r){
@@ -446,6 +490,7 @@ FN int vena_peer(int step){
     "/_send #1 json [{\"msgContent\":{\"type\":\"text\",\"text\":\"Gallery news\"},\"mentions\":{}}]")=="newChatItems";
 #endif
  if(step==0)return 1;
+ if(step>=30&&step<=34&&arg(L"--mentions")&&peer&&firstPeer)return checkMemberContact(step);
  if(step==28&&arg(L"--bulk")&&peer&&!firstPeer){
     firstPeer=peer;peer=nullptr;step=1;
  }

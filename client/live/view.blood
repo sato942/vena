@@ -188,7 +188,10 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
         let unread=d.rooms[i].unread>0
         label(139,y+5,if unread {138} else {163},115,if unread || sel {t.ink} else {t.body},d.rooms[i].name)
         let draft= !d.rooms[i].draft.is_empty()
-        label(139,y+27,143,13,if draft {t.accent} else {t.soft},if draft {"Draft"} else if d.rooms[i].broadcast {"Channel"} else {role_text(d.rooms[i].role)})
+        let mentions=d.rooms[i].mentions
+        let detail=if draft {"Draft"} else if mentions==1 {"1 mention"} else if mentions>1 {"$mentions mentions"}
+            else if d.rooms[i].broadcast {"Channel"} else {role_text(d.rooms[i].role)}
+        label(139,y+27,143,13,if draft || mentions>0 {t.accent} else {t.soft},detail)
         if unread {badge(282,y+17,d.rooms[i].unread)}
         Win.hit(82,y,231,smaller(53,h-70-y),id)
         y+=step
@@ -244,6 +247,10 @@ priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,sha
     let id=Win.hover()
     let hover=over_post(i)
     if hover {Win.rect(x,base,w+96,y+h-base,0,t.hover)}
+    if p.mentioned {
+        if !hover {Win.rect(x,base,w+96,y+h-base,0,t.tint)}
+        Win.rect(x,base,3,y+h-base,0,t.accent)
+    }
     if top<b {Win.hit(x,top,w+96,smaller(y+h,b)-top,1000000+i)}
     let a=x+76
     let compact=p.run==1 || p.run==3
@@ -502,12 +509,13 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     if active {
         Win.cue(std.bytes.of_str(cue),t.soft)
         let commands=attach && !d.shortcuts.rows.is_empty()
-        Win.field(bx+18+gap,h-59,bw-84-gap,t.field,t.ink,if commands {132} else {1})
-        if commands && choosing_shortcut(d,r) {shortcut_menu(t,d.shortcuts,bx,bottom(r,h),bw)}
+        Win.field(bx+18+gap,h-59,bw-84-gap,t.field,t.ink,if can_mention(d,r) {137} else if commands {132} else {1})
+        if choosing_mention(d,r) {mention_menu(t,d.mention,bx,bottom(r,h),bw)}
+        else if commands && choosing_shortcut(d,r) {shortcut_menu(t,d.shortcuts,bx,bottom(r,h),bw)}
     }
     let ready= !r.draft.is_empty() && d.waiting==0
     Win.rect(w-65,h-64,35,35,10,if ready {0xce402c} else {t.select})
-    if active && choosing_shortcut(d,r) {mid(w-65,h-61,35,119,0xffffff,"↵")}
+    if active && (choosing_shortcut(d,r) || choosing_mention(d,r)) {mid(w-65,h-61,35,119,0xffffff,"↵")}
     else {icon((if ready {100} else {t.pen})+(if r.edit.is_empty() {9} else {22}),w-57,h-56,19)}
     Win.hit(w-65,h-64,35,35,3)
 }
