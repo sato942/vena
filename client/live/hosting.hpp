@@ -75,7 +75,41 @@ static bool operatorPipe(const string& login,const string& request,string& reply
 struct OperatorPlan {string login,service,ticket,body;bool restore=false;};
 static OperatorPlan reviewed;
 static bool hostService(const string& name){return name=="smp"||name=="xftp"||name=="guard";}
-static void hostingTask(Job job){
+// Compare complete addresses, including the server identity and password.
+// Only local digests cross the thread boundary. The SSH request carries no
+// information about the personal account or its server choices.
+using SavedServers=std::map<string,bool>;
+static bool readServerDigests(J groups,const string& kind,SavedServers& saved){
+ if(!yyjson_is_arr(groups)||(kind!="smp"&&kind!="xftp"))return false;
+ size_t i,n;J group;
+ yyjson_arr_foreach(groups,i,n,group){
+    auto provider=get(group,"operator"),list=get(group,kind=="smp"?"smpServers":"xftpServers");
+    if(!yyjson_is_arr(list)||(provider&&!yyjson_is_bool(get(provider,"enabled"))))return false;
+    size_t j,m;J row;
+    yyjson_arr_foreach(list,j,m,row){
+       if(!yyjson_is_bool(get(row,"deleted")))return false;
+       if(flag(row,"deleted"))continue;
+       auto addr=field(row,"server");
+       auto digest=reviewDigest(addr);
+       eraseSecret(addr);
+       if(digest.empty()||!yyjson_is_bool(get(row,"enabled")))return false;
+       saved[digest]|=(!provider||flag(provider,"enabled"))&&flag(row,"enabled");
+    }
+ }
+ return true;
+}
+static bool validHostedAddress(const string& kind,const string& endpoint,const string& addr){
+ if((kind!="smp"&&kind!="xftp")||endpoint.empty()||endpoint.size()>259||
+    endpoint.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:")!=string::npos)
+    return false;
+ auto prefix=kind+"://";
+ auto start=prefix.size(),pass=start+45,at=pass+48;
+ return addr.size()==at+1+endpoint.size()&&addr.compare(0,start,prefix)==0&&
+    addr.compare(start+43,2,"=:")==0&&addr[at]=='@'&&addr.compare(at+1,string::npos,endpoint)==0&&
+    addr.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_",start)==start+43&&
+    addr.find_first_not_of("0123456789abcdef",pass)==at;
+}
+static void hostingTask(Job job,SavedServers saved){
  Event e{15};auto& h=e.head;
  h.text[0]=job.ref;h.text[5]=job.item;h.num[0]=job.op;
  auto done=[&](string why=""){
@@ -94,7 +128,7 @@ static void hostingTask(Job job){
     if(reviewed.login!=job.ref||reviewed.service!=kind||reviewed.ticket.empty()||reviewed.ticket!=job.body)
        return done("Review this change again.");
     request=reviewed.body;
- }else if(op==77){
+ }else if(op==77||op==137){
     if(kind=="guard")return done("Guard uses separate sign-in.");
     request="{\"op\":\"address\""+service+"}";
  }else{
@@ -133,6 +167,7 @@ static void hostingTask(Job job){
  else if(job.ref=="check@lab.invalid"&&op==73&&kind=="xftp")
     reply=R"({"ok":true,"action":"start","target":"v7.2.1 / 886847ec4ff8","service":"xftp","name":"files.example.org","port":443,"quota":5,"staged":true,"recovery":true,"ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
  else if(job.ref!="operator@lab.invalid")return done("Check your SSH key and known host.");
+ else if(op==137&&kind=="smp")reply="{\"ok\":true,\"address\":"+json("smp://"+string(43,'A')+"=:"+string(48,'b')+"@chat.example.org")+"}";
  else if(op==70)reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"smp","name":"chat.example.org","state":"Listening","port":5223,"quota":0,"binding":"all","restarts":2},{"id":"guard","name":"127.0.0.1","port":18473,"state":"Responding","quota":0}]})";
  else if(op==71)reply=R"({"ok":true,"action":"install","service":"xftp","quota":5,"name":"files.example.org","ipv4":"192.0.2.5","port":443,"ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
  else if(op==133&&kind=="xftp"&&request.find("\"receipt\":\""+string(64,'a')+"\"")!=string::npos)
@@ -207,11 +242,18 @@ static void hostingTask(Job job){
        e.rows.push_back(std::move(r));
     }
     if(restoring&&!prepared)return done("Restore unconfirmed. Check the host before retrying.");
- }else if(op==77){
+ }else if(op==77||op==137){
     auto addr=field(data,"address");
-    if(addr.rfind(kind+"://",0)!=0||addr.size()>420||
-        addr.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.-_:/@=")!=string::npos){
-       eraseSecret(addr);return done("Check the private address.");
+    if(!validHostedAddress(kind,job.body,addr)){
+       eraseSecret(addr);return done("Server address changed. Refresh Hosting.");
+    }
+    if(op==137){
+       auto key=reviewDigest(addr);
+       eraseSecret(addr);
+       if(key.empty())return done("Could not compare addresses.");
+       auto found=saved.find(key);
+       h.num[1]=found==saved.end()?0:found->second?2:1;
+       return done();
     }
     h.text[6]=std::move(addr);
  }else{
@@ -252,6 +294,14 @@ static bool hostingRequest(const Job& job){
     e.head.num[0]=job.op;publish(std::move(e));return false;
  }
  if(hostingWorker.joinable())hostingWorker.join();
- hostingBusy=true;hostingWorker=std::thread(hostingTask,job);
+ SavedServers saved;
+ if(job.op==137){
+    Answer a("/_servers "+user);
+    if(a.tag!="userServers"||!sameUser(a)||!readServerDigests(get(a.result,"userServers"),job.item,saved)){
+       Event e{15};e.head.text[0]=job.ref;e.head.text[1]="Could not read this profile’s servers.";
+       e.head.num[0]=job.op;publish(std::move(e));return false;
+    }
+ }
+ hostingBusy=true;hostingWorker=std::thread(hostingTask,job,std::move(saved));
  return false;
 }

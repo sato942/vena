@@ -162,6 +162,8 @@ The lab supplies file paths in place of the Windows picker. It checks dispatch, 
 
 ## Hosting in Settings
 
+The private address check used simulated SSH replies with the real Personal core at four window sizes. The default profile had no match. A separate temporary build set a loopback SMP address on a disposable profile and the same check reported an enabled match. Isolated native calls read back exact loopback SMP and XFTP addresses on separate profiles. The fixture also checked disabled operators, disabled servers, deleted entries, changed passwords, wrong hosts and non-default ports. These checks never opened the clipboard and did not establish delivery or test a real SSH account.
+
 The Windows `--people` lab tested **Restore** at 1380 × 894, 850 × 630, 420 × 820 and 345 × 490. Back preserved the setup hostname. The UI rejected an invalid code and showed the recovered host, build, file count and quota for the accepted code. Enter did not apply the plan. The fixture reported a prepared Files service with **Start** as a separate action. The installed Guard service did not offer restoration. These checks used simulated operator replies. See the [Linux operator tests](../../hosting/README.md#verification) for actual storage and delivery.
 
 The recovery fixture displayed a stopped Files replacement, hid backup controls and showed the reminder to keep the original offline. Enter did not activate the service. The Windows fixture used simulated responses at 345 × 490 and 850 × 630. The [Debian cutover](../../hosting/README.md#verification) tested full activation independently.

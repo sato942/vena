@@ -119,6 +119,8 @@ Open **Settings → Hosting** to check a [prepared Linux server](../../hosting/R
 
 Choose [Checks](../../hosting/README.md#service-checks) on an installed service to see the port binding, restart count and any problem found. **Check host** beside one service opens its issue directly. Fix the setup on the host and choose **Refresh checks**.
 
+For a listening Messaging or Files server, open **Private address → Check this profile**. Vena compares the complete address with the servers saved for the named Personal profile. The check leaves your settings and clipboard alone. An enabled match still needs a separate delivery test. **Copy address** includes a password. Keep it private and clear the clipboard after use.
+
 To [back up a service](../../hosting/README.md#back-up-a-stopped-service), prepare a public encryption certificate on the host, stop the service and choose **Back up on host**. Verify the recipient fingerprint before creating the backup. Start the service separately. Copy the encrypted folder off the host and check recovery before relying on it.
 
 After the operator [prepares the recovered files](../../hosting/README.md#restore-on-a-replacement-host), open **Hosting** on the replacement host. Choose the uninstalled service, then **Restore**. Paste the offline review code, check the details and confirm. The service stays stopped until you confirm **Start**. Keep the original offline to prevent two copies of the same identity.

@@ -1609,7 +1609,7 @@ priv fn mentions_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,2)
     if !d.mention.hidden {return 43}
     put("Hi @ce there")
-    let _=Lab.sample(0,46)
+    let _=Lab.sample(0,52)
     dispatch(mut d,1)
     frame(mut d)
     if request!=d.mention.request || d.mention.matches.len()!=1 || Win.click(1500,0)!=1500 {return 44}
@@ -1791,7 +1791,7 @@ priv fn bulk_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     if !d.multiReady || d.people.len()!=3 || d.people[0].access!=6 {return 8}
     if d.people[1].role!="member" || d.people[2].role!="member" {return 9}
-    if Lab.sample(0,45)==1 {return mentions_flow(mut d)}
+    if Lab.sample(0,51)==1 {return mentions_flow(mut d)}
     frame(mut d)
     let _=Lab.step(300)
     if Win.click(1400,0)!=1400 {return 10}
@@ -1948,6 +1948,13 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,911)
     frame(mut d)
     let _=Lab.step(93)
+    if Lab.sample(0,50)!=1 || Win.click(1520,0)!=1520 || Win.click(914,0)!=914 {return 115}
+    dispatch(mut d,3)
+    if d.hosting.busy!=0 {return 116}
+    dispatch(mut d,1520)
+    wait_update(mut d)
+    let _=Lab.step(322)
+    if d.box!=75 || d.hosting.note!="No exact match in this profile." {return 117}
     dispatch(mut d,69)
     dispatch(mut d,69)
     dispatch(mut d,904)

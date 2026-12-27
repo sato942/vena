@@ -57,7 +57,13 @@ priv fn host_send(mut d:Desk,op:i32) needs { Win,Chat } {
     let domain=d.field.trim()
     let quota=d.hosting.limit
     let body=if op==71 && kind!="guard" {"$domain|$quota"} else if op==76 {d.hosting.ticket.clone()}
-        else if op==133 {domain.clone()} else {""}
+        else if op==133 {domain.clone()} else if op==77 || op==137 {
+            let row=hosted_item(d.hosting)
+            if row.status!="Listening" || kind=="guard" {return}
+            let name=row.name.clone()
+            let port=row.port.clone()
+            if (kind=="smp" && port=="5223") || (kind=="xftp" && port=="443") {name.clone()} else {"$name:$port"}
+        } else {""}
     if command(mut d,op,login,body,kind) {
         d.hosting.busy=op
         d.hosting.note=""
@@ -101,6 +107,11 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
             d.hosting.note=if latest.backup.is_empty() {"Check backups on the host."} else {"Backup saved on host. Service stays stopped."}
         }
         if op==76 && (d.hosting.op==112 || d.hosting.op==113 || d.hosting.op==133) {popup(mut d,72)}
+    } else if op==137 {
+        d.hosting.note=match Chat.number(1) {
+            2=>"Exact match · Enabled. Delivery untested.",
+            1=>"Exact match · Disabled in this profile.",
+            _=>"No exact match in this profile."}
     } else if op==77 {
         d.hosting.note=if Chat.copy_server()==1 {"Address copied. Keep it private."} else {"Could not copy. Keep Vena in focus."}
         d.box=72
@@ -167,7 +178,7 @@ pub fn hosting_input(mut d:Desk,id:i32) needs { Win,Chat } {
         if id==908 {host_send(mut d,73)}
         if id==909 {host_send(mut d,74)}
         if id==910 {host_send(mut d,75)}
-        if id==911 {popup(mut d,75)}
+        if id==911 && row.status=="Listening" && d.hosting.kind!="guard" {d.hosting.note="";popup(mut d,75)}
         if row.status=="Stopped" {
             if id==915 && !row.staged {host_send(mut d,78)}
             if id==916 && row.update {host_send(mut d,112)}
@@ -181,6 +192,7 @@ pub fn hosting_input(mut d:Desk,id:i32) needs { Win,Chat } {
         }
     } else if k==74 && id==913 {host_send(mut d,76)}
     else if k==75 && id==914 {host_send(mut d,77)}
+    else if k==75 && id==1520 {host_send(mut d,137)}
 }
 priv fn status_label(row:Hosted) -> str {
     if row.status.is_empty() {return "Set up"}
@@ -275,7 +287,7 @@ priv fn server_actions(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     } else {
         let help=if s.kind=="smp" {"Message delivery untested."} else {"File transfer untested."}
         if s.note.is_empty() {label(x,y+63,len,214,t.soft,help)}
-        if state=="Listening" {action(t,x,y+109,len,911,"Copy private address",true)}
+        if state=="Listening" {action(t,x,y+109,len,911,"Private address…",true)}
     }
     if row.update {label(x,y+167,len,14,t.accent,"Update available · Stop to review")}
     else if row.rollback {label(x,y+167,len,14,t.soft,"Stop to review rollback")}
@@ -349,7 +361,7 @@ pub fn hosting_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let s=d.hosting
     let k=d.box
     let bw=smaller(448,w-28)
-    let bh=if k==70 || k==75 {334} else {405}
+    let bh=if k==70 {334} else {405}
     let left=(w-bw)/2
     let x=left+22
     let y=(h-bh)/2
@@ -413,9 +425,15 @@ pub fn hosting_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     else if k==76 {host_checks(t,s,x,y,len)}
     else if k==75 {
         let row=hosted_item(s)
-        label(x,y+114,len,115,t.accent,row.name)
-        label(x,y+151,len,215,t.body,"The address includes the server password. Only share it with people you trust. Clear your clipboard after use.")
-        action(t,x,y+273,len,914,"Copy address",true)
+        label(x,y+99,len,115,t.accent,row.name)
+        let profile=d.profile.clone()
+        label(x,y+135,len,114,t.ink,"Personal · $profile")
+        action(t,x,y+164,len,1520,"Check this profile",false)
+        let help=if s.note.is_empty() {"Compare saved addresses without copying or changing them."} else {s.note.clone()}
+        label(x,y+213,len,214,if s.note.is_empty() {t.soft} else {t.accent},help)
+        Win.rect(x,y+266,len,1,0,t.line)
+        label(x,y+277,len,214,t.body,"The address includes a password. Share privately and clear the clipboard after use.")
+        action(t,x,y+344,len,914,"Copy address",true)
     }
     if !s.note.is_empty() && k!=74 && k!=75 && (k!=72 || hosted_item(s).status.is_empty()) {
         label(x,y+287,len,213,t.accent,s.note)

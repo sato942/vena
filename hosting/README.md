@@ -29,7 +29,9 @@ Keep the operator key private. Its holder can install and interrupt all three se
 1. Use the Windows OpenSSH client to verify the host key and set up key authentication for the operator. The preview requires the Windows system OpenSSH client, a known host on port 22 and an available public-key identity. It skips SSH configuration files, prompts, agent forwarding and port forwarding.
 2. In standalone Vena, open **Settings → Hosting**. Enter `operator@host` using the actual username and hostname. Choose **Check host**. This is read-only.
 3. Choose **Messaging**, **Files** or **Guard**. For Files, click **File limit** to cycle through the available quotas. Choose **Review setup** and check the host and network exposure. Only the final install button makes changes.
-4. Choose **Refresh** to check progress. Selecting an installed service shows its controls. **Copy private address** asks before placing a password on the Windows clipboard. Clear the clipboard after use.
+4. Choose **Refresh** to check progress. Selecting an installed service shows its controls. For a listening Messaging or Files server, open **Private address**. **Check this profile** compares the server address with the active Personal profile. **Copy address** places a password on the Windows clipboard. Clear the clipboard after use.
+
+The profile comparison runs locally. Only the service name goes to the operator with the address request. Matching requires the exact saved address, including the server fingerprint, password and host. An alternate address or explicit default port can differ even when it points to the same server. The enabled result checks both server and operator settings. It leaves the profile unchanged. Check delivery separately.
 
 Closing Settings forgets the selected login. It does not stop a service or cancel a change that has reached the server. Reconnect to check the outcome. No host connection runs at chat startup.
 

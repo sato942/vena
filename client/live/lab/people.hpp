@@ -123,9 +123,33 @@ FN int vena_sample(int count,int turn){
  if(count==0&&turn==17)return arg(L"--history")?1:0;
  if(count==0&&turn==28)return arg(L"--admission")?1:0;
  if(count==0&&turn==44)return arg(L"--bulk")?1:0;
- if(count==0&&turn==45)return arg(L"--mentions")?1:0;
+ if(count==0&&turn==51)return arg(L"--mentions")?1:0;
  if(count==0&&turn==49)return arg(L"--posts")?1:0;
- if(count==0&&turn==46){SendMessageW(edit,EM_SETSEL,6,6);return 1;}
+ if(count==0&&turn==50){
+    using namespace sx;
+    for(string kind:{"smp","xftp"}){
+       auto addr=kind+"://"+string(43,'A')+"=:"+string(48,'b')+"@chat.example.org";
+       if(!validHostedAddress(kind,"chat.example.org",addr)||validHostedAddress(kind,"other.example.org",addr)||
+          validHostedAddress(kind,"chat.example.org",addr+"/")||
+          !validHostedAddress(kind,"chat.example.org:5443",addr+":5443"))return 0;
+       auto list=kind=="smp"?"smpServers":"xftpServers";
+       for(int mode=0;mode<4;mode++){
+          string raw=string("[{\"operator\":{\"enabled\":")+(mode==1?"false":"true")+"},\""+list+
+             "\":[{\"enabled\":"+(mode==2?"false":"true")+",\"deleted\":"+(mode==3?"true":"false")+
+             ",\"server\":"+json(addr)+"}]}]";
+          auto doc=yyjson_read(raw.data(),raw.size(),0);
+          SavedServers saved;
+          bool ok=doc&&readServerDigests(yyjson_doc_get_root(doc),kind,saved);
+          yyjson_doc_free(doc);
+          auto changed=addr;
+          changed[changed.find('@')-1]='a';
+          if(!ok||saved.size()!=(mode==3?0:1)||saved.count(reviewDigest(changed)))return 0;
+          if(mode!=3&&(!saved.count(reviewDigest(addr))||saved.at(reviewDigest(addr))!=(mode==0)))return 0;
+       }
+    }
+    return 1;
+ }
+ if(count==0&&turn==52){SendMessageW(edit,EM_SETSEL,6,6);return 1;}
  if(count==0&&turn==47){
     dirty=0;
     SendMessageW(edit,WM_CHAR,L'@',1);
