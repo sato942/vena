@@ -16,6 +16,7 @@
 !rook_access.py
 !room_access.py
 !room_rules.py
+!room_members.py
 !rules.py
 !web/
 !web/*.html

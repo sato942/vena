@@ -11,6 +11,7 @@ RUN install -d -m 0700 -o rook -g rook /data
 COPY *.py LICENSE ./
 COPY web/ ./web/
 USER 10001:10001
+RUN python app.py --check-runtime
 EXPOSE 18473
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:18473/health', timeout=3).close()"]
 ENTRYPOINT ["python","app.py","--headless"]
