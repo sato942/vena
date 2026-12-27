@@ -240,6 +240,7 @@ static HistoryLookup lookup;
 #include "people.hpp"
 #include "permissions.hpp"
 #include "account.hpp"
+#include "commands.hpp"
 static bool membersChanged=false;
 #include "migration.hpp"
 #ifdef VENA_CHANNEL_LAB
@@ -571,6 +572,7 @@ static bool transcript(int motion=0,const string& hit={}){
  if(motion==4&&std::none_of(out.rows.begin(),out.rows.end(),
     [&](const Row& r){return r.text[0]==center&&r.num[0]!=2;}))return false;
  history=std::move(window);
+ shortcuts::append(out,ci);
 #endif
  publish(std::move(out));return true;
 }

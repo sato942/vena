@@ -125,7 +125,7 @@ When a different build is available on the server, stop and back up the service 
 
 ## Conversations
 
-- Press **Enter** to send. A message can be queued before the recipient is reachable. The status beside your name comes from the SimpleX engine. A receipt is not proof someone read the text.
+- Press **Enter** to send a message. If [command suggestions](#slash-commands) are open, Enter inserts the selected command first. A message can be queued before the recipient is reachable. The status beside your name comes from the SimpleX engine. A receipt is not proof someone read the text.
 - Nearby messages from the same sender share a header. Hover over a grouped message to see its time and actions. Date dividers use your local time.
 - Hover to reply, toggle a heart or edit your own text. Right-click a message or choose **…** to react, copy text or open **Message details**. A highlighted reaction is yours. Select it again to remove it.
 - **Shift F10** opens the menu for the latest available message. Use the arrow keys and **Enter** for the menu actions. **Esc** closes it and keeps your draft.
@@ -141,6 +141,12 @@ When a different build is available on the server, stop and back up the service 
 - Switching conversations preserves drafts during the session. Closing the application discards unsent drafts.
 - **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.
 - In Personal, visible messages in a focused chat can be marked read as you scroll, including older pages. Jumping past unseen posts can leave an unread badge. Reopen the chat to find them. SimpleX settings can allow receipts. The view is read-only when your group role prevents posting.
+
+### Slash commands
+
+Type **/** in the message box or choose **+ → Commands** in an empty draft. The list only appears when a group or contact offers commands. Type part of a command or its label to narrow the list. Use the arrow keys and **Enter**, or click a suggestion, to insert it.
+
+Review the text and replace any hints such as `<question>`. Press **Enter** again to send. **Esc** hides suggestions and keeps what you typed. A command is a normal message visible to the chat. A bot needs to be present and configured to answer it.
 
 ### Chat details
 

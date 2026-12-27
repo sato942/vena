@@ -390,7 +390,15 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM a,LPARAM b){
      // The native editor repaints its own glyphs. Only invalidate the surrounding
      // window for search results or when the Send button has to change state.
      bool hasText=GetWindowTextLengthW((HWND)b)>0;
-     if(focusMode!=1||hasText!=hadText)dirty=1;
+     if(focusMode==132){
+        // Only slash queries change suggestions. Ordinary typing still
+        // relies on the native control to paint its own text.
+        static bool slash=false;
+        wchar_t prefix[2]={};GetWindowTextW((HWND)b,prefix,2);
+        bool now=prefix[0]=='/';
+        if(now||slash||hasText!=hadText)dirty=1;
+        slash=now;
+     }else if(focusMode!=1||hasText!=hadText)dirty=1;
      hadText=hasText;
    }
    return 0;

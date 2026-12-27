@@ -206,6 +206,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.box==130 {picture_input(mut d,id);return}
     let i=selected(d)
     let key=d.key.clone()
+    if i<d.rooms.len() && !(d.panel && floating(Win.width())) && choosing_shortcut(d,d.rooms[i]) &&
+        shortcut_input(mut d,i,id) {return}
     if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=38 && d.box!=46 && d.box!=50 && d.box!=53 && d.box!=84 && d.box!=85 && d.box!=105 &&
         (d.box<60 || d.box>69) {d.info="";return}
     if d.box>=46 && d.box<=49 && id!=2 {identity_input(mut d,id);return}
@@ -380,7 +382,7 @@ pub fn read_visible(mut d:Desk,focused:bool) needs { Win,Chat } {
     if !focused || d.shared || d.phase!=2 || d.box!=0 || d.drawer || d.unreadRows==0 ||
        d.loaded!=d.key || (d.panel && floating(Win.width())) {return}
     let room=selected(d)
-    if room>=d.rooms.len() || d.rooms[room].access>=2 {return}
+    if room>=d.rooms.len() || d.rooms[room].access>=2 || choosing_shortcut(d,d.rooms[room]) {return}
     let offset=d.rooms[room].offset
     let bottom=history_bottom(d,d.rooms[room],Win.height())
     let edge=bottom+offset

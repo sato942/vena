@@ -95,6 +95,8 @@ def build(root):
                 "attachment.blood",
                 "share.hpp",
                 "share.blood",
+                "commands.hpp",
+                "commands.blood",
                 "connect.hpp",
                 "connect.blood",
                 "catalog.hpp",

@@ -78,6 +78,23 @@ static int warmPicture(){
 }
 // Measure a decoded snapshot entering the actual Blood list handler. No controller or network.
 FN int vena_sample(int count,int turn){
+ if(count==0&&turn==42){
+    const char* raw=R"({"type":"group","groupInfo":{"fullGroupPreferences":{"commands":[
+       {"type":"command","label":"Group rules","keyword":"rules"},
+       {"type":"menu","label":"Help","commands":[
+          {"type":"command","label":"Find an answer","keyword":"faq","params":"<question>"},
+          {"type":"command","label":"Report a problem","keyword":"report","params":"<message>"}]},
+       {"type":"command","label":"Opening hours","keyword":"hours"},
+       {"type":"command","label":"أهلا","keyword":"مرحبا"},
+       {"type":"command","label":"Unusable","keyword":"two\nlines"},
+       {"type":"command","label":"Unusable","keyword":"fake","params":"x\ry"}]}}})";
+    auto doc=yyjson_read(raw,strlen(raw),0);
+    if(!doc)return 0;
+    sx::Event e{4};e.head.text[0]="#1";e.head.text[2]="owner";e.head.num[2]=1;
+    sx::shortcuts::append(e,yyjson_doc_get_root(doc));yyjson_doc_free(doc);
+    if(e.head.num[1]!=5)return 0;
+    sx::publish(std::move(e));return 1;
+ }
  if(count==0&&turn==41&&edit==paragraph){
     return SetWindowTextW(edit,(std::wstring(7996,L'x')+L"\r\n\r\n\u0645").c_str());
  }
@@ -418,6 +435,7 @@ FN int vena_peer(int step){
       auto jpeg=codec.encode(rgba,96,false);
       if(jpeg.empty()||!sx::pictures::unpack(jpeg,rgba))return 0;
       photo=",\"image\":"+sx::json(jpeg);
+      photo+=R"(,"preferences":{"commands":[{"type":"command","label":"Studio schedule","keyword":"schedule"}]})";
    }
    if(!peer||peerRequest("/_create user {\"profile\":{\"displayName\":\"Linden\",\"fullName\":\"\""+photo+"},\"pastTimestamp\":false,\"userChatRelay\":false,\"clientService\":false}")!="activeUser")return 0;
    if(peerRequest("/_start main=on")!="chatStarted")return 0;

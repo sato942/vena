@@ -8,6 +8,14 @@ The `--guard-network` fixture paired a group Admin in Preview, saved a rule, swi
 
 The native 7.1.7.0 core returned `agentUserId` as a decimal string. The generated SDK describes an integer. Vena validates either representation. A separate disposable core check confirmed that `/users` includes hidden entries. The picker excludes those entries and service identities. There is no hidden-profile sign-in flow.
 
+## Slash commands
+
+The `--people-network` fixture received `/schedule` in the profile of a second disposable account. Completing `/sch` inserted the full text and left the send queue idle. A separate native check created a group with a command and a submenu. Both the sparse profile and the full group preferences retained the labels, keywords and parameter hint.
+
+The picker test used a generated group snapshot. It checked the command count separately from posts, keyboard and pointer navigation, nested labels, an Arabic keyword, argument hints, dismissal, draft protection and removal of suggestions on the next empty menu. It also rejected two malformed entries containing line breaks. The picker reads up to 256 entries, including menus, through six levels of nesting. It inserts plain text for review even when the command needs no argument. These checks did not invoke a bot.
+
+The offscreen captures show the suggestion list. Windows did not render the hidden single-line child control into those frames. The fixture reads the query and inserted text directly from the edit control. Visible-window rendering of that field remains unverified.
+
 ## Profile and group pictures
 
 The Windows `--people` fixture staged a local PNG using the repository icon. It checked that Enter did not publish a preview, backing out invalidated the save ticket, saving preserved other fields and removal cleared the stored picture. Both personal and owner flows read the profile back from the core. The test picker supplies a local file instead of operating the Windows chooser. The `--profiles` runs checked different profiles, restored the correct picture after switching back and found it again after restart.

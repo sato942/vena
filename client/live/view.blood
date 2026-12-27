@@ -496,11 +496,14 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     else if !active {label(bx+18+gap,h-59,bw-84-gap,16,t.body,r.draft)}
     if active {
         Win.cue(std.bytes.of_str(cue),t.soft)
-        Win.field(bx+18+gap,h-59,bw-84-gap,t.field,t.ink,1)
+        let commands=attach && !d.shortcuts.rows.is_empty()
+        Win.field(bx+18+gap,h-59,bw-84-gap,t.field,t.ink,if commands {132} else {1})
+        if commands && choosing_shortcut(d,r) {shortcut_menu(t,d.shortcuts,bx,bottom(r,h),bw)}
     }
     let ready= !r.draft.is_empty() && d.waiting==0
     Win.rect(w-65,h-64,35,35,10,if ready {0xce402c} else {t.select})
-    icon((if ready {100} else {t.pen})+(if r.edit.is_empty() {9} else {22}),w-57,h-56,19)
+    if active && choosing_shortcut(d,r) {mid(w-65,h-61,35,119,0xffffff,"↵")}
+    else {icon((if ready {100} else {t.pen})+(if r.edit.is_empty() {9} else {22}),w-57,h-56,19)}
     Win.hit(w-65,h-64,35,35,3)
 }
 priv fn home(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {

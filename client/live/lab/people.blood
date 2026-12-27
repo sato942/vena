@@ -606,6 +606,12 @@ priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.loaded==d.key {break}
     }
     if d.loaded!=d.key || member(d.key) {return 111}
+    if d.shortcuts.rows.len()!=1 || d.shortcuts.rows[0].word!="/schedule" {return 251}
+    put("/sch")
+    dispatch(mut d,3)
+    if input()!="/schedule" || d.waiting!=0 {return 252}
+    put("")
+    dispatch(mut d,1)
     let destination=d.key.clone()
     dispatch(mut d,5)
     put("Hello Linden")
@@ -1300,6 +1306,59 @@ priv fn test_picture(mut d:Desk,group:bool,keep:bool) -> u8 needs { Win,Chat,Lab
     if d.box!=page || (if group {d.groupHasImage || d.groupImage!=0} else {d.settings.hasImage || d.avatar!=0}) {return 211}
     0
 }
+priv fn test_shortcuts(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    if Lab.sample(0,42)!=1 {return 180}
+    drain(mut d)
+    if d.shortcuts.rows.len()!=5 || !d.posts.is_empty() {return 181}
+    dispatch(mut d,79)
+    frame(mut d)
+    if Win.click(1319,0)!=1319 {return 182}
+    let _=Lab.step(280)
+    dispatch(mut d,1319)
+    frame(mut d)
+    if input()!="/" || d.shortcuts.matches.len()!=5 {return 183}
+    let _=Lab.step(281)
+    dispatch(mut d,24)
+    frame(mut d)
+    if d.shortcuts.choice!=4 || Win.click(1323,0)!=1323 {return 184}
+    dispatch(mut d,1323)
+    if d.waiting!=0 || input()!="/مرحبا" || !d.shortcuts.hidden {return 185}
+    put("")
+    dispatch(mut d,1)
+    frame(mut d)
+    let typed=Win.keypress(47)
+    dispatch(mut d,typed)
+    if d.shortcuts.matches.len()!=5 || d.shortcuts.hidden {return 185}
+    let a=Win.keypress(97)
+    dispatch(mut d,a)
+    let n=Win.keypress(110)
+    dispatch(mut d,n)
+    let s=Win.keypress(115)
+    dispatch(mut d,s)
+    frame(mut d)
+    let _=Lab.step(282)
+    if input()!="/ans" || d.shortcuts.matches.len()!=1 {return 186}
+    dispatch(mut d,3)
+    if d.waiting!=0 || input()!="/faq <question>" {return 187}
+    put("/r")
+    dispatch(mut d,1)
+    dispatch(mut d,2)
+    if !d.shortcuts.hidden || input()!="/r" {return 188}
+    put("My own draft")
+    dispatch(mut d,79)
+    frame(mut d)
+    if Win.click(1319,0)==1319 {return 189}
+    dispatch(mut d,2)
+    if input()!="My own draft" {return 190}
+    put("")
+    dispatch(mut d,9)
+    for turn in 0..300 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.shortcuts.rows.is_empty() {return 0}
+    }
+    191
+}
 priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=1 {return 2}
@@ -1570,6 +1629,8 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.loaded=="#1" {break}
     }
     if d.loaded!="#1" {return 4}
+    let shortcuts=test_shortcuts(mut d)
+    if shortcuts!=0 {return shortcuts}
     let book=group_book(mut d)
     if book!=0 {return book}
     frame(mut d)

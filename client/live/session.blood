@@ -65,6 +65,7 @@ pub struct Channel {
 pub struct Desk {
     avatar:i32=0
     picture:Picture=Picture {}
+    shortcuts:Shortcuts=Shortcuts {}
     groupImage:i32=0
     groupHasImage:bool=false
     groupTicket:str=""
@@ -237,6 +238,7 @@ pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
     if key!=d.key {
         if !command(mut d,3,key,"","") {return}
         d.key=key.clone()
+        d.shortcuts=Shortcuts {}
         d.panel=false
         d.rosterReady=false
         d.people.clear()
@@ -276,6 +278,7 @@ pub fn remember(mut d:Desk) needs { Win } {
     let i=selected(d)
     if d.box==0 && !d.drawer && i<d.rooms.len() && d.rooms[i].access==0 && d.loaded==d.key {
         d.rooms[i].draft=buffered_input(mut d.buffer)
+        if !d.shortcuts.rows.is_empty() {filter_shortcuts(mut d.shortcuts,d.rooms[i].draft)}
     }
 }
 pub fn read(mut b:Vec<u8>,i:i32) -> str needs { Chat } {
@@ -389,7 +392,10 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
     let keep:u64=0
     // A reply or edit can refer to a post outside the current history window.
     let valid=d.older || d.newer || (d.rooms[k].reply.is_empty() && d.rooms[k].edit.is_empty())
-    for j in 0..Chat.rows().to_u64() {
+    let commands=Chat.number(1)
+    let letters=Chat.rows()-commands
+    load_shortcuts(mut d,k,letters,commands)
+    for j in 0..letters.to_u64() {
         Chat.row(j.to_i32())
         let layout=Chat.number(6)
         let p=Letter {id:read(mut d.buffer,0),name:read(mut d.buffer,1),stamp:read(mut d.buffer,2),avatar:Chat.number(8),

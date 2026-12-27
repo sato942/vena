@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct Shortcut {
+    name:str
+    word:str
+    params:str
+}
+pub struct Shortcuts {
+    rows:Vec<Shortcut>=Vec.new<Shortcut>()
+    matches:Vec<u64>=Vec.new<u64>()
+    query:str=""
+    choice:i32=0
+    hidden:bool=false
+}
+pub fn filter_shortcuts(mut s:Shortcuts,text:str) {
+    if text==s.query {return}
+    s.choice=0
+    s.hidden=false
+    s.matches.clear()
+    s.query=""
+    if !text.starts_with("/") || text.len()>401 {return}
+    for j in 1..text.len() {if text.byte(j)==32 {return}}
+    s.query=text.clone()
+    let labelQuery=std.text.from_utf8_slice(std.bytes.of_str(text)[1..text.len()]) catch {std.Malformed=>text.clone()}
+    for j in 0..s.rows.len() {
+        if fits(s.rows[j].word,text) || fits(s.rows[j].name,labelQuery) {s.matches.push(j)}
+    }
+}
+// Every transcript includes its own menu. Preserve the selection across
+// message arrivals only while all choices still match.
+pub fn load_shortcuts(mut d:Desk,room:u64,start:i32,count:i32) needs { Chat } {
+    if count==0 {
+        if !d.shortcuts.rows.is_empty() {d.shortcuts=Shortcuts {}}
+        return
+    }
+    let items:Vec<Shortcut>=[]
+    let changed=count.to_u64()!=d.shortcuts.rows.len()
+    for j in 0..count.to_u64() {
+        Chat.row(start+j.to_i32())
+        let row=Shortcut {name:read(mut d.buffer,0),word:read(mut d.buffer,1),params:read(mut d.buffer,2)}
+        if !changed {
+            let prior=d.shortcuts.rows[j]
+            changed=prior.word!=row.word || prior.name!=row.name || prior.params!=row.params
+        }
+        items.push(move row)
+    }
+    if changed {
+        d.shortcuts=Shortcuts {rows:move items}
+        filter_shortcuts(mut d.shortcuts,d.rooms[room].draft)
+    }
+}
+pub fn choosing_shortcut(d:Desk,r:Channel) -> bool {
+    d.box==0 && !d.drawer && d.waiting==0 && r.access==0 && r.edit.is_empty() &&
+        !d.shortcuts.hidden && !d.shortcuts.matches.is_empty() && d.shortcuts.query==r.draft && d.loaded==r.key
+}
+pub fn shortcut_input(mut d:Desk,room:u64,id:i32) -> bool needs { Win } {
+    let count=d.shortcuts.matches.len().to_i32()
+    if id==2 {d.shortcuts.hidden=true;return true}
+    if id==4 && (Win.hover()<1320 || Win.hover()>1323) {return false}
+    if id==24 || id==25 || id==4 {
+        let up=id==24 || (id==4 && Win.wheel()>0)
+        d.shortcuts.choice=(d.shortcuts.choice+(if up {count-1} else {1}))%count
+        return true
+    }
+    if id!=3 && (id<1320 || id>1323) {return false}
+    let pos=if id==3 {d.shortcuts.choice} else {larger(0,d.shortcuts.choice-3)+id-1320}
+    if pos>=count {return true}
+    let row=d.shortcuts.rows[d.shortcuts.matches[pos.to_u64()]]
+    let word=row.word.clone()
+    let params=row.params.clone()
+    let draft=if params.is_empty() {word.clone()} else {"$word $params"}
+    d.rooms[room].draft=draft.clone()
+    filter_shortcuts(mut d.shortcuts,draft)
+    d.shortcuts.hidden=true
+    put(draft)
+    Win.focus()
+    true
+}
+pub fn shortcut_menu(t:Paint,s:Shortcuts,bx:i32,by:i32,width:i32) needs { Win } {
+    let count=s.matches.len().to_i32()
+    let first=larger(0,s.choice-3)
+    let rows=smaller(4,count)
+    let height=43+rows*50
+    let y=by-height
+    let w=smaller(454,width)
+    Win.rect(bx-1,y-1,w+2,height+2,11,t.line)
+    Win.rect(bx,y,w,height,11,t.nav)
+    Win.hit(bx,y,w,height,99)
+    let n=s.choice+1
+    label(bx+14,y+8,w-107,113,t.soft,"Commands  ·  Enter to insert")
+    if count>4 {label(bx+w-80,y+8,75,13,t.soft,"$n / $count")}
+    for j in 0..rows.to_u64() {
+        let pos=first+j.to_i32()
+        let id=1320+j.to_i32()
+        let row=s.rows[s.matches[pos.to_u64()]]
+        let top=y+35+50*j.to_i32()
+        if Win.hover()==id || pos==s.choice {
+            Win.rect(bx+6,top,w-12,48,7,if pos==s.choice {t.select} else {t.field})
+        }
+        let word=row.word.clone()
+        let args=row.params.clone()
+        label(bx+15,top+2,w-30,115,t.ink,if args.is_empty() {word} else {"$word $args"})
+        label(bx+15,top+24,w-30,13,t.soft,row.name)
+        Win.hit(bx+6,top,w-12,48,id)
+    }
+}

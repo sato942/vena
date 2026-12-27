@@ -52,14 +52,21 @@ pub fn share_input(mut d:Desk,id:i32) needs { Win,Chat } {
     let i=selected(d)
     if d.shared || d.waiting!=0 || i>=d.rooms.len() || d.key!=d.loaded || d.rooms[i].access!=0 {return}
     if d.box==84 {
-        let last:i32=if d.share.offer!=0 {2} else {1}
+        let canPick= !d.shortcuts.rows.is_empty() && d.rooms[i].draft.is_empty()
+        let base:i32=if d.share.offer!=0 {2} else {1}
+        let last:i32=if canPick {base+1} else {base}
         if id==24 || id==25 {
             d.choice=if id==24 {(d.choice+last)%(last+1)} else {(d.choice+1)%(last+1)}
+        } else if canPick && (id==1319 || (id==3 && d.choice==last)) {
+            d.rooms[i].draft="/"
+            filter_shortcuts(mut d.shortcuts,"/")
+            d.shortcuts.hidden=false
+            dismiss(mut d)
         } else if id==78 || (id==3 && d.choice==0) {
             dismiss(mut d)
             pick_upload(mut d)
         } else if id==922 || (id==3 && d.choice==1) {review_card(mut d,"")}
-        else if last==2 && (id==923 || (id==3 && d.choice==2)) {popup(mut d,85);d.choice=0}
+        else if base==2 && (id==923 || (id==3 && d.choice==2)) {popup(mut d,85);d.choice=0}
     } else if d.box==85 {
         if id==24 || id==25 || id==4 {
             let forward=if id==4 {Win.wheel()<0} else {id==25}
@@ -95,8 +102,9 @@ pub fn profile_tile(t:Paint,x:i32,y:i32,w:i32,name:str,note:str,kind:i32,hover:b
 }
 priv fn compose_entry(t:Paint,x:i32,y:i32,id:i32,symbol:i32,text:str,focus:bool) needs { Win } {
     let over=Win.hover()==id
-    if over || (focus && Win.hover()!=78 && Win.hover()!=922 && Win.hover()!=923) {Win.rect(x,y,241,40,6,t.select)}
-    icon(t.pen+symbol,x+10,y+11,18)
+    if over || (focus && Win.hover()!=78 && Win.hover()!=922 && Win.hover()!=923 && Win.hover()!=1319) {Win.rect(x,y,241,40,6,t.select)}
+    if id==1319 {mid(x+10,y+6,18,119,t.soft,"/")}
+    else {icon(t.pen+symbol,x+10,y+11,18)}
     label(x+40,y+9,190,115,t.ink,text)
     if id==78 {label(x+184,y+11,53,13,t.soft,"Ctrl O")}
     Win.hit(x,y,241,40,id)
@@ -107,7 +115,9 @@ pub fn share_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let caption=if channels {"Share channel"} else {"Share public chat"}
     if d.box==84 {
         let group=d.share.offer!=0
-        let size:i32=if group {140} else {98}
+        let i=selected(d)
+        let canPick= !d.shortcuts.rows.is_empty() && i<d.rooms.len() && d.rooms[i].draft.is_empty()
+        let size:i32=(if group {140} else {98})+(if canPick {42} else {0})
         let ax=left(w)+18
         let ay=h-82-size
         Win.rect(ax-1,ay-1,259,size+2,12,t.line)
@@ -116,6 +126,7 @@ pub fn share_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         compose_entry(t,ax+8,ay+8,78,7,"Upload a file",d.choice==0)
         compose_entry(t,ax+8,ay+50,922,10,"Share my address",d.choice==1)
         if group {compose_entry(t,ax+8,ay+92,923,3,caption,d.choice==2)}
+        if canPick {compose_entry(t,ax+8,ay+size-48,1319,0,"Commands",d.choice==(if group {3} else {2}))}
         return
     }
     let bw=smaller(430,w-28)

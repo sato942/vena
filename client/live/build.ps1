@@ -31,7 +31,7 @@ foreach ($f in 'host.blood','paint.blood','window.cpp','art.png','app.png') {
     Copy-Item -LiteralPath (Join-Path $base $f) -Destination $work
 }
 foreach ($f in 'core.h','bridge.hpp','migration.hpp','people.hpp','account.hpp','item.hpp','guard.hpp','hosting.hpp','hosting.blood','attachment.hpp','attachment.blood',
-                'share.hpp','share.blood','connect.hpp','connect.blood','catalog.hpp','catalog.blood','network.hpp','network.blood','member_contact.hpp',
+                'share.hpp','share.blood','commands.hpp','commands.blood','connect.hpp','connect.blood','catalog.hpp','catalog.blood','network.hpp','network.blood','member_contact.hpp',
                 'identities.hpp','identities.blood','permissions.hpp','permissions.blood',
                 'channels.hpp','channels.blood','pictures.hpp','picture_edit.hpp','pictures.blood',
                 'package.blood','main.blood','menu.blood','session.blood','people.blood','account.blood','item.blood','guard.blood','guard_members.blood','view.blood') {
