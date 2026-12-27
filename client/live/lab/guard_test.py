@@ -3,6 +3,7 @@
 import asyncio
 import socket
 import subprocess
+import sys
 import time
 
 from aiohttp import web
@@ -12,6 +13,7 @@ from rook_access import Access
 
 
 async def exercise(root):
+    actions = sys.argv[-1] == "--guard-actions-network"
     lab = root / "fixture"
     assert not (lab / "Disposable").exists()
     bot = root / "guard"
@@ -42,8 +44,9 @@ async def exercise(root):
             await r.refresh()
             assert not r.mod.live
         print("Temporary Guard ready in Preview", flush=True)
+        flags = ["--narrow"] + (["--guard-actions-network"] if actions else [])
         proc = await asyncio.create_subprocess_exec(
-            str(lab / "test.exe"), "--narrow", cwd=lab, stdin=subprocess.PIPE,
+            str(lab / "test.exe"), *flags, cwd=lab, stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
         proc.stdin.write((link + "\n").encode())
         await proc.stdin.drain()
@@ -83,13 +86,47 @@ async def exercise(root):
         async with r.lock:
             await api.api_set_members_role(gid, [peer["groupMemberId"]], "admin")
             code = await r.room_access.manage(
-                dict(op="pairRoom", id=gid, review=True, editRules=True, confirm=True), access)
+                dict(op="pairRoom", id=gid, review=True, editRules=True, manageMembers=True, confirm=True), access)
             proc.stdin.write((code["url"] + " " + code["code"] + "\n").encode())
+            if actions:
+                second = await api.api_create_group_link(gid, "member")
+                proc.stdin.write((second + "\n").encode())
         await proc.stdin.drain()
+        if actions:
+            for _ in range(360):
+                await asyncio.sleep(.2)
+                if proc.returncode is not None:
+                    raise RuntimeError(f"Member lab failed at {proc.returncode}")
+                if any(g.group == gid and g.record for g in r.room_access.sessions.values()):
+                    break
+            else:
+                raise RuntimeError("No temporary Preview member record")
+            async with r.lock:
+                await api.api_delete_group_link(gid)
+                members = await api.api_list_members(gid)
+                if (len(members) != 2 or {m["localDisplayName"] for m in members} != {"Linden", "Sable"}
+                        or r.mod.live or r.mod.rules.get(gid)[1] != 1):
+                    raise RuntimeError("Unexpected disposable group state")
+                subject = next(m for m in members if m["localDisplayName"] == "Sable")
+                await r.action(dict(op="enable", id=gid, revision=1, confirm=True))
+                print("Temporary Guard enabled for two disposable members", flush=True)
+                proc.stdin.write(b"1")
+                await proc.stdin.drain()
         proc.stdin.close()
         result = await asyncio.wait_for(proc.wait(), 90)
         if result:
             raise RuntimeError(f"Guard lab failed at {result}")
+        if actions:
+            async with r.lock:
+                await r.action(dict(op="disable", id=gid))
+                mid = subject["groupMemberId"]
+                row = r.members.find(gid, mid)
+                assert row["warnings"] == 1 and row["strikes"] == 1 and row["until"] is None
+                assert [item["action"] for item in r.members.history()
+                        if item["gid"] == gid and item["mid"] == mid] == ["lift", "ban", "strike", "warn"]
+                assert not next(m for m in await api.api_list_members(gid)
+                                if m["groupMemberId"] == mid)["blockedByAdmin"]
+                print("PASS: temporary warning delivered, strike, five-minute block and lift verified")
         assert not r.mod.live
         assert r.mod.inbox.get(review)["status"] == "kept"
         assert r.mod.inbox.get(private)["status"] == "pending"

@@ -316,7 +316,7 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
         mid(edge-112,19,62,114,t.accent,"Invite")
         Win.hit(edge-112,10,62,39,17)
     }
-    if guard {button(t,w-128,13,66,20,d.box>=60 && d.box<=68)}
+    if guard {button(t,w-128,13,66,20,d.box>=60 && d.box<=69)}
     if people {button(t,w-88,13,7,3,d.panel)}
     button(t,w-48,13,5,4,false)
     Win.rect(x,57,w-x,1,0,t.line)

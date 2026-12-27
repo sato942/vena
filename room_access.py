@@ -10,6 +10,7 @@ from aiohttp import web
 from moderation import ACTIVE, ReviewError, full_delete
 from name_protection import KINDS as NAME_CASES
 from rook_access import PAIR_SECONDS, SESSION_SECONDS
+from room_members import MemberReview
 from room_rules import PolicyReview
 
 STAFF = {"moderator", "admin", "owner"}
@@ -28,6 +29,8 @@ class Grant:
     visible: dict = field(default_factory=dict)
     edit: bool = False
     policy: PolicyReview | None = None
+    manage: bool = False
+    record: MemberReview | None = None
 
 
 def staff(member, gid):
@@ -83,8 +86,9 @@ class RoomAccess:
             return True
         review = data.get("review", False)
         edit = data.get("editRules", False)
+        manage = data.get("manageMembers", False)
         remote = data.get("remote", False)
-        if (type(edit) is not bool or (edit and not review)
+        if (type(edit) is not bool or type(manage) is not bool or ((edit or manage) and not review)
                 or type(review) is not bool or type(remote) is not bool or (remote and not access.origin)
                 or (review and data.get("confirm") is not True)):
             raise ReviewError("Check the requested access.")
@@ -92,9 +96,9 @@ class RoomAccess:
         self.revoke(gid)
         code = secrets.token_urlsafe(24)
         self.codes[code] = Grant(gid, g["membership"]["memberId"], self.rook.token,
-                                 remote, review, time.monotonic() + PAIR_SECONDS, edit=edit)
+                                 remote, review, time.monotonic() + PAIR_SECONDS, edit=edit, manage=manage)
         return {"url": access.origin if remote else access.local, "code": code,
-                "seconds": PAIR_SECONDS, "review": review, "editRules": edit}
+                "seconds": PAIR_SECONDS, "review": review, "editRules": edit, "manageMembers": manage}
 
     async def dispatch(self, key, secure, data):
         self.expire()
@@ -118,6 +122,10 @@ class RoomAccess:
         fields = {"op", "member"}
         if op == "inbox":
             fields.add("before")
+        elif op in ("record", "applyMember"):
+            if not grant.manage or not grant.review:
+                raise web.HTTPForbidden()
+            fields.update(("choice", "live", "confirm", "reason") if op == "applyMember" else ("target",))
         elif op in ("policy", "applyPolicy"):
             if not grant.edit or not grant.review:
                 raise web.HTTPForbidden()
@@ -143,7 +151,7 @@ class RoomAccess:
         roster = await self.rook.mod.api.api_list_members(gid)
         actor = next((m for m in roster if m.get("memberId") == member and staff(m, gid)), None)
         if (g["membership"]["memberId"] != grant.bot or not actor
-                or (grant.edit and actor["memberRole"] not in ("owner", "admin"))):
+                or ((grant.edit or grant.manage) and actor["memberRole"] not in ("owner", "admin"))):
             del self.sessions[key]
             raise web.HTTPForbidden()
         if grant.expires <= time.monotonic():
@@ -152,6 +160,17 @@ class RoomAccess:
         if not grant.member:
             grant.member = member
             grant.expires = time.monotonic() + SESSION_SECONDS
+        record, grant.record = grant.record, None
+        if op in ("record", "applyMember"):
+            grant.visible.clear()
+            grant.policy = None
+            if op == "applyMember":
+                if not record:
+                    raise ReviewError("Review the member first.")
+                await record.apply(self.rook, g, actor, roster, data, grant.expires)
+                return {"handled": True}
+            grant.record, result = MemberReview.build(self.rook, g, actor, roster, data.get("target"))
+            return result
         if op == "inbox":
             grant.policy = None
             return self.inbox(g, grant, data.get("before"))
@@ -213,6 +232,8 @@ class RoomAccess:
                      more=len(rows) > LIMIT, cases=result)
         if grant.edit:
             inbox["editRules"] = True
+        if grant.manage:
+            inbox["manageMembers"] = True
         return inbox
 
     async def endpoint(self, request):

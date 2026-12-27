@@ -3,8 +3,12 @@
 // This separate worker owns all HTTP requests and room sessions. No admin cookies.
 struct GuardSession {
  string origin,secret,bot,member;
+ bool manage=false;
+ std::vector<Person> choices;
+ Person target;
  ~GuardSession(){eraseSecret(secret);}
 };
+static unsigned long long guardSerial=0;
 static std::map<string,GuardSession> guardSessions;
 static std::thread guardWorker;
 static std::atomic<bool> guardBusy{false};
@@ -119,6 +123,65 @@ static void reviewRoom(Job job,Directory group){
                             "Guard unavailable. Check the connection.");
  };
  auto member=",\"member\":"+json(auth.member);
+ // Build the picker locally. Only the selected membership goes to Guard.
+ auto choices=std::move(auth.choices);
+ auto prior=std::move(auth.target);
+ auth.target={};
+ if(job.op==68||job.op==69||job.op==79){
+    if(!auth.manage||level(group.me.role)<5)return finish(-1,"Member access requires Admin or Owner.");
+    h.num[7]=1;
+    if(job.op==68){
+       for(auto& p:group.people){
+          if(p.id==group.me.id||p.identity.empty()||!active(p.status)||level(p.role)<1||level(p.role)>3)continue;
+          p.ticket=to_string(++guardSerial);
+          Row r;r.text[0]=p.ticket;r.text[1]=p.name;r.text[2]=p.role;r.num[0]=p.blocked;
+          e.rows.push_back(std::move(r));
+          auth.choices.push_back(std::move(p));
+       }
+       return finish(1);
+    }
+    if(job.op==69){
+       auto match=std::find_if(choices.begin(),choices.end(),[&](const Person& p){return p.ticket==job.item;});
+       if(match==choices.end())return finish(-1,"Select the member again.");
+       prior=std::move(*match);
+    }
+    if(prior.identity.empty()||std::none_of(group.people.begin(),group.people.end(),
+         [&](const Person& p){return p.same(prior);}))return finish(-1,"Membership changed. Select again.");
+    GuardReply reply;
+    if(job.op==79){
+       if(job.item.size()!=22||job.item.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=string::npos)
+          return finish(-1,"Review this member again.");
+       auto body="{\"op\":\"applyMember\""+member+",\"choice\":"+json(job.item)+",\"live\":true,\"confirm\":true";
+       if(!job.body.empty())body+=",\"reason\":"+json(job.body);
+       if(!flag(reply.fetch(auth,body+"}"),"handled")){
+          if(reply.status==401||reply.status==403)return problem(reply.status,true);
+          return finish(-1,"Action unconfirmed. Check Guard before retrying.");
+       }
+       return finish(1);
+    }
+    auto result=reply.fetch(auth,"{\"op\":\"record\""+member+",\"target\":"+json(prior.identity)+"}");
+    if(reply.status==409)return finish(-1,"Member unavailable. Check Guard.");
+    if(!result)return problem(reply.status,false);
+    if(field(result,"name").empty()||!yyjson_is_bool(get(result,"live"))||!yyjson_is_arr(get(result,"choices"))||
+       !yyjson_is_uint(get(result,"warnings"))||!yyjson_is_uint(get(result,"strikes"))||!yyjson_is_uint(get(result,"steps")))
+       return finish(-1,"Unexpected member record.");
+    h.num[1]=flag(result,"live");
+    h.text[3]=prior.name;
+    h.text[4]="Warnings "+number(result,"warnings")+" · Strikes "+number(result,"strikes")+" · Steps "+number(result,"steps");
+    h.text[5]=field(result,"status");
+    h.text[6]=field(result,"name");
+    size_t i,n;J option;
+    yyjson_arr_foreach(get(result,"choices"),i,n,option){
+       Row r;
+       r.text[0]=field(option,"label");r.text[1]=field(option,"hint");r.text[2]=field(option,"token");
+       r.num[0]=flag(option,"warning");r.num[1]=flag(option,"block");
+       if(i>=16||!h.num[1]||r.text[0].empty()||r.text[1].empty()||r.text[2].size()!=22)
+          return finish(-1,"Unexpected member action.");
+       e.rows.push_back(std::move(r));
+    }
+    auth.target=std::move(prior);
+    return finish(1);
+ }
  if(job.op==66||job.op==67){
     if(level(group.me.role)<5)return finish(-1,"Rule changes require Admin or Owner.");
     string body="{\"op\":\"policy\""+member+"}";
@@ -168,6 +231,8 @@ static void reviewRoom(Job job,Directory group){
  h.num[1]=flag(result,"live");h.num[2]=flag(result,"review");
  h.num[3]=flag(result,"fullDelete");h.num[4]=flag(result,"more");
  h.num[5]=level(group.me.role)>=5&&h.num[2]&&flag(result,"editRules");
+ auth.manage=level(group.me.role)>=5&&h.num[2]&&flag(result,"manageMembers");
+ h.num[7]=auth.manage;
  size_t i,n;J item;
  yyjson_arr_foreach(get(result,"cases"),i,n,item){
     Row r;r.text[0]=field(item,"id");r.text[1]=field(item,"author");

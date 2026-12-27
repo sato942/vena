@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct MemberChange {
+    label:str
+    hint:str
+    token:str
+    warning:bool
+    block:bool
+}
+pub struct GuardRecord {
+    step:i32=0
+    name:str=""
+    alias:str=""
+    summary:str=""
+    status:str=""
+    peers:Vec<Peer>=Vec.new<Peer>()
+    actions:Vec<MemberChange>=Vec.new<MemberChange>()
+}
+pub fn valid_warning(text:str) -> bool {
+    let bytes=std.bytes.of_str(text)
+    let count:i32=0
+    for i in 0..bytes.len() {
+        if bytes[i]<128 || bytes[i]>=192 {count+=1}
+    }
+    count>0 && count<=240
+}
+pub fn guard_members_update(mut d:Desk,op:i32) needs { Win,Chat } {
+    let room=selected(d)
+    if room>=d.rooms.len() || !d.rooms[room].manage || !d.guard.manage {dismiss(mut d);return}
+    popup(mut d,69)
+    d.choice=0
+    if op==68 {
+        for i in 0..Chat.rows().to_u64() {
+            Chat.row(i.to_i32())
+            let blocked=Chat.number(0)==1
+            d.guard.record.peers.push(Peer {ticket:read(mut d.buffer,0),name:read(mut d.buffer,1),
+                role:read(mut d.buffer,2),blocked:blocked,state:if blocked {"Blocked"} else {""},access:0})
+        }
+        return
+    }
+    d.guard.record.step=1
+    d.guard.record.name=read(mut d.buffer,3)
+    d.guard.record.summary=read(mut d.buffer,4)
+    d.guard.record.status=read(mut d.buffer,5)
+    d.guard.record.alias=read(mut d.buffer,6)
+    for i in 0..Chat.rows().to_u64() {
+        Chat.row(i.to_i32())
+        d.guard.record.actions.push(MemberChange {label:read(mut d.buffer,0),hint:read(mut d.buffer,1),
+            token:read(mut d.buffer,2),warning:Chat.number(0)==1,block:Chat.number(1)==1})
+    }
+}
+priv fn member_menu(record:GuardRecord) -> Vec<u64> {
+    let rows:Vec<u64>=[]
+    for i in 0..record.actions.len() {
+        if record.step==2 && !record.actions[i].block {continue}
+        rows.push(i)
+        if record.step==1 && record.actions[i].block {break}
+    }
+    move rows
+}
+pub fn guard_members_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    let step=d.guard.record.step
+    if id==69 {
+        d.info=""
+        if step==0 {guard_load(mut d,60)}
+        else if step==1 {guard_load(mut d,68)}
+        else {
+            d.guard.record.step=if step==3 && d.guard.record.actions[d.guard.picked].block {2} else {1}
+            Win.field(0,0,0,0,0,0)
+            put("")
+            d.field=""
+        }
+    } else if step==0 {
+        if id==4 || id==24 || id==25 || id==811 || id==812 {
+            let forward=if id==4 {Win.wheel()<0} else {id==25 || id==812}
+            let advance:i32=if id==811 || id==812 {5} else {1}
+            let next=larger(0,d.choice+(if forward {advance} else {-advance}))
+            if result_at(d.guard.record.peers,d.field,next)<d.guard.record.peers.len() {d.choice=next}
+        } else if id==3 || (id>=600 && id<=604) {
+            let n=result_at(d.guard.record.peers,d.field,d.choice+(if id==3 {0} else {id-600}))
+            if n>=d.guard.record.peers.len() {return}
+            d.ticket=d.guard.record.peers[n].ticket.clone()
+            guard_load(mut d,69)
+        }
+    } else if d.guard.live && step==3 {
+        if id==815 {guard_load(mut d,79)}
+    } else if d.guard.live && id>=820 && id<=825 {
+        let rows=member_menu(d.guard.record)
+        let pos=(id-820).to_u64()
+        if pos>=rows.len() {return}
+        d.guard.picked=rows[pos]
+        d.guard.record.step=if step==1 && d.guard.record.actions[rows[pos]].block {2} else {3}
+    }
+}
+pub fn guard_members_sheet(t:Paint,d:Desk,w:i32,h:i32,room:u64) needs { Win } {
+    let g=d.guard
+    let r=g.record
+    let step=r.step
+    let bw=smaller(460,w-28)
+    let bh:i32=if step==3 {370} else if step==1 && !g.live {282} else {452}
+    let bx=(w-bw)/2
+    let y=(h-bh)/2
+    let x=bx+21
+    let len=bw-42
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(bx,y,bw,bh,14,t.bg)
+    Win.hit(bx,y,bw,bh,99)
+    button(t,bx+bw-46,y+8,2,14,false)
+    guard_chip(t,x-9,y+9,52,69,"Back")
+    let title=match step {0=>"Guard members",1=>"Member record",2=>"Block posting",_=>"Confirm action"}
+    label(x+52,y+12,len-81,118,t.ink,title)
+    label(x,y+56,len-(if step==0 {0} else {80}),115,t.ink,d.rooms[room].name)
+    if step==0 {
+        input_box(t,x,y+90,len,"Find a member",69,d.field)
+        let more=results(t,r.peers,d,x,y+151,len)
+        if d.choice>0 {guard_chip(t,x-6,y+406,60,811,"Prev")}
+        if more {guard_chip(t,x+len-52,y+406,60,812,"Next")}
+        mid(x+50,y+412,len-100,13,t.soft,"Staff are protected")
+        return
+    }
+    label(x+len-61,y+57,65,114,if g.live {t.accent} else {t.soft},if g.live {"Live"} else {"Preview"})
+    Win.rect(bx,y+91,bw,1,0,t.line)
+    face(t,x,y+110,38,r.name,false)
+    label(x+50,y+102,len-50,117,t.ink,r.name)
+    if step==3 {
+        let actionRow=r.actions[g.picked]
+        let alias=r.alias
+        label(x+50,y+130,len-50,14,t.soft,if alias==r.name {r.summary} else {"In Guard · $alias"})
+        label(x,y+170,len,117,t.ink,actionRow.label)
+        label(x,y+202,len,214,t.body,actionRow.hint)
+        if actionRow.warning {
+            input_box(t,x,y+248,len,"Public warning · 240 characters",69,d.field)
+        } else {Win.field(0,0,0,0,0,0)}
+        if !d.info.is_empty() {label(x,y+298,len,13,t.accent,d.info)}
+        action(t,x,y+317,78,69,"Cancel",false)
+        action(t,x+88,y+317,len-88,815,if actionRow.warning {"Send to group"} else {"Confirm"},true)
+        return
+    }
+    Win.field(0,0,0,0,0,0)
+    label(x+50,y+130,len-50,13,t.soft,r.summary)
+    if !r.status.is_empty() {label(x,y+160,len,14,t.accent,r.status)}
+    if !g.live {
+        label(x,y+204,len,214,t.soft,"Read only. Member actions require Live moderation in Guard.")
+        return
+    }
+    let rows=member_menu(r)
+    for i in 0..rows.len() {
+        let change=r.actions[rows[i]]
+        let name=if step==1 && change.block {"Block posting"} else {change.label.clone()}
+        let a=y+195+i.to_i32()*41
+        let id=820+i.to_i32()
+        if Win.hover()==id {Win.rect(x-7,a,len+14,39,7,t.field)}
+        label(x+1,a+8,len-24,115,t.ink,name)
+        label(x+len-18,a+4,21,119,t.soft,"›")
+        Win.hit(x-7,a,len+14,39,id)
+    }
+}

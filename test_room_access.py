@@ -72,13 +72,118 @@ class RoomTests(IsolatedAsyncioTestCase):
             if expected == 200:
                 return await resp.json()
 
-    async def pair(self, review=False, edit=False):
-        code = (await self.admin(review=review, editRules=edit, confirm=True))["code"]
+    async def pair(self, review=False, edit=False, manage=False):
+        code = (await self.admin(review=review, editRules=edit, manageMembers=manage, confirm=True))["code"]
         paired = await self.room(code, "pair")
         self.assertEqual(set(paired), {"session", "bot"})
         self.assertEqual(paired["bot"], "test-91-7")
         await self.room(code, "pair", 401)
         return paired["session"]
+
+    async def record(self, key, label=None):
+        record = await self.room(key, "record", target="test-91-9")
+        if label:
+            return next(c["token"] for c in record["choices"] if c["label"] == label)
+        return record
+
+    async def test_member_access_requires_its_own_grant_and_preview_has_no_actions(self):
+        for review, edit in [(False, False), (True, False), (True, True)]:
+            key = await self.pair(review, edit)
+            self.assertNotIn("manageMembers", await self.room(key))
+            await self.room(key, "record", 403, target="test-91-9")
+            await self.room(key, "applyMember", 403)
+        key = await self.pair(True, manage=True)
+        self.assertTrue((await self.room(key))["manageMembers"])
+        await self.room(key, "policy", 403)
+        await self.room(key, "record", 400, gid=92)
+        for bad in ("test-92-9", "test-91-8", "test-91-7", 9):
+            await self.room(key, "record", 409, target=bad)
+        api = self.r.mod.api
+        actor, target = api.api_list_members.return_value
+        target["memberRole"] = "moderator"
+        await self.room(key, "record", 409, target="test-91-9")
+        target.update(memberRole="member", blockedByAdmin=False)
+        self.assertEqual(await self.record(key), dict(name="Fixture", live=False, warnings=0,
+                         strikes=0, steps=0, status="", choices=[]))
+        self.r.mod.arm(91)
+        await self.room(key, "applyMember", 409, confirm=True, live=True, choice="strike")
+        actor["memberRole"] = "moderator"
+        await self.room(key, "record", 403, target="test-91-9")
+        await self.room(key, expected=401)
+        self.assertIsNone(self.r.members.find(91, 9))
+
+    async def test_one_reviewed_action_and_no_cross_member_or_live_session_reuse(self):
+        key = await self.pair(True, True, True)
+        mod = self.r.mod
+        mod.arm(91)
+        api = mod.api
+        actor, target = roster = api.api_list_members.return_value
+        for change in ("confirm", "live", "rename", "rearm", "record", "inbox", "role", "actor", "steps"):
+            choice = await self.record(key, "Add strike")
+            if change == "rename":
+                target["localDisplayName"] = "New name"
+            if change == "rearm":
+                mod.arm(91)
+            if change == "record":
+                await self.record(key)
+            if change == "inbox":
+                await self.room(key)
+            if change == "steps":
+                self.r.members.mark(91, 9, "step")
+            if change in ("role", "actor"):
+                fresh = [dict(m) for m in roster]
+                fresh[int(change == "role")]["memberRole"] = "moderator"
+                api.api_list_members.side_effect = [roster, fresh]
+            await self.room(key, "applyMember", 409, choice=choice, confirm=change!="confirm", live=change!="live")
+            api.api_list_members.side_effect = None
+        self.assertIsNone(self.r.members.find(91, 9))
+        choice = await self.record(key, "Add strike")
+        await self.room(key, "applyMember", 400, choice=choice, confirm=True, live=True, mid=99)
+        await self.room(key, "applyMember", choice=choice, confirm=True, live=True)
+        await self.room(key, "applyMember", 409, choice=choice, confirm=True, live=True)
+        self.assertEqual(self.r.members.find(91, 9)["strikes"], 1)
+        self.assertIsNone(self.r.members.find(92, 9))
+
+    async def test_member_warning_counters_and_guard_owned_blocks(self):
+        key = await self.pair(True, manage=True)
+        mod = self.r.mod
+        mod.arm(91)
+        api = mod.api
+        target = api.api_list_members.return_value[1]
+        target.update(localDisplayName="A B", blockedByAdmin=True)
+        external = await self.record(key)
+        self.assertEqual(external["status"], "Blocked outside Guard")
+        self.assertFalse(any(c["block"] or c["label"] == "Lift block" for c in external["choices"]))
+        target["blockedByAdmin"] = False
+        api.api_send_messages.return_value = [api.api_get_chat.return_value]
+        async def apply(label, expected=200, **extra):
+            choice = await self.record(key, label)
+            await self.room(key, "applyMember", expected, choice=choice, confirm=True, live=True, **extra)
+        await apply("Warn in group", 409, reason="  ")
+        await apply("Warn in group", 409, reason="x"*241)
+        await apply("Warn in group", reason="Read the rules")
+        api.api_send_messages.assert_awaited_once_with(["group", 91], [
+            dict(msgContent=dict(type="text", text="@'A B' Read the rules"), mentions={"A B": 9})])
+        await apply("Add strike")
+        self.r.members.mark(91, 9, "step", "links")
+        self.r.members.mark(91, 9, "step", "rate")
+        await apply("Reset escalation")
+        record = await self.record(key)
+        self.assertEqual((record["warnings"],record["strikes"],record["steps"]), (1,1,0))
+        await apply("Undo warning")
+        await apply("Undo strike")
+        def update(gid, ids, block):
+            self.assertEqual((gid, ids), (91, [9]))
+            target["blockedByAdmin"] = block
+        api.api_block_members_for_all.side_effect = update
+        for duration in ("for 5 minutes", "until lifted"):
+            await apply("Block " + duration)
+            self.assertTrue(target["blockedByAdmin"])
+            self.assertEqual(self.r.members.find(91, 9)["until"] == 0, duration == "until lifted")
+            await apply("Lift block")
+            self.assertFalse(target["blockedByAdmin"])
+        record = await self.record(key)
+        self.assertEqual((record["warnings"],record["strikes"],record["steps"]), (0,0,0))
 
     @staticmethod
     def option(policy, name="All links", value="Warn"):

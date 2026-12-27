@@ -23,6 +23,8 @@ pub struct PolicyChoice {
 pub struct GuardInbox {
     op:i32=0
     edit:bool=false
+    manage:bool=false
+    record:GuardRecord=GuardRecord {}
     options:Vec<PolicyChoice>=Vec.new<PolicyChoice>()
     menu:Vec<u64>=Vec.new<u64>()
     area:str=""
@@ -50,6 +52,20 @@ pub fn guard_load(mut d:Desk,op:i32) needs { Win,Chat } {
     let key=d.key.clone()
     let id=""
     let body=""
+    if op==68 || op==69 || op==79 {
+        let row=selected(d)
+        if !d.guard.manage || row>=d.rooms.len() || !d.rooms[row].manage {return}
+        if op==69 {id=d.ticket.clone()}
+        if op==79 {
+            let n=d.guard.picked
+            if d.box!=69 || !d.guard.live || d.guard.record.step!=3 || n>=d.guard.record.actions.len() {return}
+            id=d.guard.record.actions[n].token.clone()
+            if d.guard.record.actions[n].warning {
+                body=d.field.trim()
+                if !valid_warning(body) {d.info="Enter 1–240 characters.";return}
+            }
+        }
+    }
     if op==66 || op==67 {
         let row=selected(d)
         if !d.guard.edit || row>=d.rooms.len() || !d.rooms[row].manage {return}
@@ -74,6 +90,7 @@ pub fn guard_load(mut d:Desk,op:i32) needs { Win,Chat } {
         }
         Win.field(0,0,0,0,0,0)
     } else if !command(mut d,op,key,body,id) {return}
+    if d.box==69 {Win.field(0,0,0,0,0,0);put("");d.field=""}
     d.box=60
     d.info=""
     let area=if op==67 {d.guard.area.clone()} else {""}
@@ -85,6 +102,7 @@ pub fn guard_update(mut d:Desk) needs { Win,Chat } {
     if op!=d.guard.op {return}
     let state=Chat.number(0)
     let page=d.guard.page
+    let saved=d.guard.note.clone()
     let area=d.guard.area.clone()
     d.guard=GuardInbox {page:page,error:state<0,note:read(mut d.buffer,1),area:move area}
     if state<0 {return}
@@ -94,7 +112,15 @@ pub fn guard_update(mut d:Desk) needs { Win,Chat } {
     d.guard.full=Chat.number(3)==1
     d.guard.more=Chat.number(4)==1
     d.guard.edit=Chat.number(5)==1
+    d.guard.manage=Chat.number(7)==1
     d.guard.note=read(mut d.buffer,2)
+    if op==79 {
+        guard_load(mut d,60)
+        d.guard.note="Member updated"
+        return
+    }
+    if op==60 && !saved.is_empty() {d.guard.note=saved.clone()}
+    if op==68 || op==69 {guard_members_update(mut d,op);return}
     if op==66 || op==67 {
         let row=selected(d)
         if row>=d.rooms.len() || !d.rooms[row].manage {dismiss(mut d);return}
@@ -118,6 +144,7 @@ pub fn guard_update(mut d:Desk) needs { Win,Chat } {
 }
 pub fn guard_input(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.guard.busy {return}
+    if d.box==69 {guard_members_input(mut d,id);return}
     if d.box>=65 {policy_input(mut d,id);return}
     if d.box==61 {
         if id==3 || id==800 {guard_load(mut d,61)}
@@ -133,6 +160,7 @@ pub fn guard_input(mut d:Desk,id:i32) needs { Win,Chat } {
     }
     if id==801 {guard_load(mut d,60);return}
     if id==810 && d.guard.edit {guard_load(mut d,66);return}
+    if id==814 && d.guard.manage {guard_load(mut d,68);return}
     if id==802 {d.box=64;return}
     if id==809 {d.box=61;d.guard=GuardInbox {};return}
     let i=d.guard.index
@@ -260,7 +288,7 @@ priv fn policy_sheet(t:Paint,d:Desk,w:i32,h:i32,room:u64) needs { Win } {
     if !g.note.is_empty() {mid(x+52,y+411,len-104,114,t.accent,g.note)}
     else if count>cap {mid(x+52,y+411,len-104,14,t.soft,"$from–$end of $count")}
 }
-priv fn guard_chip(t:Paint,x:i32,y:i32,w:i32,id:i32,text:str) needs { Win } {
+pub fn guard_chip(t:Paint,x:i32,y:i32,w:i32,id:i32,text:str) needs { Win } {
     if Win.hover()==id {Win.rect(x,y,w,34,7,t.field)}
     mid(x,y+6,w,114,t.accent,text)
     Win.hit(x,y,w,34,id)
@@ -290,6 +318,7 @@ priv fn guard_confirm(t:Paint,d:Desk,x:i32,y:i32,w:i32) needs { Win } {
 pub fn guard_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let room=selected(d)
     if room>=d.rooms.len() {return}
+    if d.box==69 {guard_members_sheet(t,d,w,h,room);return}
     if d.box>=65 {policy_sheet(t,d,w,h,room);return}
     let g=d.guard
     let bw=smaller(488,w-28)
@@ -305,7 +334,10 @@ pub fn guard_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     icon(t.hot+20,x,y+18,22)
     let title=match d.box {61=>"Connect Guard",62=>"Keep post?",63=>"Remove post?",64=>"Disconnect Guard?",_=>"Moderation"}
     let edit=d.box==60 && g.edit && d.rooms[room].manage
-    label(x+31,y+13,len-(if edit {122} else {60}),120,t.ink,title)
+    let manage=d.box==60 && g.manage && d.rooms[room].manage
+    let right=len-29-(if edit {62} else {0})-(if manage {80} else {0})
+    label(x+31,y+13,right-31,120,t.ink,if right<157 {"Guard"} else {title})
+    if manage {guard_chip(t,x+right,y+10,80,814,"Members")}
     if edit {guard_chip(t,x+len-91,y+10,62,810,"Rules")}
     button(t,a+bw-46,y+12,2,14,false)
     label(x,y+48,len,114,t.accent,d.rooms[room].name)
@@ -326,7 +358,7 @@ pub fn guard_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         return
     }
     let status=if g.live {"Live"} else {"Preview"}
-    label(x,y+82,len-147,113,t.soft,if edit {"$status · Can edit"} else if g.review {"$status · Can review"} else {"$status · Read only"})
+    label(x,y+82,len-147,113,t.soft,if edit || (manage && g.live) {"$status · Can edit"} else if g.review {"$status · Can review"} else {"$status · Read only"})
     guard_chip(t,x+len-151,y+75,70,801,"Refresh")
     guard_chip(t,x+len-81,y+75,85,802,"Disconnect")
     Win.rect(x,y+115,len,1,0,t.line)
@@ -341,7 +373,7 @@ pub fn guard_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let pos=i+1
     label(x,y+132,len-111,117,t.ink,g.rows[i].author)
     let count=if g.more {"$pos / $n+"} else {"$pos / $n"}
-    label(x+len-95,y+134,94,14,t.soft,if g.page {"More · $pos"} else {count})
+    label(x+len-108,y+134,110,14,t.soft,if !g.note.is_empty() {g.note.clone()} else if g.page {"More · $pos"} else {count})
     Win.clip(x,y+162,len,43)
     label(x,y+162,len,214,t.soft,g.rows[i].reason)
     Win.unclip()

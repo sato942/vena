@@ -17,7 +17,7 @@ Give people a single download and one place to work. Someone joining a book club
 | Who | What they open | What runs |
 | --- | --- | --- |
 | Member | **Vena** opens to chats | Personal SimpleX profile and chat interface |
-| Moderator | **Room → Moderation** opens Guard's inbox for this room | A separately authorized local or remote bot |
+| Moderator | **Room → Moderation** opens Guard's inbox for this room. Admins and owners can also pair for rules and member actions | A separately authorized local or remote bot |
 | Operator | **Settings → Hosting** shows installed services | Only the services selected on the host |
 | Existing bot operator | The current moderation inbox | Guard can still run on its own, including in Docker |
 

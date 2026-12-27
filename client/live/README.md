@@ -50,7 +50,10 @@ These actions use your personal SimpleX identity. Guard's Preview setting applie
 
 Open a group you moderate and press **Ctrl G** or choose the shield. [Connect Guard](../../docs/guide.md#connect-vena-personal) using a private room code. This panel acts through the separate bot identity. Check the group, access level and Preview or Live label before deciding. The bot needs no connection to your personal database. Close the panel to return to your draft.
 
-For an Admin or Owner paired with **Review and edit rules**, open **Rules** in the top right. Choose a category, setting and option. Check the group and change, then save. Preview stays in Preview. Live changes take effect immediately. Use Guard's full editor for blocked lists, custom values and escalation steps.
+An Admin or Owner can pair with rule access, member access or both. Existing codes retain their original permissions.
+
+- **Rules** opens categories. Choose a setting and option. Check the group and change, then save. Preview stays in Preview. Live changes take effect immediately. Use Guard's full editor for blocked lists, custom values and escalation steps.
+- **Members** opens a searchable list of active non-staff members. Preview shows counts and block status. Live allows public warnings, private strikes, undo, escalation resets and posting blocks. Check the group and person on the confirmation screen. Press Esc to return to chat.
 
 ## Personal settings
 
@@ -155,4 +158,6 @@ Use `--members-network` for [member contacts](RESULTS.md#member-contacts) in bot
 
 Use `--files-network` for [file transfers](RESULTS.md#file-transfers) between two disposable profiles. The lab supplies its own paths and sends random bytes over real relays.
 
-Use `--guard-network` in the combined repository to test the room inbox over loopback. Install Guard's Python requirements first and set `SIMPLEX_LIBS_DIR` to the directory of the Guard SDK's core DLLs (7.1.3.0). Keep `PATH_TO_CORE` on 7.1.7.0 for Personal. The test creates two temporary profiles and two groups on real relays. It leaves Guard in Preview and uses synthetic review data. See [the results](RESULTS.md#guard-room-inbox).
+Use `--guard-network` in the combined repository to test the room inbox over loopback. Install Guard's Python requirements first and set `SIMPLEX_LIBS_DIR` to the directory of the Guard SDK's core DLLs (7.1.3.0). Keep `PATH_TO_CORE` on 7.1.7.0 for Personal. The test creates temporary profiles and groups on real relays. It leaves Guard in Preview and uses synthetic review data.
+
+The separate `--guard-actions-network` test also enables Live in one newly created disposable group. It sends a real group warning, records a strike, blocks posting and lifts the block. See [the results](RESULTS.md#guard-room-inbox).

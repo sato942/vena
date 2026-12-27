@@ -10,6 +10,91 @@ priv fn settle(mut d:Desk) needs { Win,Chat,Lab } {
     }
     frame(mut d)
 }
+priv fn open_record(mut d:Desk) -> bool needs { Win,Chat,Lab } {
+    dispatch(mut d,814)
+    settle(mut d)
+    if d.box!=69 || d.guard.record.peers.len()!=1 || d.guard.record.peers[0].name!="Sable" {return false}
+    put("missing")
+    dispatch(mut d,3)
+    if d.guard.busy {return false}
+    put("abl")
+    dispatch(mut d,3)
+    settle(mut d)
+    d.box==69 && d.guard.record.step==1 && d.guard.record.name=="Sable"
+}
+priv fn member_actions(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    for i in 0..50 {
+        dispatch(mut d,814)
+        settle(mut d)
+        if d.box!=69 {return 52}
+        if !d.guard.record.peers.is_empty() {break}
+        for j in 0..15 {let _=Lab.step(0)}
+        dispatch(mut d,69)
+        settle(mut d)
+    }
+    if d.guard.record.peers.len()!=1 {return 53}
+    let _=Lab.step(165)
+    dispatch(mut d,600)
+    settle(mut d)
+    if d.box!=69 || d.guard.live || d.guard.record.name!="Sable" || !d.guard.record.actions.is_empty() {return 54}
+    let _=Lab.step(166)
+    dispatch(mut d,820)
+    if d.guard.record.step!=1 || Lab.step(8)!=1 {return 55}
+    dispatch(mut d,69)
+    settle(mut d)
+    dispatch(mut d,69)
+    settle(mut d)
+    if !open_record(mut d) || !d.guard.live || d.guard.record.actions.len()!=7 {return 56}
+    let _=Lab.step(167)
+    dispatch(mut d,820)
+    dispatch(mut d,815)
+    if d.info.is_empty() || d.guard.busy {return 57}
+    put("Please read the group rules.")
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.guard.busy || d.guard.record.step!=3 || Win.click(815,0)!=815 {return 58}
+    let _=Lab.step(168)
+    dispatch(mut d,815)
+    settle(mut d)
+    if d.box!=60 || d.guard.note!="Member updated" {return 59}
+    let received=false
+    for i in 0..550 {
+        let _=Lab.step(0)
+        drain(mut d)
+        for j in 0..d.posts.len() {
+            if d.posts[j].body=="@Sable Please read the group rules." {received=true;break}
+        }
+        if received {break}
+        if i%100==99 {dispatch(mut d,801)}
+    }
+    if !received || !open_record(mut d) {return 60}
+    dispatch(mut d,821)
+    dispatch(mut d,815)
+    settle(mut d)
+    if d.guard.note!="Member updated" || !open_record(mut d) {return 61}
+    dispatch(mut d,8)
+    frame(mut d)
+    let _=Lab.step(170)
+    dispatch(mut d,824)
+    frame(mut d)
+    if d.guard.record.step!=2 {return 62}
+    let _=Lab.step(171)
+    dispatch(mut d,820)
+    frame(mut d)
+    if d.guard.record.step!=3 || d.guard.record.actions[d.guard.picked].label!="Block for 5 minutes" {return 63}
+    let _=Lab.step(172)
+    dispatch(mut d,815)
+    settle(mut d)
+    if d.guard.note!="Member updated" {return 64}
+    for i in 0..100 {let _=Lab.step(0);drain(mut d)}
+    if !open_record(mut d) || d.guard.record.actions.len()!=5 || d.guard.record.actions[4].label!="Lift block" {return 65}
+    let _=Lab.step(173)
+    dispatch(mut d,824)
+    dispatch(mut d,815)
+    settle(mut d)
+    if d.guard.note!="Member updated" {return 66}
+    0
+}
 priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     settle(mut d)
     if d.phase!=1 {return 2}
@@ -59,7 +144,7 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,3)
     settle(mut d)
     if d.box!=60 || d.guard.rows.len()!=1 {return 12}
-    if d.guard.edit || Win.click(810,0)==810 {return 24}
+    if d.guard.edit || d.guard.manage || Win.click(810,0)==810 || Win.click(814,0)==814 {return 24}
     if d.guard.rows[0].body!="Review this sample" || !d.guard.rows[0].keep || d.guard.rows[0].remove {return 13}
     let _=Lab.step(83)
     dispatch(mut d,8)
@@ -98,6 +183,12 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     settle(mut d)
     if d.box!=60 || !d.guard.edit || Win.click(810,0)!=810 {return 27}
     let _=Lab.step(160)
+    if !d.guard.manage || Win.click(814,0)!=814 {return 45}
+    dispatch(mut d,814)
+    settle(mut d)
+    if d.box!=69 || !d.guard.record.peers.is_empty() {return 46}
+    dispatch(mut d,69)
+    settle(mut d)
     dispatch(mut d,810)
     settle(mut d)
     if d.box!=65 || d.guard.live || d.guard.menu.len()!=7 {return 28}
@@ -151,6 +242,23 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     settle(mut d)
     if d.box!=61 || d.guard.edit || d.guard.review {return 40}
     dispatch(mut d,2)
+    if Lab.step(7)==1 {
+        dispatch(mut d,21)
+        frame(mut d)
+        if Lab.step(5)!=1 {return 47}
+        dispatch(mut d,3)
+        settle(mut d)
+        if d.box!=88 || d.plan.state!="ok" {return 48}
+        dispatch(mut d,941)
+        settle(mut d)
+        for i in 0..1600 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if d.rooms.len()==2 {break}
+            if i%100==99 {dispatch(mut d,9)}
+        }
+        if d.rooms.len()!=2 {return 49}
+    }
     dispatch(mut d,1129)
     settle(mut d)
     if d.profiles.rows.len()!=2 {return 41}
@@ -174,6 +282,10 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,66)
     settle(mut d)
     if d.box!=60 || !d.guard.edit || d.guard.live {return 44}
+    if Lab.step(7)==1 {
+        let status=member_actions(mut d)
+        if status!=0 {return status}
+    }
     dispatch(mut d,802)
     dispatch(mut d,807)
     settle(mut d)

@@ -124,7 +124,8 @@ priv fn find_peer(list:Vec<Peer>,ticket:str) -> u64 {
     for i in 0..list.len() {if list[i].ticket==ticket {return i}}
     list.len()
 }
-priv fn result_at(list:Vec<Peer>,term:str,index:i32) -> u64 {
+pub fn result_at(list:Vec<Peer>,term:str,index:i32) -> u64 {
+    if term.is_empty() {return index.to_u64()}
     let pos:i32=0
     for i in 0..list.len() {
         if fits(list[i].name,term) {
@@ -228,19 +229,24 @@ pub fn people_input(mut d:Desk,id:i32) needs { Win,Chat } {
         submit(mut d,op,key,intent,ticket)
     }
 }
-priv fn results(t:Paint,list:Vec<Peer>,d:Desk,x:i32,y:i32,w:i32) needs { Win } {
+pub fn results(t:Paint,list:Vec<Peer>,d:Desk,x:i32,y:i32,w:i32) -> bool needs { Win } {
+    let n=result_at(list,d.field,d.choice)
     for j in 0..5 {
-        let n=result_at(list,d.field,d.choice+j.to_i32())
         if n>=list.len() {
             if j==0 {
                 let empty=if d.waiting==17 {"Loading…"} else if d.box==25 && list.is_empty() {"No connected contacts"}
-                    else if d.box==38 && list.is_empty() {"No other groups you can invite to"} else {"No matches"}
+                    else if d.box==38 && list.is_empty() {"No other groups you can invite to"}
+                    else if d.box==69 && list.is_empty() {"No eligible members"} else {"No matches"}
                 mid(x,y+40,w,15,t.soft,empty)
             }
             break
         }
         peer_row(t,list[n],x,y+51*j.to_i32(),w,600+j.to_i32(),j==0)
+        if j==4 && d.box!=69 {return false}
+        n+=1
+        while n<list.len() && !fits(list[n].name,d.field) {n+=1}
     }
+    n<list.len()
 }
 priv fn member_options(t:Paint,p:Peer,x:i32,y:i32,w:i32) needs { Win } {
     let a=p.access
@@ -364,7 +370,7 @@ pub fn people_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     }
     if search {
         input_box(t,a,y+82,len,if k==38 {"Group name"} else if k==25 {"Contact name"} else {"Member name"},k,d.field)
-        if k!=24 {results(t,d.contacts,d,a,y+146,len)} else {results(t,d.people,d,a,y+146,len)}
+        if k!=24 {let _=results(t,d.contacts,d,a,y+146,len)} else {let _=results(t,d.people,d,a,y+146,len)}
         if !d.info.is_empty() {label(a,y+394,len,13,t.accent,d.info)}
         return
     }

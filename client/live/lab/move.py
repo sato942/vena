@@ -23,7 +23,7 @@ if __name__ != "__main__":
 scripts = pathlib.Path(__file__).resolve().parent
 live = scripts.parent
 base = live.parent
-guard = sys.argv[-1] == "--guard-network"
+guard = sys.argv[-1] in ("--guard-network", "--guard-actions-network")
 files = sys.argv[-1] == "--files-network"
 people = guard or files or sys.argv[-1] in ("--people", "--profiles", "--people-network", "--members-network", "--list-bench", "--scroll-bench")
 if len(sys.argv) != 4 + int(people):
@@ -77,6 +77,7 @@ def build(root):
                 "item.blood",
                 "guard.hpp",
                 "guard.blood",
+                "guard_members.blood",
                 "hosting.hpp",
                 "hosting.blood",
                 "attachment.hpp",
