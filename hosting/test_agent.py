@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """No Docker, SSH, operator profile or network required."""
 from contextlib import nullcontext
+import io
 import json
 import tarfile
 from pathlib import Path
@@ -8,7 +9,7 @@ import tempfile
 from unittest import TestCase
 from unittest.mock import patch
 
-from hosting import agent, backup
+from hosting import agent, backup, restore
 
 
 class HostingTests(TestCase):
@@ -102,6 +103,68 @@ class HostingTests(TestCase):
                 target.addfile(entry)
             with self.subTest(name=name), self.assertRaises(backup.InvalidBackup):
                 backup.check_tar(path)
+
+    def recovered_smp(self):
+        source = self.home.parent / "recovery"
+        source.mkdir(mode=0o700)
+        service = agent.Service("smp", "127.0.0.1", 0, "vena_" + "a"*20)
+        (source / "smp.json").write_text(json.dumps(service.storage()))
+        for key in agent.VOLUMES["smp"]:
+            with tarfile.open(source / (key + ".tar"), "w") as out:
+                root = tarfile.TarInfo(".")
+                root.type = tarfile.DIRTYPE
+                out.addfile(root)
+                for name in (("smp-server.ini", "fingerprint") if key == "identity" else ("queue",)):
+                    file = tarfile.TarInfo(name)
+                    file.size = 4
+                    out.addfile(file, io.BytesIO(b"test"))
+        return source
+
+    def test_restore_review_is_offline_and_bound_to_backup(self):
+        source = self.recovered_smp()
+        service, _, files, code = restore.review(source)
+        self.assertEqual(service.kind, "smp")
+        self.assertEqual(files["state"]["queue"][3], 4)
+        self.assertFalse(self.home.exists())
+        with (source / "state.tar").open("r+b") as f:
+            f.seek(1024)
+            f.write(b"edit")
+        with self.assertRaises(agent.Check):
+            restore.stage(source, code)
+        agent.docker.assert_not_called()
+        with tarfile.open(source / "identity.tar", "w"):
+            pass
+        with self.assertRaises(agent.Check):
+            restore.review(source)
+
+    def test_restore_requires_private_new_storage_and_stopped_original(self):
+        source = self.recovered_smp()
+        service, _, _, code = restore.review(source)
+        source.chmod(0o755)
+        with self.assertRaises(agent.Check):
+            restore.review(source)
+        source.chmod(0o700)
+        agent.docker.return_value = "running"
+        with self.assertRaisesRegex(agent.Check, "original"):
+            restore.stage(source, code)
+        self.home.mkdir(mode=0o700)
+        agent.save(service)
+        with self.assertRaisesRegex(agent.Check, "already exists"):
+            restore.stage(source, code)
+        self.assertEqual(agent.load("smp"), service)
+
+    def test_restore_rejects_duplicate_and_unsafe_entries(self):
+        for name, kind in (("a", tarfile.REGTYPE), ("../a", tarfile.REGTYPE),
+                           ("b", tarfile.SYMTYPE), ("b", tarfile.FIFOTYPE)):
+            data = io.BytesIO()
+            with tarfile.open(fileobj=data, mode="w") as out:
+                out.addfile(tarfile.TarInfo("./a"))
+                item = tarfile.TarInfo(name)
+                item.type = kind
+                out.addfile(item)
+            data.seek(0)
+            with self.subTest(name=name), self.assertRaises(agent.Check):
+                restore.inventory(data)
 
     def test_foreign_container_and_storage(self):
         s = agent.Service("smp", "127.0.0.1", 0, "vena_" + "a"*20)

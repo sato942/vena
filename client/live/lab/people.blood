@@ -1216,6 +1216,17 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.box!=76 || d.hosting.smp.issue!="ports" {return 207}
     dispatch(mut d,69)
     if d.box!=71 {return 208}
+    dispatch(mut d,904)
+    frame(mut d)
+    if d.box!=72 || !d.hosting.xftp.recovery || Win.click(915,0)==915 {return 218}
+    let _=Lab.step(263)
+    dispatch(mut d,908)
+    wait_update(mut d)
+    dispatch(mut d,3)
+    if d.box!=74 || d.hosting.busy!=0 || !d.hosting.recovery || !d.hosting.staged {return 219}
+    let _=Lab.step(264)
+    dispatch(mut d,69)
+    dispatch(mut d,69)
     dispatch(mut d,901)
     put("operator@lab.invalid")
     dispatch(mut d,3)

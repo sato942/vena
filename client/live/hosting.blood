@@ -9,6 +9,7 @@ pub struct Hosted {
     update:bool=false
     rollback:bool=false
     staged:bool=false
+    recovery:bool=false
     backup:str=""
     name:str=""
     status:str=""
@@ -20,6 +21,7 @@ pub struct Hosting {
     target:str=""
     compatible:bool=false
     staged:bool=false
+    recovery:bool=false
     recipient:str=""
     login:str=""
     disk:str=""
@@ -85,7 +87,7 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
             let row=Hosted {name:read(mut d.buffer,1),status:read(mut d.buffer,2),port:read(mut d.buffer,3),
                 quota:read(mut d.buffer,4),backup:read(mut d.buffer,5),version:read(mut d.buffer,6),
                 binding:read(mut d.buffer,7),issue:read(mut d.buffer,8),restarts:read(mut d.buffer,9),
-                update:Chat.number(0)==1,rollback:Chat.number(1)==1,staged:Chat.number(2)==1}
+                update:Chat.number(0)==1,rollback:Chat.number(1)==1,staged:Chat.number(2)==1,recovery:Chat.number(3)==1}
             if key=="smp" {d.hosting.smp=move row}
             else if key=="xftp" {d.hosting.xftp=move row}
             else {d.hosting.guard=move row}
@@ -109,6 +111,7 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
         d.hosting.target=read(mut d.buffer,8)
         d.hosting.compatible=Chat.number(3)==1
         d.hosting.staged=Chat.number(4)==1
+        d.hosting.recovery=Chat.number(5)==1
         d.hosting.port=Chat.number(1)
         d.hosting.quota=Chat.number(2)
         popup(mut d,74)
@@ -234,7 +237,10 @@ priv fn server_actions(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     if state=="Stopped" {
         let date=row.backup
         if row.staged {
-            if s.note.is_empty() {label(x,y+68,len,214,t.body,"Update prepared. Choose Start to bring it online.")}
+            if s.note.is_empty() {
+                label(x,y+68,len,214,t.body,if row.recovery {"Backup restored. Keep the original offline."}
+                    else {"Update prepared. Choose Start to bring it online."})
+            }
         } else {
             if s.note.is_empty() {label(x,y+67,len,14,t.soft,if date.is_empty() {"No backup on this host"} else {"Backup · $date"})}
             action(t,x,y+104,len,915,"Back up on host",false)
@@ -290,7 +296,8 @@ priv fn review_host(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     let verb=match s.op {72=>"Stop",73=>"Start",74=>"Restart",75=>"Retry",_=>"Install"}
     let name=hosted_name(s.kind)
     let port=s.port
-    let changes=if s.op==73 && s.staged && !s.compatible {"Start with the current data. You won’t be able to roll back afterward."}
+    let changes=if s.op==73 && s.recovery {"Start from backup only if the original is offline and will stay offline."}
+        else if s.op==73 && s.staged && !s.compatible {"Start with the current data. You won’t be able to roll back afterward."}
         else if s.op==72 {"This service will go offline. Its data stays on the host."}
         else if s.op==73 {"Bring this service online with its existing data."}
         else if s.op==74 {"This service will briefly go offline."}

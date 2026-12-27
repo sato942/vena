@@ -122,7 +122,9 @@ static void hostingTask(Job job){
 #ifdef VENA_LAB
  // Never invoke SSH, use real hosts, or write the clipboard in disposable UI tests.
  if(job.ref=="check@lab.invalid"&&op==70)
-    reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"smp","state":"Unavailable","issue":"ports"},{"id":"guard","name":"127.0.0.1","port":18473,"state":"Responding","quota":0}]})";
+    reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"smp","state":"Unavailable","issue":"ports"},{"id":"guard","name":"127.0.0.1","port":18473,"state":"Responding","quota":0},{"id":"xftp","name":"files.example.org","port":443,"quota":5,"state":"Stopped","staged":true,"recovery":true}]})";
+ else if(job.ref=="check@lab.invalid"&&op==73&&kind=="xftp")
+    reply=R"({"ok":true,"action":"start","target":"v7.2.1 / 886847ec4ff8","service":"xftp","name":"files.example.org","port":443,"quota":5,"staged":true,"recovery":true,"ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
  else if(job.ref!="operator@lab.invalid")return done("Check your SSH key and known host.");
  else if(op==70)reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"smp","name":"chat.example.org","state":"Listening","port":5223,"quota":0,"binding":"all","restarts":2},{"id":"guard","name":"127.0.0.1","port":18473,"state":"Responding","quota":0}]})";
  else if(op==71)reply=R"({"ok":true,"action":"install","service":"xftp","quota":5,"name":"files.example.org","ipv4":"192.0.2.5","port":443,"ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
@@ -171,6 +173,7 @@ static void hostingTask(Job job){
        r.text[3]=number(obj,"port");r.text[4]=number(obj,"quota");
        r.text[6]=field(obj,"version");
        r.num[0]=flag(obj,"update");r.num[1]=flag(obj,"rollback");r.num[2]=flag(obj,"staged");
+       r.num[3]=flag(obj,"recovery");
        if(!hostService(r.text[0])||!seen.emplace(r.text[0],true).second||r.text[1].size()>253||
           r.text[2].empty()||r.text[2].size()>24||r.text[6].size()>36)return done("Check the service.");
        auto binding=field(obj,"binding");
@@ -203,6 +206,7 @@ static void hostingTask(Job job){
     h.text[2]=ticket;h.text[3]=field(data,"name");h.text[4]=field(data,"ipv4");
     h.text[7]=field(data,"current");h.text[8]=field(data,"target");
     h.num[3]=flag(data,"compatible");h.num[4]=flag(data,"staged");
+    h.num[5]=flag(data,"recovery");
     if(h.text[7].size()>36||h.text[8].size()>36||
        ((op==112||op==113)&&(h.text[7].empty()||h.text[8].empty()))||
        (op==73&&h.num[4]&&h.text[8].empty()))return done("Check the version.");

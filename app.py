@@ -533,7 +533,7 @@ class Rook:
         self.mod.inbox.db.close()
 
 
-def make_app(rook, port, access=None):
+def make_app(rook, port, access=None, *, require_chat=False):
     access = access or Access(port)
 
     @web.middleware
@@ -561,6 +561,10 @@ def make_app(rook, port, access=None):
                                       timeZone=zone[:-2] + ":" + zone[-2:]))
 
     async def health(request):
+        # A hosted Guard can serve HTTP even when it cannot open its store.
+        # Report readiness without returning any profile or error details.
+        if require_chat and (rook.mode != "preview" or rook.mod.api is None):
+            return web.Response(status=503, text="Unavailable")
         return web.Response(text="OK")
 
     async def thumbnail(request):
@@ -712,7 +716,8 @@ async def run(options):
     folder = getattr(options, "data_dir", None) or STATE
     demo = options.demo or (not options.connect and not (folder / "reviews.sqlite3").exists())
     rook = Rook(folder, demo, demo_only=options.demo_only)
-    runner = web.AppRunner(make_app(rook, options.port, access), access_log=None)
+    runner = web.AppRunner(make_app(rook, options.port, access,
+                                    require_chat=access.container and options.connect), access_log=None)
     await runner.setup()
     try:
         try:

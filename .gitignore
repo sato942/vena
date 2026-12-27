@@ -5,6 +5,14 @@ state/
 *.sqlite
 *.sqlite3
 *.sqlite*
+# Hosting backups and plaintext recovery archives
+*.tar.gpg
+manifest.gpg
+identity.tar
+state.tar
+profile.tar
+files.tar
+backup-recipient.asc
 *.log
 .env
 .env.*

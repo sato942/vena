@@ -37,7 +37,7 @@ Closing Settings forgets the selected login. It does not stop a service or cance
 
 Select an installed service and choose **Checks**. **Refresh checks** reads the host again. The time is local to your PC. The port binding and Docker restart count come from the selected container. Older operators may show **Unknown**.
 
-- **Listening** means a local TCP connection succeeded. **Responding** means Guard passed its container health check. Verify actual delivery and moderation separately.
+- **Listening** means a local TCP connection succeeded. **Responding** means Guard passed its container health check. Current hosted builds launched with `--connect` require an open chat controller. Older builds checked only the web server. Verify actual delivery and moderation separately.
 - **Check host** opens the problem directly. Vena hides that service’s controls if its saved configuration, container identity, storage or port mapping cannot be verified. Keep the existing volumes intact and check the original setup on the host. Other verifiable services remain accessible.
 - If the host itself fails its SSH or Docker check, reconnect after fixing the host. A failed refresh leaves the previous check time visible.
 
@@ -87,15 +87,37 @@ python3 -I -B hosting/backup.py /path/to/BACKUP_FOLDER /path/to/NEW_DIRECTORY
 
 The command checks the encrypted volume checksums, decrypts the files and checks archive paths and types. It leaves a service JSON file and one plaintext tar archive per volume in a private directory. It does not talk to Docker or activate a profile. Keep the recovered files private.
 
-For a recovery drill, restore each archive with `docker cp -a - CONTAINER:/restore < VOLUME.tar` into a **new, empty** volume mounted at `/restore` on a never-started, network-disabled container. Use a separate empty volume for each archive. Compare the recovered identity and files against trusted records. [The lab](lab.py) demonstrates this without activating any recovered service. A production cutover is still manual. Keep the original stopped and intact, check the age of the backup and never operate two copies of a Guard identity.
+### Restore on a replacement host
+
+Use a trusted, prepared server without an existing installation of that service. Keep the original stopped and disable automatic starts there. Check the age of the backup. Changes after the backup will be missing. Never operate two copies of the same identity.
+
+1. On the recovery computer, review the private directory produced above. Use the same reviewed Vena source on both computers. The review reads files locally and makes no Docker changes.
+
+   `python3 -I -B hosting/restore.py /path/to/NEW_DIRECTORY`
+
+2. Check the service, hostname, build and file counts. Keep the review code separately. It binds the files, configuration and target build to your review. You still need the independent manifest check above.
+3. Transfer the private directory securely to the replacement operator. Keep it owned by the operator with mode `0700`. Leave the decryption key on the recovery computer. The recovered files contain plaintext credentials and private data.
+4. As the operator on the replacement server, stage the files using the original review code.
+
+   `python3 -I -B hosting/restore.py /path/to/NEW_DIRECTORY --stage REVIEW_CODE`
+
+5. Confirm the reported project is stopped. Check the host, DNS, ports and original service again. In **Settings → Hosting**, select the replacement service and review **Start**. Verify the previous private address or Guard profile and test delivery. Guard starts in Preview.
+
+Staging creates a fresh project with restart disabled. The tool checks the empty volumes, imports ordinary files and directories, then compares file contents, owners and permissions through Docker before registering the service. It refuses existing service manifests or an active source using the original local volumes. It cannot detect a copy running on another computer. If staging is interrupted, check the reported project locally. Never start an incomplete container. The restricted SSH command cannot upload files or stage a backup.
 
 ## Verification
+
+The Debian `python3 -B hosting/lab.py --restore --delivery` exercise stopped three disposable originals, backed up 64 Messaging files, 57 Files service files and 3 Guard files and prepared separate replacements. Both private addresses matched after activation. Guard reopened an empty inbox in Preview. A fresh SDK exchange delivered a message and all 393,216 file bytes after the switch. All six disposable projects were removed. Both sets used the same local Docker daemon. A second machine, public DNS and a production profile were outside this test.
+
+The first trial showed why the volume directory itself matters. Docker copied file owners correctly while leaving the root of an empty volume owned by root. Guard could serve HTTP but could not enter Preview. Staging now uses the image's empty directory and checks its ownership and permissions before copying any files.
+
+The combined `--updates --restore --delivery` run also passed with the stronger Guard health check. Each service completed a version switch and rollback before backup. Messaging and Files delivered a fresh SDK message and matching file both before and after restoration. The test removed its temporary projects.
 
 The Debian lab changed the expected Messaging port in the test process while all three loopback services were running. The operator isolated the port mismatch and still reported the Files listener, Guard health, bindings and restart counts. The actual mapping stayed intact. SDK message delivery and byte-for-byte file transfer passed afterward. Isolated tests also covered malformed configuration, an unrecognized container, a memory-related stop, a paused container and a failed health check.
 
 `python3 -B hosting/lab.py --updates --backups --delivery` prepared, activated and rolled back disposable containers for all three services. Guard used two different source builds. Messaging and Files used two references to the same pinned 7.2.1 image per service. This covered container replacement and identity continuity, leaving cross-version relay migrations untested. Both private addresses matched after replacement and rollback. Guard's empty Preview inbox reopened on both builds. Message delivery and byte-for-byte file transfer passed after rollback. These tests used local Docker and exercised the operator directly. The Windows SSH path to a remote operator remains unverified.
 
-`python3 -B hosting/lab.py --backups --delivery` also creates disposable GnuPG keys, tests encrypted copies of all three stopped services and imports recovered archives into fresh, isolated volumes. The Debian 13 run compared contents, owners and modes for 53 Messaging files, 49 Files service files and 3 Guard files. Every recovery container remained in the created state. Altered archives and attempts to reuse a recovery directory were refused. The original disposable services then restarted and passed delivery. This exercise used small volumes and an empty Guard inbox. Remote SSH backup, large uploads and an active cutover to restored volumes remain untested.
+`python3 -B hosting/lab.py --backups --delivery` also creates disposable GnuPG keys, tests encrypted copies of all three stopped services and imports recovered archives into fresh, isolated volumes. The Debian 13 run compared contents, owners and modes for 53 Messaging files, 49 Files service files and 3 Guard files. Every recovery container remained in the created state. Altered archives and attempts to reuse a recovery directory were refused. The original disposable services then restarted and passed delivery. This exercise used small volumes and an empty Guard inbox. Remote SSH backup and large uploads remain untested.
 
 Run `python3 -B -m unittest -q hosting.test_agent` from the repository root. For a real disposable Docker exercise, run `python3 -B hosting/lab.py --include-guard`. This downloads images and dependencies as needed and creates a temporary Guard identity with real SimpleX connectivity. It uses random loopback ports and temporary manifests. It removes its own test projects, volumes and local Guard image. Pulled base images and build cache can remain.
 

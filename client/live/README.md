@@ -107,6 +107,8 @@ Choose [Checks](../../hosting/README.md#service-checks) on an installed service 
 
 To [back up a service](../../hosting/README.md#back-up-a-stopped-service), prepare a public encryption certificate on the host, stop the service and choose **Back up on host**. Verify the recipient fingerprint before creating the backup. Start the service separately. Copy the encrypted folder off the host and check recovery before relying on it.
 
+After an operator [restores a backup](../../hosting/README.md#restore-on-a-replacement-host), open **Hosting** on the replacement host. The service stays stopped until you confirm **Start**. Keep the original offline to prevent two copies of the same identity.
+
 When a different build is available on the server, stop and back up the service before choosing **Update**. **Prepare update** leaves the new version stopped. Review **Start** separately. [Roll back](../../hosting/README.md#update-or-roll-back) selects the previous version and keeps the current data. After activation, rollback requires compatible storage formats.
 
 ## Conversations

@@ -117,6 +117,7 @@ class Service:
     container: str = ""
     previous: str = ""
     previous_id: str = ""
+    restored_from: str = ""
 
     def __post_init__(self):
         require(self.kind in PORTS and re.fullmatch("vena_[a-f0-9]{20}", self.project))
@@ -125,6 +126,8 @@ class Service:
         for value in (self.container, self.previous_id):
             require(value == "" or re.fullmatch("[a-f0-9]{64}", value))
         require(bool(self.previous) == bool(self.previous_id) and self.previous != self.instance)
+        require(not self.restored_from or (re.fullmatch("vena_[a-f0-9]{20}", self.restored_from)
+                                            and self.restored_from != self.project))
         require(self.name == domain_name(self.name))
         require(self.kind != "guard" or self.name == "127.0.0.1")
         require(type(self.quota) is int and (1 <= self.quota <= 4096 if self.kind == "xftp"
@@ -183,6 +186,7 @@ class Service:
             definitions = {v: {"external": True, "name": self.project + "_" + v} for v in volumes}
             entry["volumes"] = [dict(type="volume", source=v, target=dest, volume={"nocopy": True})
                                 for v, dest in volumes.items()]
+        if self.instance != self.project or self.restored_from:
             entry["restart"] = "no"
         return {"services": {kind: entry}, "volumes": definitions}
 
@@ -313,7 +317,9 @@ def service_status(service):
     if row:
         state = row["State"]
         entry["version"] = version(kind, installed(row))
-        entry["staged"] = bool(service.previous and state["Status"] == "created")
+        if service.restored_from and not service.previous and state["Status"] == "created":
+            entry["recovery"] = True
+        entry["staged"] = bool((service.previous or service.restored_from) and state["Status"] == "created")
         # No Docker error strings, commands, health output, paths or logs on the wire.
         entry["binding"] = "local" if service.bind == "127.0.0.1" else "all"
         restarts = row.get("RestartCount")
@@ -417,6 +423,15 @@ def idle_storage(service, row):
                 "Unexpected nested storage.")
         require(not docker("ps", "--filter", "volume=" + service.project + "_" + volume, "-q"),
                 "Stop other users of this storage.")
+
+
+def check_original(service):
+    # This checks only the local daemon. A remote source must be retired by
+    # its operator before activation on a replacement host.
+    if service.restored_from:
+        for key in VOLUMES[service.kind]:
+            require(not docker("ps", "--filter", "volume=" + service.restored_from + "_" + key, "-q"),
+                    "Stop the original service first.")
 
 
 def desired(kind):
@@ -541,9 +556,18 @@ def plan(request):
             spec.update(container=row["Id"], started=row["State"]["StartedAt"],
                         status=row["State"]["Status"])
             if action in ("update", "rollback"):
+                require(not (service.restored_from and not service.previous and spec["status"] == "created"),
+                        "Check the restored service before updating.")
                 maintenance_plan(service, row, spec, space)
             elif action == "start":
                 idle_storage(service, row)
+                check_original(service)
+                if service.restored_from and not service.previous and spec["status"] == "created":
+                    check_volumes(service)
+                    require(row["HostConfig"]["RestartPolicy"]["Name"] == "no" and service.container
+                            and row["Config"]["Labels"].get(LAYOUT) == FORMATS[kind],
+                            "Check the restored service.")
+                    spec.update(recovery=True, staged=True, target=version(kind, installed(row)))
                 if service.previous:
                     check_volumes(service)
                     old = service.alternate().inspect()
@@ -631,7 +655,7 @@ def dispatch(request):
                 raise Check("Backup failed. Check key, disk space and stopped service.") from None
         else:
             docker(action, spec["container"], timeout=90, error="Check the service and refresh.")
-            if action == "start" and s.previous:
+            if action == "start" and (s.previous or s.restored_from):
                 require(s.inspect()["State"]["Status"] == "running", "Check the selected service.")
                 docker("update", "--restart=unless-stopped", spec["container"])
         return overview(changed=kind)

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
-from aiohttp import web
+from aiohttp import ClientSession, web
 
 import app
 
@@ -19,16 +19,29 @@ class StartupTests(IsolatedAsyncioTestCase):
         self.folder = Path(temp.name)
         self.options = SimpleNamespace(open=True, demo_only=True, demo=False, connect=False, port=0)
 
-    async def serve(self, rook):
+    async def serve(self, rook, *, require_chat=False):
         # Pick an unused port before building the app's exact loopback Host check.
         sock = socket.socket()
         self.addCleanup(sock.close)
         sock.bind(("127.0.0.1", 0))
         self.options.port = sock.getsockname()[1]
-        runner = web.AppRunner(app.make_app(rook, self.options.port), access_log=None)
+        runner = web.AppRunner(app.make_app(rook, self.options.port, require_chat=require_chat), access_log=None)
         await runner.setup()
         self.addAsyncCleanup(runner.cleanup)
         await web.SockSite(runner, sock).start()
+
+    async def test_hosted_health_needs_an_open_chat(self):
+        rook = app.Rook(self.folder, demo=False)
+        await self.serve(rook, require_chat=True)
+        rook.error = "Private profile detail"
+        async with ClientSession() as client:
+            for mode, connected, status in (("offline", False, 503), ("starting", True, 503),
+                                            ("preview", True, 200), ("preview", False, 503)):
+                rook.mode = mode
+                rook.mod.api = object() if connected else None
+                async with client.get(f"http://127.0.0.1:{self.options.port}/health") as response:
+                    self.assertEqual(response.status, status)
+                    self.assertEqual(await response.text(), "OK" if status == 200 else "Unavailable")
 
     async def test_demo_only_rejects_connected_window(self):
         rook = app.Rook(self.folder, demo=False)

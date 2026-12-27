@@ -106,6 +106,8 @@ The lab supplies file paths in place of the Windows picker. It checks dispatch, 
 
 ## Hosting in Settings
 
+The recovery fixture displayed a stopped Files replacement, hid backup controls and showed the reminder to keep the original offline. Enter did not activate the service. The Windows fixture used simulated responses at 345 × 490 and 850 × 630. The [Debian cutover](../../hosting/README.md#verification) tested full activation independently.
+
 The native Windows lab displayed a simulated port mismatch, refused restart while the service was unavailable, refreshed the check and kept Guard visible. A healthy service showed the network binding and Docker restart count. The Linux [service checks](../../hosting/README.md#verification) used real disposable containers separately.
 
 The Windows fixture reviewed a different Guard source build, ignored Enter, selected the prepared container and showed a warning about incompatible storage before Start. It cancelled Start and selected the previous build through a separate rollback review. The fixture uses synthetic responses. See the [Linux exercise](../../hosting/README.md#verification) for container behavior.

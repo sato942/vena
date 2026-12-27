@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 import agent
 import backup
+import restore
 
 
 def check(condition, note):
@@ -256,7 +257,68 @@ def update_round_trip(s, identity, folder):
             check(target.inspect() is None, "Test replacement still exists")
 
 
-def exercise(guard=False, delivery=False, backups=False, updates=False):
+def discard(service, folder):
+    check(service.bind == "127.0.0.1" and agent.HOME.parent == folder, "Unknown service")
+    service = agent.Service(**service.storage())
+    args = ["down", "--volumes", "--timeout", "20"]
+    if service.kind == "guard":
+        args.extend(["--rmi", "local"])
+    service.compose(*args)
+    if service.kind == "guard" and agent.docker("image", "ls", "-q", service.label + ":local"):
+        agent.docker("image", "rm", service.label + ":local")
+    check(service.inspect() is None and not agent.docker(
+        "volume", "ls", "--filter", "name=^" + service.project + "_", "-q"), "Cleanup failed")
+    print(service.kind, "disposable project removed", flush=True)
+
+
+def cutover(services, folder, delivery):
+    originals = {kind: agent.load(kind) for kind in services}
+    for kind, service in originals.items():
+        action(kind, "stop")
+        agent.docker("update", "--restart=no", service.inspect()["Id"])
+        backup_round_trip(service, folder)
+    candidates = {}
+    compose = agent.Service.compose
+
+    def track(service, *args, **kwargs):
+        if "up" in args:
+            check(service.restored_from == originals[service.kind].project
+                  and service.project != service.restored_from and service.bind == "127.0.0.1"
+                  and "--no-start" in args, "Unexpected recovery project")
+            candidates[service.kind] = service
+        return compose(service, *args, **kwargs)
+
+    with patch.object(agent, "HOME", folder / "replacement"), patch.object(agent.Service, "compose", track):
+        try:
+            for kind, identity in services.items():
+                source = folder / ("restored-" + kind)
+                print("Reviewing recovered", kind, flush=True)
+                receipt = restore.review(source)[3]
+                candidate = restore.stage(source, receipt)
+                check(agent.load(kind) == candidate and candidate.inspect()["State"]["Status"] == "created",
+                      "Recovery activated early")
+                try:
+                    restore.stage(source, receipt)
+                except agent.Check as error:
+                    check("already exists" in str(error), "Unexpected recovery refusal")
+                else:
+                    raise RuntimeError("Second restore accepted")
+                row = agent.service_status(candidate)
+                proposal = agent.dispatch(dict(op="plan", service=kind, action="start"))
+                check(row["staged"] and row["recovery"] and proposal["recovery"], "Recovery not identified")
+                action(kind, "start")
+                check(ready(candidate) == (candidate.container if kind == "guard" else identity),
+                      "Restored identity changed")
+                check(originals[kind].inspect()["State"]["Status"] == "exited", "Original restarted")
+                print(kind, "restored service online, original stopped", flush=True)
+            if delivery:
+                test_delivery()
+        finally:
+            for candidate in candidates.values():
+                discard(candidate, folder)
+
+
+def exercise(guard=False, delivery=False, backups=False, updates=False, recovery=False):
     with tempfile.TemporaryDirectory(prefix="vena-lab-") as folder:
         agent.HOME = Path(folder) / "operator"
         reserved = {}
@@ -292,7 +354,7 @@ def exercise(guard=False, delivery=False, backups=False, updates=False):
                 services[kind] = ready(s)
                 action(kind, "stop")
                 check(s.status(s.inspect()) == "Stopped", "Stop failed")
-                if backups:
+                if backups and not recovery:
                     backup_round_trip(s, Path(folder))
                 action(kind, "start")
                 check(ready(s) == services[kind], "Identity changed on start")
@@ -316,24 +378,15 @@ def exercise(guard=False, delivery=False, backups=False, updates=False):
             print("Isolated port mismatch and independent service checks passed", flush=True)
             if delivery:
                 test_delivery()
+            if recovery:
+                cutover(services, Path(folder), delivery)
         finally:
             for sock in reserved.values():
                 sock.close()
             for kind in agent.PORTS:
                 s = agent.load(kind)
                 if s:
-                    check(s.bind == "127.0.0.1" and agent.HOME.parent == Path(folder), "Unknown service")
-                    s = agent.Service(**s.storage())
-                    args = ["down", "--volumes", "--timeout", "20"]
-                    if kind == "guard":
-                        # This image carries the random per-test project name.
-                        args.extend(["--rmi", "local"])
-                    s.compose(*args)
-                    if kind == "guard" and agent.docker("image", "ls", "-q", s.label + ":local"):
-                        agent.docker("image", "rm", s.label + ":local")
-                    check(s.inspect() is None and not agent.docker(
-                        "volume", "ls", "--filter", "name=^" + s.project + "_", "-q"), "Cleanup failed")
-                    print(kind, "disposable project removed", flush=True)
+                    discard(s, Path(folder))
 
 
 if __name__ == "__main__":
@@ -342,6 +395,7 @@ if __name__ == "__main__":
     parser.add_argument("--delivery", action="store_true")
     parser.add_argument("--backups", action="store_true")
     parser.add_argument("--updates", action="store_true")
+    parser.add_argument("--restore", action="store_true")
     args = parser.parse_args()
-    exercise(args.include_guard or args.delivery or args.backups or args.updates,
-             args.delivery, args.backups, args.updates)
+    exercise(args.include_guard or args.delivery or args.backups or args.updates or args.restore,
+             args.delivery, args.backups, args.updates, args.restore)
