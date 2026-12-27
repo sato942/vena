@@ -151,6 +151,7 @@ pub struct Desk {
     // 60 Guard, 61 guarded pairing field, 62 keep, 63 remove, 64 disconnect
     // 65–68 rule editor, 69 Guard members
     // 70 SSH login, 71 services, 72 manage, 73 server name, 74 review, 75 copy
+    // 77 recovery review code
     // 80 inspecting file, 81 upload, 82 transfer and export, 83 stop sharing
     // 84 composer menu, 85 public groups, 86 confirm share
     // 87 checking or connecting, 88 link review
@@ -177,7 +178,7 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==69 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96 || box==98 || box==113 || box==115 || box==120 || box==126 || box==140 || box==144 || box==150}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==69 || box==70 || box==73 || box==77 || box==81 || box==85 || box==88 || box==93 || box==96 || box==98 || box==113 || box==115 || box==120 || box==126 || box==140 || box==144 || box==150}
 pub fn valid_short_text(text:str) -> bool {
     let bytes=std.bytes.of_str(text)
     let count:i32=0

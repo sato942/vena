@@ -146,6 +146,8 @@ The lab supplies file paths in place of the Windows picker. It checks dispatch, 
 
 ## Hosting in Settings
 
+The Windows `--people` lab tested **Restore** at 1380 × 894, 850 × 630, 420 × 820 and 345 × 490. Back preserved the setup hostname. The UI rejected an invalid code and showed the recovered host, build, file count and quota for the accepted code. Enter did not apply the plan. The fixture reported a prepared Files service with **Start** as a separate action. The installed Guard service did not offer restoration. These checks used simulated operator replies. See the [Linux operator tests](../../hosting/README.md#verification) for actual storage and delivery.
+
 The recovery fixture displayed a stopped Files replacement, hid backup controls and showed the reminder to keep the original offline. Enter did not activate the service. The Windows fixture used simulated responses at 345 × 490 and 850 × 630. The [Debian cutover](../../hosting/README.md#verification) tested full activation independently.
 
 The native Windows lab displayed a simulated port mismatch, refused restart while the service was unavailable, refreshed the check and kept Guard visible. A healthy service showed the network binding and Docker restart count. The Linux [service checks](../../hosting/README.md#verification) used real disposable containers separately.

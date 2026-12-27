@@ -408,6 +408,23 @@ def backup_tools():
     return run_path(str(path))
 
 
+def restore_request(request):
+    # This restricted command never accepts an upload, filename or key. The
+    # operator opts in locally by placing a private directory in a fixed slot.
+    from runpy import run_path
+    fields = {"op", "service", "action", "receipt"}
+    if request["op"] == "apply":
+        fields.update(("until", "ticket"))
+    require(request.keys() == fields and isinstance(request["receipt"], str)
+            and re.fullmatch("[0-9a-f]{64}", request["receipt"]), "Check the review code.")
+    require(HOME.is_dir() and HOME.resolve() == HOME and HOME.stat().st_uid == os.geteuid()
+            and not HOME.stat().st_mode & 0o077, "Prepare private recovery storage first.")
+    path = SOURCE / "hosting" / "restore.py"
+    require(path.is_file() and path.resolve() == path, "Check the Vena recovery tool.")
+    tools = run_path(str(path), init_globals={"agent": sys.modules[__name__]})
+    return tools["remote"](request)
+
+
 def check_stopped(service, spec):
     row = service.inspect()
     require(row and row["Id"] == spec["container"] and row["State"]["Status"] == "exited"
@@ -614,6 +631,8 @@ def dispatch(request):
         require(s, "Install this server first.")
         return {"address": s.address()}
     require(op in ("plan", "apply"))
+    if request.get("action") == "restore":
+        return restore_request(request)
     fields = {"op", "service", "action"}
     if request.get("action") == "install" and kind != "guard":
         fields.add("name")

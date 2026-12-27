@@ -23,6 +23,7 @@ pub struct Hosting {
     staged:bool=false
     recovery:bool=false
     recipient:str=""
+    files:i32=0
     login:str=""
     disk:str=""
     checked:str=""
@@ -55,11 +56,12 @@ priv fn host_send(mut d:Desk,op:i32) needs { Win,Chat } {
     let kind=d.hosting.kind.clone()
     let domain=d.field.trim()
     let quota=d.hosting.limit
-    let body=if op==71 && kind!="guard" {"$domain|$quota"} else if op==76 {d.hosting.ticket.clone()} else {""}
+    let body=if op==71 && kind!="guard" {"$domain|$quota"} else if op==76 {d.hosting.ticket.clone()}
+        else if op==133 {domain.clone()} else {""}
     if command(mut d,op,login,body,kind) {
         d.hosting.busy=op
         d.hosting.note=""
-        if (op>=71 && op<=75) || op==78 || op==112 || op==113 {d.hosting.op=op}
+        if (op>=71 && op<=75) || op==78 || op==112 || op==113 || op==133 {d.hosting.op=op}
     } else {d.hosting.note="Busy. Try again."}
 }
 pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
@@ -98,7 +100,7 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
             let latest=hosted_item(d.hosting)
             d.hosting.note=if latest.backup.is_empty() {"Check backups on the host."} else {"Backup saved on host. Service stays stopped."}
         }
-        if op==76 && (d.hosting.op==112 || d.hosting.op==113) {popup(mut d,72)}
+        if op==76 && (d.hosting.op==112 || d.hosting.op==113 || d.hosting.op==133) {popup(mut d,72)}
     } else if op==77 {
         d.hosting.note=if Chat.copy_server()==1 {"Address copied. Keep it private."} else {"Could not copy. Keep Vena in focus."}
         d.box=72
@@ -112,6 +114,7 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
         d.hosting.compatible=Chat.number(3)==1
         d.hosting.staged=Chat.number(4)==1
         d.hosting.recovery=Chat.number(5)==1
+        d.hosting.files=Chat.number(6)
         d.hosting.port=Chat.number(1)
         d.hosting.quota=Chat.number(2)
         popup(mut d,74)
@@ -125,14 +128,22 @@ pub fn hosting_input(mut d:Desk,id:i32) needs { Win,Chat } {
         if k==70 || k==71 {
             if k==70 {d.hosting=Hosting {}}
             popup(mut d,40)
-        } else if k==74 && d.hosting.op==71 && d.hosting.kind!="guard" {
+        } else if k==74 && d.hosting.op==133 {popup(mut d,71)}
+        else if k==77 && d.hosting.kind=="guard" {popup(mut d,72)}
+        else if k==77 || (k==74 && d.hosting.op==71 && d.hosting.kind!="guard") {
             popup(mut d,73)
             put(d.hosting.domain)
         } else if k==74 || k==75 || (k==76 && hosted_item(d.hosting).status!="Unavailable") {popup(mut d,72)}
         else {popup(mut d,71)}
         return
     }
-    if k==70 && (id==3 || id==900) {
+    if (k==72 || k==73) && id==919 && hosted_item(d.hosting).status.is_empty() {
+        d.hosting.domain=d.field.trim()
+        d.hosting.note=""
+        popup(mut d,77)
+    } else if k==77 && (id==3 || id==920) && hosted_item(d.hosting).status.is_empty() {
+        host_send(mut d,133)
+    } else if k==70 && (id==3 || id==900) {
         d.hosting.login=d.field.trim()
         host_send(mut d,70)
     } else if k==71 {
@@ -215,11 +226,16 @@ priv fn host_checks(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     }
     action(t,x,y+344,len,902,"Refresh checks",true)
 }
+priv fn setup_actions(t:Paint,x:i32,y:i32,len:i32) needs { Win } {
+    let half=(len-10)/2
+    action(t,x,y,half,919,"Restore…",false)
+    action(t,x+half+10,y,len-half-10,906,"Review setup",true)
+}
 priv fn server_actions(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     let row=hosted_item(s)
     if row.status.is_empty() {
         label(x,y+9,len,215,t.body,"Start a separate moderation bot in Preview. It uses its own profile and a private inbox on this server.")
-        action(t,x,y+219,len,906,"Review setup",true)
+        setup_actions(t,x,y+219,len)
         return
     }
     let port=row.port.clone()
@@ -267,6 +283,19 @@ priv fn server_actions(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     action(t,x+half+10,y+219,len-half-10,907,"Stop",false)
 }
 priv fn review_host(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
+    if s.op==133 {
+        let name=hosted_name(s.kind)
+        let count=s.files
+        let quota=s.quota
+        label(x,y,len,116,t.ink,"Restore $name")
+        label(x,y+31,len,115,t.accent,s.domain)
+        label(x,y+58,len,14,t.soft,s.target)
+        label(x,y+83,len,14,t.soft,if quota>0 {"$count files · $quota GB limit"} else {"$count files"})
+        label(x,y+121,len,215,t.body,"Restore into new storage and leave it stopped. Keep the original offline.")
+        action(t,x,y+219,82,69,"Cancel",false)
+        action(t,x+92,y+219,len-92,913,"Restore",true)
+        return
+    }
     if s.op==112 || s.op==113 {
         let name=hosted_name(s.kind)
         let verb=if s.op==112 {"Update"} else {"Roll back"}
@@ -326,7 +355,8 @@ pub fn hosting_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let y=(h-bh)/2
     let len=bw-44
     let name=hosted_name(s.kind)
-    let title=if k==70 || k==71 {"Hosting"} else if k==74 {"Review change"} else if k==75 {"Private address"} else if k==76 {"$name checks"} else {name.clone()}
+    let title=if k==70 || k==71 {"Hosting"} else if k==74 {"Review change"} else if k==75 {"Private address"}
+        else if k==76 {"$name checks"} else if k==77 {"Restore $name"} else {name.clone()}
     Win.shade()
     Win.hit(0,0,w,h,2)
     Win.rect(left,y,bw,bh,15,t.bg)
@@ -372,7 +402,13 @@ pub fn hosting_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
             let quota=s.limit
             setting_row(t,x,y+231,len,912,"File limit","$quota GB")
         }
-        action(t,x,y+344,len,906,"Review setup",true)
+        setup_actions(t,x,y+344,len)
+    } else if k==77 {
+        let kind=s.kind
+        label(x,y+101,len,215,t.body,"Use the files recovered offline and placed in this host’s restore-$kind folder.")
+        label(x,y+176,len,114,t.ink,"Review code from the recovery computer")
+        input_box(t,x,y+207,len,"Paste the review code",77,d.field)
+        action(t,x,y+344,len,920,"Review restore",true)
     } else if k==74 {review_host(t,s,x,y+125,len)}
     else if k==76 {host_checks(t,s,x,y,len)}
     else if k==75 {

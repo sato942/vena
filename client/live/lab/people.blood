@@ -1757,6 +1757,37 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,913)
     wait_update(mut d)
     if d.box!=72 || d.hosting.guard.staged || d.hosting.guard.version!="Source 12459911aaaa" {return 252}
+    dispatch(mut d,919)
+    if d.box!=72 {return 181}
+    dispatch(mut d,69)
+    dispatch(mut d,904)
+    frame(mut d)
+    if d.box!=73 || Win.click(919,0)!=919 {return 182}
+    put("draft.example.org")
+    dispatch(mut d,919)
+    frame(mut d)
+    let _=Lab.step(312)
+    if d.box!=77 || !input().is_empty() {return 183}
+    dispatch(mut d,69)
+    if d.box!=73 || input()!="draft.example.org" {return 184}
+    dispatch(mut d,919)
+    put("invalid")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=77 || d.hosting.note!="Enter the 64-character review code." {return 185}
+    put("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    dispatch(mut d,920)
+    wait_update(mut d)
+    let _=Lab.step(313)
+    if d.box!=74 || d.hosting.op!=133 || d.hosting.files!=29 || !d.hosting.recovery {return 186}
+    if d.hosting.target!="v7.2.1 / 886847ec4ff8" || d.hosting.domain!="files.example.org" {return 187}
+    dispatch(mut d,3)
+    if d.hosting.busy!=0 || d.box!=74 {return 188}
+    dispatch(mut d,913)
+    wait_update(mut d)
+    let _=Lab.step(314)
+    if d.box!=72 || !d.hosting.xftp.staged || !d.hosting.xftp.recovery || d.hosting.xftp.status!="Stopped" {return 189}
+    if Win.click(915,0)==915 || Win.click(919,0)==919 || Win.click(908,0)!=908 {return 190}
     dispatch(mut d,69)
     dispatch(mut d,69)
     if d.box!=40 {return 96}

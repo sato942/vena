@@ -3,6 +3,8 @@
 from contextlib import nullcontext
 import io
 import json
+import subprocess
+import sys
 import tarfile
 from pathlib import Path
 import tempfile
@@ -165,6 +167,73 @@ class HostingTests(TestCase):
             data.seek(0)
             with self.subTest(name=name), self.assertRaises(agent.Check):
                 restore.inventory(data)
+
+    def test_operator_restore_requires_prepared_files_and_explicit_matching_review(self):
+        source = self.recovered_smp()
+        service, _, _, receipt = restore.review(source)
+        request = dict(op="plan", service="smp", action="restore", receipt=receipt)
+        with self.assertRaises(agent.Check):
+            agent.dispatch(request)
+        self.home.mkdir(mode=0o700)
+        slot = self.home / "restore-smp"
+        slot.symlink_to(source, target_is_directory=True)
+        with self.assertRaises(agent.Check):
+            agent.dispatch(request)
+        slot.unlink()
+        source.rename(slot)
+        for extra in (dict(service="guard"), dict(folder=str(source)), dict(receipt="0"*64),
+                      dict(receipt=None), dict(receipt="invalid"), dict(op="apply"), dict(start=True)):
+            with self.subTest(extra=extra), self.assertRaises(agent.Check):
+                agent.dispatch(dict(request, **extra))
+        plan = agent.dispatch(request)
+        self.assertEqual(plan["service"], "smp")
+        self.assertEqual(plan["files"], 3)
+        self.assertTrue(plan["recovery"])
+        self.assertNotIn(receipt, json.dumps(plan))
+        apply = dict(request, op="apply", ticket=plan["ticket"], until=plan["until"])
+        for change in (dict(until=1), dict(until=True), dict(ticket="invalid"), dict(name="other")):
+            with self.subTest(change=change), self.assertRaises(agent.Check):
+                agent.dispatch(dict(apply, **change))
+        agent.docker.assert_not_called()
+        self.assertIsNone(agent.load("smp"))
+        with (slot / "state.tar").open("r+b") as f:
+            f.seek(1024)
+            f.write(b"edit")
+        with self.assertRaises(agent.Check):
+            agent.dispatch(apply)
+        agent.docker.assert_not_called()
+        agent.save(service)
+        with self.assertRaisesRegex(agent.Check, "already exists"):
+            agent.dispatch(apply)
+        self.assertEqual(agent.load("smp"), service)
+
+    def test_operator_restore_rechecks_source_before_creating_storage(self):
+        source = self.recovered_smp()
+        self.home.mkdir(mode=0o700)
+        receipt = restore.review(source)[3]
+        source.rename(self.home / "restore-smp")
+        request = dict(op="plan", service="smp", action="restore", receipt=receipt)
+        plan = agent.dispatch(request)
+        agent.docker.return_value = "running"
+        with self.assertRaisesRegex(agent.Check, "original"):
+            agent.dispatch(dict(request, op="apply", until=plan["until"], ticket=plan["ticket"]))
+        self.assertIsNone(agent.load("smp"))
+
+    def test_recovery_plan_via_isolated_operator_entrypoint(self):
+        source = self.recovered_smp()
+        receipt = restore.review(source)[3]
+        directory = self.home / ".local" / "share" / "vena-host"
+        directory.mkdir(mode=0o700, parents=True)
+        source.rename(directory / "restore-smp")
+        job = dict(op="plan", service="smp", action="restore", receipt=receipt)
+        run = subprocess.run([sys.executable, "-I", "-B", agent.__file__], input=json.dumps(job) + "\n",
+                             env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"}, text=True,
+                             capture_output=True, check=True, cwd=self.home, timeout=15)
+        reply = json.loads(run.stdout)
+        self.assertTrue(reply["ok"] and reply["recovery"])
+        self.assertEqual(reply["files"], 3)
+        self.assertNotIn(receipt, run.stdout + run.stderr)
+        self.assertFalse((directory / "smp.json").exists())
 
     def test_foreign_container_and_storage(self):
         s = agent.Service("smp", "127.0.0.1", 0, "vena_" + "a"*20)

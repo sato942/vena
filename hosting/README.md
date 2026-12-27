@@ -96,16 +96,27 @@ Use a trusted, prepared server without an existing installation of that service.
    `python3 -I -B hosting/restore.py /path/to/NEW_DIRECTORY`
 
 2. Check the service, hostname, build and file counts. Keep the review code separately. It binds the files, configuration and target build to your review. You still need the independent manifest check above.
-3. Transfer the private directory securely to the replacement operator. Keep it owned by the operator with mode `0700`. Leave the decryption key on the recovery computer. The recovered files contain plaintext credentials and private data.
-4. As the operator on the replacement server, stage the files using the original review code.
+3. Transfer the recovered directory securely to the replacement operator. Keep it owned by the operator with mode `0700`. Leave the decryption key on the recovery computer. The recovered files contain plaintext credentials and private data.
+4. To prepare the replacement in Vena, place the directory in the service’s fixed location below. Keep `~/.local/share/vena-host` private with mode `0700`. Use an empty location and put the JSON and tar files directly inside the service directory. Only prepare the directory when you intend to allow a restore.
+
+   | Service | Private directory on the replacement host |
+   | --- | --- |
+   | Messaging | `~/.local/share/vena-host/restore-smp` |
+   | Files | `~/.local/share/vena-host/restore-xftp` |
+   | Guard | `~/.local/share/vena-host/restore-guard` |
+
+5. Open **Settings → Hosting** on the replacement host. Select the uninstalled service, choose **Restore** and paste the review code from step 2. Select **Review restore**. Check the login, service, name, build, file count and any file limit. Choose **Restore** to prepare fresh, stopped storage. The operator checks the code again against the current files. An expired review, altered files or an existing service will prevent restoration.
+6. Confirm **Stopped**. Check the host, DNS, ports and original service again. Review **Start** separately. Verify the previous private address or Guard profile and test delivery. Guard starts in Preview. Protect the recovered plaintext directory until you can safely retire it.
+
+For local staging without Personal, run the following command on the replacement server after step 3. Then continue with step 6.
 
    `python3 -I -B hosting/restore.py /path/to/NEW_DIRECTORY --stage REVIEW_CODE`
 
-5. Confirm the reported project is stopped. Check the host, DNS, ports and original service again. In **Settings → Hosting**, select the replacement service and review **Start**. Verify the previous private address or Guard profile and test delivery. Guard starts in Preview.
-
-Staging creates a fresh project with restart disabled. The tool checks the empty volumes, imports ordinary files and directories, then compares file contents, owners and permissions through Docker before registering the service. It refuses existing service manifests or an active source using the original local volumes. It cannot detect a copy running on another computer. If staging is interrupted, check the reported project locally. Never start an incomplete container. The restricted SSH command cannot upload files or stage a backup.
+Staging creates a fresh project with restart disabled. The tool checks the empty volumes, imports ordinary files and directories, then compares file contents, owners and permissions through Docker before registering the service. It refuses existing service manifests or an active source using the original local volumes. It cannot detect a copy running on another computer. If staging is interrupted, inspect the replacement host before retrying. Never start an incomplete container. The restricted SSH command accepts a review code for a prepared directory. It has no upload, arbitrary path or decryption option.
 
 ## Verification
+
+The restore exercise below used the operator’s `plan` and `apply` requests for all three services, rejected a repeated restore and checked the stopped state before a separate start. A separate subprocess test supplied a temporary home and a simulated Messaging backup to the isolated `python3 -I -B` operator entry point for a read-only plan. The Windows screens used fixture responses. No cross-machine SSH restore has been tested.
 
 The Debian `python3 -B hosting/lab.py --restore --delivery` exercise stopped three disposable originals, backed up 64 Messaging files, 57 Files service files and 3 Guard files and prepared separate replacements. Both private addresses matched after activation. Guard reopened an empty inbox in Preview. A fresh SDK exchange delivered a message and all 393,216 file bytes after the switch. All six disposable projects were removed. Both sets used the same local Docker daemon. A second machine, public DNS and a production profile were outside this test.
 

@@ -11,10 +11,12 @@ import secrets
 import subprocess
 import sys
 import tarfile
+import time
 
 if __package__:
     from . import agent
-else:
+elif "agent" not in globals():
+    # The isolated SSH operator supplies its own reviewed agent module.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import agent
 
@@ -126,9 +128,36 @@ def verify_stopped(service, release):
     return row["Id"]
 
 
+def remote(request):
+    kind = request["service"]
+    folder = agent.HOME / ("restore-" + kind)
+    agent.require(agent.load(kind) is None, "A service of this type already exists.")
+    agent.require(folder.is_dir() and not folder.is_symlink(), "Prepare the recovered folder on this host.")
+    original, release, volumes, receipt = review(folder)
+    check(original.kind == kind and secrets.compare_digest(receipt, request["receipt"]))
+    spec = dict(action="restore", service=kind, name=original.name, quota=original.quota,
+                port=agent.BIND[kind], target=agent.version(kind, release), recovery=True,
+                files=sum(1 for volume in volumes.values() for item in volume.values() if item[4]))
+    # Include the full receipt in the reviewed state, never in the response.
+    bound = dict(spec, receipt=receipt)
+    now = int(time.time())
+    if request["op"] == "plan":
+        until = now + 120
+        return dict(spec, until=until, ticket=agent.stamp(bound, until))
+    until = request["until"]
+    agent.require(type(until) is int and now < until <= now + 120
+                  and request["ticket"] == agent.stamp(bound, until), "Plan changed. Review again.")
+    _stage(folder, original, release, volumes)
+    return agent.overview(changed=kind)
+
+
 def stage(folder, expected):
     original, release, volumes, receipt = review(folder)
     check(expected == receipt)
+    return _stage(folder, original, release, volumes)
+
+
+def _stage(folder, original, release, volumes):
     kind = original.kind
     size = sum(data[3] for volume in volumes.values() for data in volume.values())
     with agent.exclusive():

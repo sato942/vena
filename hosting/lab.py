@@ -289,16 +289,27 @@ def cutover(services, folder, delivery):
         return compose(service, *args, **kwargs)
 
     with patch.object(agent, "HOME", folder / "replacement"), patch.object(agent.Service, "compose", track):
+        agent.HOME.mkdir(mode=0o700)
         try:
             for kind, identity in services.items():
                 source = folder / ("restored-" + kind)
                 print("Reviewing recovered", kind, flush=True)
                 receipt = restore.review(source)[3]
-                candidate = restore.stage(source, receipt)
+                source.rename(agent.HOME / ("restore-" + kind))
+                review = dict(op="plan", action="restore", service=kind, receipt=receipt)
+                plan = agent.dispatch(review)
+                check(plan["recovery"] and plan["files"] and agent.load(kind) is None,
+                      "Unexpected recovery review")
+                apply = dict(review, op="apply", ticket=plan["ticket"], until=plan["until"])
+                change = agent.dispatch(apply)
+                status = next(item for item in change["services"] if item["id"] == kind)
+                check(status["staged"] and status["state"] == "Stopped" and status["recovery"],
+                      "Recovery did not report a stopped service")
+                candidate = agent.load(kind)
                 check(agent.load(kind) == candidate and candidate.inspect()["State"]["Status"] == "created",
                       "Recovery activated early")
                 try:
-                    restore.stage(source, receipt)
+                    agent.dispatch(apply)
                 except agent.Check as error:
                     check("already exists" in str(error), "Unexpected recovery refusal")
                 else:

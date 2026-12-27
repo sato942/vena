@@ -72,7 +72,7 @@ static bool operatorPipe(const string& login,const string& request,string& reply
  TerminateProcess(child.value,1);
  return false;
 }
-struct OperatorPlan {string login,service,ticket,body;};
+struct OperatorPlan {string login,service,ticket,body;bool restore=false;};
 static OperatorPlan reviewed;
 static bool hostService(const string& name){return name=="smp"||name=="xftp"||name=="guard";}
 static void hostingTask(Job job){
@@ -103,8 +103,14 @@ static void hostingTask(Job job){
     else if(op==78)verb="backup";
     else if(op==112)verb="update";
     else if(op==113)verb="rollback";
+    else if(op==133)verb="restore";
     else return done("Unknown change.");
     change=service+",\"action\":"+json(verb);
+    if(op==133){
+       if(job.body.size()!=64||job.body.find_first_not_of("0123456789abcdef")!=string::npos)
+          return done("Enter the 64-character review code.");
+       change+=",\"receipt\":"+json(job.body);
+    }
     if(op==71&&kind!="guard"){
        auto sep=job.body.find('|');
        if(!sep||sep==string::npos||sep>253)return done("Enter a hostname.");
@@ -117,6 +123,7 @@ static void hostingTask(Job job){
     }
     request="{\"op\":\"plan\""+change+"}";
  }
+ bool restoring=op==76&&reviewed.restore;
  reviewed={};
  string reply;
 #ifdef VENA_LAB
@@ -128,6 +135,10 @@ static void hostingTask(Job job){
  else if(job.ref!="operator@lab.invalid")return done("Check your SSH key and known host.");
  else if(op==70)reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"smp","name":"chat.example.org","state":"Listening","port":5223,"quota":0,"binding":"all","restarts":2},{"id":"guard","name":"127.0.0.1","port":18473,"state":"Responding","quota":0}]})";
  else if(op==71)reply=R"({"ok":true,"action":"install","service":"xftp","quota":5,"name":"files.example.org","ipv4":"192.0.2.5","port":443,"ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
+ else if(op==133&&kind=="xftp"&&request.find("\"receipt\":\""+string(64,'a')+"\"")!=string::npos)
+    reply=R"({"ok":true,"action":"restore","service":"xftp","quota":5,"name":"files.example.org","port":443,"files":29,"target":"v7.2.1 / 886847ec4ff8","recovery":true,"ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
+ else if(restoring&&kind=="xftp"&&request.find("\"receipt\":\""+string(64,'a')+"\"")!=string::npos)
+    reply=R"({"ok":true,"free":22,"total":50,"services":[{"id":"xftp","name":"files.example.org","port":443,"quota":5,"state":"Stopped","staged":true,"recovery":true,"version":"v7.2.1 / 886847ec4ff8"}]})";
  else if(op==78&&kind=="guard")reply=R"({"ok":true,"action":"backup","service":"guard","name":"127.0.0.1","port":18473,"recipient":"0123456789ABCDEF0123456789ABCDEF01234567","ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
  else if((op==112||op==113||op==73)&&kind=="guard"){
     auto a=op==112?"Source 12459911aaaa":"Source 3914abcde222";
@@ -142,7 +153,7 @@ static void hostingTask(Job job){
  else if(op==76)reply=R"({"ok":false,"error":"Plan changed. Review again."})";
  else return done("Test request refused.");
 #else
- if(!operatorPipe(job.ref,request,reply,op==76)){
+ if(!operatorPipe(job.ref,request,reply,op==76||op==133)){
     eraseSecret(reply);
     return done(op==76?"Connection lost. Refresh before retrying.":"Check SSH access and the host setup.");
  }
@@ -168,12 +179,14 @@ static void hostingTask(Job job){
     h.text[2]=clock;
     size_t i,n;J obj;
     std::map<string,bool> seen;
+    bool prepared=false;
     yyjson_arr_foreach(list,i,n,obj){
        Row r;r.text[0]=field(obj,"id");r.text[1]=field(obj,"name");r.text[2]=field(obj,"state");
        r.text[3]=number(obj,"port");r.text[4]=number(obj,"quota");
        r.text[6]=field(obj,"version");
        r.num[0]=flag(obj,"update");r.num[1]=flag(obj,"rollback");r.num[2]=flag(obj,"staged");
        r.num[3]=flag(obj,"recovery");
+       if(r.text[0]==kind&&r.text[2]=="Stopped"&&r.num[2]&&r.num[3])prepared=true;
        if(!hostService(r.text[0])||!seen.emplace(r.text[0],true).second||r.text[1].size()>253||
           r.text[2].empty()||r.text[2].size()>24||r.text[6].size()>36)return done("Check the service.");
        auto binding=field(obj,"binding");
@@ -193,6 +206,7 @@ static void hostingTask(Job job){
        }
        e.rows.push_back(std::move(r));
     }
+    if(restoring&&!prepared)return done("Restore unconfirmed. Check the host before retrying.");
  }else if(op==77){
     auto addr=field(data,"address");
     if(addr.rfind(kind+"://",0)!=0||addr.size()>420||
@@ -207,6 +221,13 @@ static void hostingTask(Job job){
     h.text[7]=field(data,"current");h.text[8]=field(data,"target");
     h.num[3]=flag(data,"compatible");h.num[4]=flag(data,"staged");
     h.num[5]=flag(data,"recovery");
+    if(op==133){
+       auto files=get(data,"files");
+       if(!h.num[5]||h.text[3].empty()||h.text[3].size()>253||h.text[8].empty()||
+          !yyjson_is_uint(files)||!yyjson_get_uint(files)||yyjson_get_uint(files)>2147483647)
+          return done("Check the recovered files.");
+       h.num[6]=(int)yyjson_get_uint(files);
+    }
     if(h.text[7].size()>36||h.text[8].size()>36||
        ((op==112||op==113)&&(h.text[7].empty()||h.text[8].empty()))||
        (op==73&&h.num[4]&&h.text[8].empty()))return done("Check the version.");
@@ -221,7 +242,7 @@ static void hostingTask(Job job){
     }
     h.num[1]=(int)yyjson_get_uint(get(data,"port"));
     h.num[2]=(int)yyjson_get_uint(get(data,"quota"));
-    reviewed={job.ref,kind,ticket,"{\"op\":\"apply\""+change+",\"ticket\":"+json(ticket)+",\"until\":"+until+"}"};
+    reviewed={job.ref,kind,ticket,"{\"op\":\"apply\""+change+",\"ticket\":"+json(ticket)+",\"until\":"+until+"}",op==133};
  }
  done();
 }
