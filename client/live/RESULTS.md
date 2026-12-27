@@ -98,6 +98,8 @@ The Windows `--history` fixture sent 770 posts in a temporary, single-member gro
 
 The worker uses `around` with one extra item on each end to detect more history. Events without a visible message still count toward the page. Reading earlier pages does not issue read acknowledgments. This fixture did not test received-message receipts, expiring posts or a second device. Shared Desktop still uses its approved bounded requests.
 
+The extended `--history` run compared the 70 loaded matches with 30 results per full-chat search page, paged both ways, checked an empty result and opened post 40 after searching with different capitalization. The selected ID and draft survived the jump. The `--people-network` run found and reopened the first direct greeting between two temporary profiles. A separate native command check showed that the core treats `%` and `_` as wildcards. The immediate on-screen filter uses literal text and folds ASCII case. Whole-chat search follows the core’s text matching and does not promise filename or card title matching.
+
 The existing 1380 × 894 offscreen wheel test measured p95 of 1.4961 ms at 70 rows and 1.5093 ms at 700 synthetic rows after this change. The latter exercises a larger list than the standalone client now keeps. These timings exclude the core’s page fetch and presentation.
 
 ## Scrolling through older messages

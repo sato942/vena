@@ -18,7 +18,7 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Connection plans | Partial | `APIConnectPlan` `APIConnect` `APIPrepareContact` `APIPrepareGroup` `APIConnectPreparedContact` `APIConnectPreparedGroup` `APIConnectContactViaAddress` | Review before connecting, choose Incognito, open known chats and send an optional first message when supported. No explicit resolver modes, alternate name selection, owner contact selection or prepared-chat recovery. The existing-contact address path needs a relay test. |
 | Requests | Available | `APIAcceptContact` `APIRejectContact` | Accept or decline a direct request. Decline requires confirmation. |
 | Request defaults | Available | `APISetUserAutoAcceptMemberContacts` `APISetUserAutoAcceptGroupInvitations` | Configure per-profile acceptance. Read back the saved profile after both changes. |
-| Conversations | Partial | `APIGetChats` `APIGetChat` `APIChatItemsRead` | Direct chats and main group threads, unread items and bidirectional history paging. Other chat types, filters, initial unread positioning and full-history search remain. |
+| Conversations | Partial | `APIGetChats` `APIGetChat` `APIChatItemsRead` | Direct chats and main group threads, unread items, bidirectional history paging and local text search with jumps to results. Other chat types, filters and initial unread positioning remain. |
 | Directories | Available | `APIListContacts` `APIListGroups` | Search contacts, groups and groups in common. Name search is local. Disconnected results without a chat cannot start a connection here. |
 | Conversation details | Partial | `APIContactInfo` `APISetContactPrefs` | Show profile, Incognito identity and queue counts. Edit seven per-contact feature permissions and the timer. Detailed queue states and bot command menus remain. |
 | Conversation removal | Partial | `APIDeleteChat` | Clear direct history, disconnect with or without history, erase inactive history and end an owned group. Pending connections and scoped chats are missing. |
@@ -38,6 +38,8 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Remote control | Open | `ConnectRemoteCtrl` `VerifyRemoteCtrlSession` | The local Desktop connector uses its own restricted protocol. |
 
 ## Verification boundaries
+
+- [History paging](../client/live/RESULTS.md#history-paging) covers a 770-post group, text search in both directions, opening a matching direct message and preserving an unsent draft.
 
 - [Member contact checks](../client/live/RESULTS.md#member-contacts) cover two-way direct requests, first-message receipt, an invitation to a second group and policy changes after connecting. Incoming acceptance uses the native core’s separate `/_accept member contact` command.
 - [Network checks](../client/live/RESULTS.md#network-settings) verified persistence, rollback and refusal to start with damaged preferences. Server configuration is distinct from confirmed traffic routing.

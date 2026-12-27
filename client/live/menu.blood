@@ -2,7 +2,7 @@
 namespace vena
 pub fn lookup(d:Desk,pos:i32) -> u64 {
     if pos>=0 && pos.to_u64()<d.matches.len() {return d.matches[pos.to_u64()]}
-    if d.box==16 {d.posts.len()} else if d.bookTab!=0 {d.book.len()} else {d.rooms.len()}
+    if d.bookTab!=0 {d.book.len()} else if d.box==16 {d.posts.len()} else {d.rooms.len()}
 }
 priv fn migration_guide(t:Paint,desktop:bool,w:i32,h:i32) needs { Win } {
     let bw=smaller(444,w-32)

@@ -39,11 +39,18 @@ priv fn search_pick(mut d:Desk,pos:i32) needs { Win,Chat } {
         choose(mut d,idx)
     } else {
         let i=selected(d)
+        if d.bookTab==4 {
+            if idx>=d.book.len() || d.paging {return}
+            let key=d.key.clone()
+            let result=d.book[idx].key.clone()
+            if command(mut d,14,key,"result",result) {
+                d.paging=true
+                dismiss(mut d)
+            }
+            return
+        }
         if idx>=d.posts.len() || i>=d.rooms.len() {return}
-        let w=content_width(d,Win.width())
-        let count=d.posts.len()-idx-1
-        let total=measure_history(mut d,w,count,1000000000)
-        d.rooms[i].offset=larger(0,total-Win.height()/3)
+        position_hit(mut d,i,idx)
         dismiss(mut d)
     }
 }
@@ -145,6 +152,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if id==60 {drain(mut d);return}
     if d.waiting>=107 && d.waiting<=109 {return}
     if id==1 || id==99 {return}
+    if d.box==0 && !d.found.is_empty() {d.found=""}
     if d.phase==1 && d.box>=19 {
         if d.waiting!=0 && d.waiting!=30 {return}
         let cancel=id==2 && d.box!=23
@@ -233,7 +241,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         else if id==23 && d.box==13 {d.info=if Chat.copy_link()==1 {"Link copied"} else {"Could not copy link"}}
         else if d.box==14 || d.box==16 {
             if d.waiting!=0 {return}
-            if id==3 {search_pick(mut d,d.choice)}
+            if d.box==16 && id==3 && d.matches.is_empty() && d.bookTab==0 {book_input(mut d,1160)}
+            else if id==3 {search_pick(mut d,d.choice)}
             else if id>=500 && id<505 {search_pick(mut d,larger(0,d.choice-4)+id-500)}
             else {book_input(mut d,id)}
         } else if d.box==15 && id==989 && d.waiting==0 {

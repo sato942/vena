@@ -73,6 +73,9 @@ pub struct Desk {
     popover:MessageMenu=MessageMenu {}
     book:Vec<Listing>=Vec.new<Listing>()
     bookTab:i32=0
+    olderHits:bool=false
+    newerHits:bool=false
+    found:str=""
     matches:Vec<u64>=Vec.new<u64>()
     shared:bool=false
     desktop:bool=false
@@ -195,6 +198,7 @@ pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
         d.depths.clear()
         d.seen=""
         d.older=false
+        d.found=""
         d.newer=false
         d.pinned=false
         d.paging=false
@@ -211,6 +215,11 @@ pub fn remember(mut d:Desk) needs { Win } {
         if changed && d.box!=49 {d.choice=0}
         if changed && (d.box==48 || d.box==49 || d.box==69) {d.info=""}
         d.field=move value
+        if changed && d.box==16 {
+            d.info=""
+            d.bookTab=0
+            d.book.clear()
+        }
         if changed && (d.box==14 || d.box==16) {filter_results(mut d)}
         return
     }
@@ -300,6 +309,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
     d.older=Chat.number(3)==1
     d.newer=Chat.number(5)==1
     let motion=Chat.number(6)
+    if motion==4 {d.found=read(mut d.buffer,6)}
     let previous=history_bottom(d,d.rooms[k],Win.height())
     d.pinned=Chat.number(7)==1
     if motion!=0 {d.paging=false}
@@ -315,7 +325,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
     let w=content_width(d,Win.width())
     let page=motion==1 || motion==2
     let below=rows_below(d,d.rooms[k].offset)
-    let pin=if page && below<d.posts.len() && below<d.depths.len() && d.wrapWidth==w {
+    let pin=if motion==4 {d.found.clone()} else if page && below<d.posts.len() && below<d.depths.len() && d.wrapWidth==w {
         d.posts[d.posts.len()-1-below].id.clone()
     } else {""}
     let top=if pin.is_empty() {0} else {previous+d.rooms[k].offset-d.depths[below]}
@@ -335,7 +345,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
         if p.id==d.rooms[k].reply || p.id==d.rooms[k].edit {valid=p.side!=2}
         fresh.push(move p)
     }
-    if !page && d.rooms[k].offset>0 && anchor>0 {
+    if motion==0 && d.rooms[k].offset>0 && anchor>0 {
         let added=fresh.len()-anchor
         if d.wrapWidth==w && !d.depths.is_empty() {
             let measured=restore_depths(d,fresh,added)
@@ -354,7 +364,9 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
         d.depths.clear()
     }
     d.posts=move fresh
-    if page {
+    if motion==4 && keep>0 {
+        position_hit(mut d,k,keep-1)
+    } else if page {
         if keep>0 {
             let count=d.posts.len()-keep+1
             let depth=measure_history(mut d,w,count,1000000000)
@@ -381,6 +393,11 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op==110 {
+        if key==d.key && d.box==16 && d.submitted==d.field.trim() {d.info=msg.clone()}
+        d.submitted=""
+        return
+    }
     if op==14 {
         if key==d.key {d.paging=false;d.info=msg.clone()}
         return
@@ -550,6 +567,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==22 {member_contact_update(mut d)}
         else if kind==23 {identity_update(mut d)}
         else if kind==24 {switch_identity(mut d)}
+        else if kind==25 {history_results(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

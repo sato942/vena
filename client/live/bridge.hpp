@@ -222,6 +222,11 @@ static int history=70;
 // Use raw item IDs, including events without a message row, to cross gaps.
 struct HistoryWindow {string center,first,last;};
 static HistoryWindow history;
+struct HistoryLookup {
+ string chat,term,older,newer;
+ std::vector<string> hits;
+};
+static HistoryLookup lookup;
 #include "people.hpp"
 #include "account.hpp"
 static bool membersChanged=false;
@@ -422,14 +427,14 @@ static bool messageRow(Row& r,J item,const string& contact){
  }
  return true;
 }
-// Motion: 0 refresh, 1 earlier, 2 newer, 3 jump to latest.
-static bool transcript(int motion=0){
+// Motion: 0 refresh, 1 earlier, 2 newer, 3 jump to latest, 4 search result.
+static bool transcript(int motion=0,const string& hit={}){
  if(!target(selected))return true;
 #ifdef VENA_SHARED
  Answer a("/_get chat "+selected+" count="+to_string(history));
 #else
  constexpr size_t page=70;
- const auto center=motion==1?history.first:motion==2?history.last:motion==3?string{}:history.center;
+ const auto center=motion==1?history.first:motion==2?history.last:motion==3?string{}:motion==4?hit:history.center;
  if((motion==1||motion==2)&&!digits(center))return false;
  // One extra item on each side tells us whether another page exists.
  Answer a("/_get chat "+selected+(center.empty()?"":" around="+center)+" count="+to_string(page+1));
@@ -466,6 +471,7 @@ static bool transcript(int motion=0){
  out.head.num[5]=end<size;
  out.head.num[6]=motion;
  out.head.num[7]=!center.empty();
+ if(motion==4)out.head.text[6]=center;
 #endif
  MessageRun run;
  string unread;
@@ -484,10 +490,66 @@ static bool transcript(int motion=0){
  }
  out.head.text[3]=std::move(unread);
 #ifndef VENA_SHARED
+ if(motion==4&&std::none_of(out.rows.begin(),out.rows.end(),
+    [&](const Row& r){return r.text[0]==center&&r.num[0]!=2;}))return false;
  history=std::move(window);
 #endif
  publish(std::move(out));return true;
 }
+#ifndef VENA_SHARED
+// Search on explicit request. Neither editing the query nor drawing a result
+// touches the store. Keep cursor IDs and the last set of hits on this worker.
+static bool searchHistory(const Job& job){
+ auto fail=[&](string reason){
+    notice(6,std::move(reason),job.op,job.ref);return false;
+ };
+ if(!target(job.ref)||job.ref!=selected)return fail("Reopen this chat.");
+ if(job.op==14){
+    if(lookup.chat!=selected||!digits(job.item)||
+       std::find(lookup.hits.begin(),lookup.hits.end(),job.item)==lookup.hits.end()||
+       !transcript(4,job.item))return fail("Message unavailable. Search again.");
+    lookup={};
+    return false;
+ }
+ if(job.body.empty()||job.body.size()>1024||job.body.find_first_of("\r\n\0",0,3)!=string::npos)
+    return fail("Enter a shorter, single-line search.");
+ bool forward=job.item=="newer";
+ string page;
+ if(!job.item.empty()){
+    const auto& id=forward?lookup.newer:lookup.older;
+    if(lookup.chat!=selected||lookup.term!=job.body||!digits(id))return fail("Search again.");
+    page=string(forward?" after=":" before=")+id;
+ }
+ Answer a("/_get chat "+selected+page+" count=31 search="+job.body);
+ auto chat=get(a.result,"chat"),items=get(chat,"chatItems");
+ Row room=describe(get(chat,"chatInfo"));
+ if(a.tag!="apiChat"||number(get(a.result,"user"),"userId")!=user||
+    room.text[0]!=selected||!yyjson_is_arr(items)||yyjson_arr_size(items)>31)return fail("Search unavailable.");
+ size_t size=yyjson_arr_size(items);
+ size_t first=!forward&&size>30?1:0,end=forward&&size>30?30:size;
+ HistoryLookup next{selected,job.body};
+ auto idAt=[&](size_t i){return number(get(yyjson_arr_get(items,i),"meta"),"itemId");};
+ if(first<end){
+    if(forward||first>0)next.older=idAt(first);
+    if(end<size||job.item=="older")next.newer=idAt(end-1);
+ }
+ Event e{25};e.head.text[0]=selected;e.head.text[1]=job.body;
+ e.head.num[0]=digits(next.older);e.head.num[1]=digits(next.newer);
+ for(size_t i=end;i>first;--i){
+    auto item=yyjson_arr_get(items,i-1);
+    Row row;
+    if(!messageRow(row,item,room.text[1])||row.num[0]==2||!digits(row.text[0]))continue;
+    // Cards can carry private links. Show only the card title.
+    Row hit;
+    hit.text[0]=row.text[0];hit.text[1]=row.text[1];
+    hit.text[2]=!row.text[7].empty()&&(row.num[5]||row.text[3].empty())?row.text[7]:row.text[3];
+    hit.text[3]=shortTime(field(get(item,"meta"),"itemTs"));
+    next.hits.push_back(row.text[0]);e.rows.push_back(std::move(hit));
+ }
+ lookup=std::move(next);
+ publish(std::move(e));return false;
+}
+#endif
 static bool view(){
  if(transcript())return true;
 #ifndef VENA_SHARED
@@ -564,6 +626,7 @@ static bool handle(const Job& job){
  if(op>=98&&op<=100)return networkRequest(job);
  if(op>=101&&op<=105)return memberContactAction(job);
  if(op>=106&&op<=109)return identityAction(job);
+ if(op==110||(op==14&&body=="result"))return searchHistory(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -585,7 +648,7 @@ static bool handle(const Job& job){
     bool request=ref.size()>1&&ref[0]=='?'&&digits(ref.substr(1));
     if(!ref.empty()&&!target(ref)&&!request)return reject("Select a chat.");
 #ifndef VENA_SHARED
-    if(ref!=selected){clearPeople();shareReview.clear();conversation={};history={};}
+    if(ref!=selected){clearPeople();shareReview.clear();conversation={};history={};lookup={};}
     if(ref!=extraChat)extraChat.clear();
 #else
     if(ref!=selected)history=70;

@@ -293,6 +293,14 @@ pub fn rows_below(d:Desk,offset:i32) -> u64 {
     }
     low
 }
+pub fn position_hit(mut d:Desk,room:u64,idx:u64) needs { Win } {
+    let w=content_width(d,Win.width())
+    let count=d.posts.len()-idx
+    let total=measure_history(mut d,w,count,1000000000)
+    let view=history_bottom(d,d.rooms[room],Win.height())-59
+    d.rooms[room].offset=larger(0,total-2*view/3)
+    d.found=d.posts[idx].id.clone()
+}
 priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs { Win } {
     let x=left(width)
     let w=room_edge(d,width)
@@ -338,6 +346,10 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
         skipped+=1
         y-=ht
         if y+ht>59 && y<b {
+            if !d.found.is_empty() && d.posts[n].id==d.found {
+                Win.rect(x,y,w-x,ht,0,t.tint)
+                Win.rect(x,y,3,ht,0,t.accent)
+            }
             letter(t,d.posts[n],n.to_i32(),x,y,tw,ht,b,can,d.shared)
             if over_post(n.to_i32()) {
                 over=n

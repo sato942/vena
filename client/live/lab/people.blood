@@ -417,6 +417,16 @@ priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     if d.loaded!=d.key || member(d.key) {return 111}
     let destination=d.key.clone()
+    dispatch(mut d,5)
+    put("Hello Linden")
+    dispatch(mut d,1160)
+    wait_update(mut d)
+    if d.bookTab!=4 || d.book.len()!=1 || d.book[0].note!="Hello Linden" {return 245}
+    let greeting=d.book[0].key.clone()
+    dispatch(mut d,3)
+    if !finish_page(mut d) || d.found!=greeting || d.key!=destination {return 246}
+    dispatch(mut d,11)
+    if !finish_page(mut d) || d.pinned {return 247}
     popup(mut d,86)
     submit(mut d,87,destination,"","#1")
     wait_update(mut d)
@@ -1293,6 +1303,36 @@ priv fn history_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.newer || d.posts[d.posts.len()-1].body!="Workshop entry 770" {return 17}
     dispatch(mut d,11)
     if !finish_page(mut d) || d.pinned || d.posts.len()!=70 || input()!="Unsent draft" {return 18}
+    dispatch(mut d,5)
+    put("Workshop entry")
+    dispatch(mut d,1)
+    frame(mut d)
+    if d.matches.len()!=70 || Win.click(1160,0)!=1160 {return 22}
+    dispatch(mut d,1160)
+    wait_update(mut d)
+    if d.bookTab!=4 || d.matches.len()!=30 || !d.olderHits || d.newerHits || d.book[0].note!="Workshop entry 770" {return 23}
+    dispatch(mut d,1161)
+    wait_update(mut d)
+    if !d.olderHits || !d.newerHits || d.book.len()!=30 || d.book[0].note!="Workshop entry 740" {return 24}
+    let _=Lab.step(214)
+    dispatch(mut d,1162)
+    wait_update(mut d)
+    if d.newerHits || d.book.len()!=30 || d.book[0].note!="Workshop entry 770" {return 25}
+    put("missing sample")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.bookTab!=4 || !d.book.is_empty() {return 26}
+    put("ENTRY 40")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.bookTab!=4 || d.book.len()!=11 || d.book[10].note!="Workshop entry 40" {return 27}
+    for i in 0..10 {dispatch(mut d,25)}
+    let target=d.book[10].key.clone()
+    dispatch(mut d,3)
+    if !finish_page(mut d) || !d.pinned || d.found!=target || input()!="Unsent draft" {return 28}
+    let _=Lab.step(215)
+    dispatch(mut d,11)
+    if !finish_page(mut d) || d.pinned || !d.found.is_empty() {return 29}
     dispatch(mut d,24)
     if !finish_page(mut d) {return 19}
     dispatch(mut d,24)
