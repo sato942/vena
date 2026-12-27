@@ -209,6 +209,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         return
     }
     if d.phase!=2 {return}
+    if d.waiting==138 {return}
     if d.box==54 || d.box==55 {post_selection_input(mut d,id);return}
     if d.box>=140 && d.box<=144 {batch_input(mut d,id);return}
     if d.box==130 {picture_input(mut d,id);return}
@@ -220,7 +221,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if id>=1500 && id<=1504 {return}
     if i<d.rooms.len() && !(d.panel && floating(Win.width())) && choosing_shortcut(d,d.rooms[i]) &&
         shortcut_input(mut d,i,id) {return}
-    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=38 && d.box!=46 && d.box!=50 && d.box!=53 && d.box!=84 && d.box!=85 && d.box!=105 &&
+    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=38 && d.box!=46 && d.box!=50 && d.box!=53 && d.box!=84 && d.box!=85 && d.box!=89 && d.box!=105 &&
         (d.box<60 || d.box>69) {d.info="";return}
     if d.box>=46 && d.box<=49 && id!=2 {identity_input(mut d,id);return}
     if d.box>=40 && d.box<50 && (id==2 || id==69) {
@@ -251,6 +252,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         else if d.box>=110 {permissions_input(mut d,id)}
         else if d.box>=100 {network_input(mut d,id)}
         else if d.box>=90 {catalog_input(mut d,id)}
+        else if d.box==89 {share_input(mut d,id)}
         else if d.box>=87 {plan_input(mut d,id)}
         else if d.box>=84 {share_input(mut d,id)}
         else if d.box>=80 {attachment_input(mut d,id)}

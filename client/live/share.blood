@@ -51,12 +51,31 @@ priv fn review_card(mut d:Desk,source:str) needs { Win,Chat } {
 pub fn share_input(mut d:Desk,id:i32) needs { Win,Chat } {
     let i=selected(d)
     if d.shared || d.waiting!=0 || i>=d.rooms.len() || d.key!=d.loaded || d.rooms[i].access!=0 {return}
+    let timed=d.timerAvailable && !d.rooms[i].draft.trim().is_empty() && d.rooms[i].edit.is_empty()
+    if d.box==89 {
+        if !timed {dismiss(mut d);d.info="Timer unavailable. Check chat settings.";return}
+        if id==69 {popup(mut d,84);d.choice=0}
+        else if id>=1531 && id<=1534 {d.choice=id-1531}
+        else if id==24 || id==25 {d.choice=(d.choice+(if id==24 {3} else {1}))%4}
+        else if id==1535 {
+            let seconds=match d.choice {0=>"60",1=>"300",2=>"3600",_=>"86400"}
+            let reply=d.rooms[i].reply.clone()
+            let item=with_bindings("$seconds:$reply",d.rooms[i].bindings)
+            let key=d.key.clone()
+            let text=d.rooms[i].draft.trim()
+            submit(mut d,138,key,text,item)
+        }
+        return
+    }
     if d.box==84 {
         let canPick= !d.shortcuts.rows.is_empty() && d.rooms[i].draft.is_empty()
         let base:i32=if d.share.offer!=0 {2} else {1}
-        let last:i32=if canPick {base+1} else {base}
+        let last:i32=if canPick || timed {base+1} else {base}
         if id==24 || id==25 {
             d.choice=if id==24 {(d.choice+last)%(last+1)} else {(d.choice+1)%(last+1)}
+        } else if timed && (id==1530 || (id==3 && d.choice==last)) {
+            popup(mut d,89)
+            d.choice=0
         } else if canPick && (id==1319 || (id==3 && d.choice==last)) {
             d.rooms[i].draft="/"
             filter_shortcuts(mut d.shortcuts,"/")
@@ -102,8 +121,9 @@ pub fn profile_tile(t:Paint,x:i32,y:i32,w:i32,name:str,note:str,kind:i32,hover:b
 }
 priv fn compose_entry(t:Paint,x:i32,y:i32,id:i32,symbol:i32,text:str,focus:bool) needs { Win } {
     let over=Win.hover()==id
-    if over || (focus && Win.hover()!=78 && Win.hover()!=922 && Win.hover()!=923 && Win.hover()!=1319) {Win.rect(x,y,241,40,6,t.select)}
+    if over || (focus && Win.hover()!=78 && Win.hover()!=922 && Win.hover()!=923 && Win.hover()!=1319 && Win.hover()!=1530) {Win.rect(x,y,241,40,6,t.select)}
     if id==1319 {mid(x+10,y+6,18,119,t.soft,"/")}
+    else if id==1530 {mid(x+8,y+5,22,120,t.soft,"◷")}
     else {icon(t.pen+symbol,x+10,y+11,18)}
     label(x+40,y+9,190,115,t.ink,text)
     if id==78 {label(x+184,y+11,53,13,t.soft,"Ctrl O")}
@@ -113,11 +133,38 @@ pub fn share_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     Win.hit(0,0,w,h,2)
     let channels=d.share.offer==1
     let caption=if channels {"Share channel"} else {"Share public chat"}
+    if d.box==89 {
+        let i=selected(d)
+        if i>=d.rooms.len() {return}
+        let width=smaller(408,w-28)
+        let x=(w-width)/2
+        let y=(h-330)/2
+        let a=x+21
+        let len=width-42
+        Win.shade()
+        Win.rect(x,y,width,330,14,t.bg)
+        Win.hit(x,y,width,330,99)
+        label(a,y+15,len-35,120,t.ink,"Send with timer")
+        if d.waiting==0 {button(t,x+width-47,y+11,2,14,false)}
+        label(a,y+56,len,114,t.accent,d.rooms[i].name)
+        label(a,y+81,len,15,t.body,d.rooms[i].draft)
+        let step=(len-18)/4
+        for j in 0..4 {
+            let slot=j.to_i32()
+            let title=match slot {0=>"1 min",1=>"5 min",2=>"1 hr",_=>"1 day"}
+            action(t,a+slot*(step+6),y+124,step,1531+slot,title,d.choice==slot)
+        }
+        label(a,y+181,len,214,t.soft,"Applies to this message only. Recipients may keep copies.")
+        action(t,a,y+269,78,69,"Back",false)
+        action(t,a+88,y+269,len-88,1535,if d.waiting==138 {"Sending…"} else {"Send with timer"},true)
+        return
+    }
     if d.box==84 {
         let group=d.share.offer!=0
         let i=selected(d)
         let canPick= !d.shortcuts.rows.is_empty() && i<d.rooms.len() && d.rooms[i].draft.is_empty()
-        let size:i32=(if group {140} else {98})+(if canPick {42} else {0})
+        let timed=d.timerAvailable && i<d.rooms.len() && !d.rooms[i].draft.trim().is_empty()
+        let size:i32=(if group {140} else {98})+(if canPick || timed {42} else {0})
         let ax=left(w)+18
         let ay=h-82-size
         Win.rect(ax-1,ay-1,259,size+2,12,t.line)
@@ -127,6 +174,7 @@ pub fn share_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         compose_entry(t,ax+8,ay+50,922,10,"Share my address",d.choice==1)
         if group {compose_entry(t,ax+8,ay+92,923,3,caption,d.choice==2)}
         if canPick {compose_entry(t,ax+8,ay+size-48,1319,0,"Commands",d.choice==(if group {3} else {2}))}
+        else if timed {compose_entry(t,ax+8,ay+size-48,1530,0,"Send with timer",d.choice==(if group {3} else {2}))}
         return
     }
     let bw=smaller(430,w-28)

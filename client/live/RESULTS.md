@@ -8,6 +8,14 @@ The `--guard-network` fixture paired a group Admin in Preview, saved a rule, swi
 
 The native 7.1.7.0 core returned `agentUserId` as a decimal string. The generated SDK describes an integer. Vena validates either representation. A separate disposable core check confirmed that `/users` includes hidden entries. The picker excludes those entries and service identities. There is no hidden-profile sign-in flow.
 
+## Message timers
+
+The `--timers-network` fixture passed in a wide dark window and a narrow light window. A simulated stale permission failed with the draft intact. The owner enabled a ten-minute group default and invited a temporary member. Keyboard selection, cancellation and returning to the draft preserved the reply. The other member’s store showed a quoted reply with a five-minute timer and the next message with the original ten-minute timer.
+
+In `--expiry-network` the receiving profile marked a one-minute reply read. The sender’s live transcript lost the reply and kept both ten-minute posts. A fresh query on the recipient found no reply and retained the subsequent message. This verifies expiry in the two temporary stores. It cannot rule out saved copies.
+
+The native 7.1.7.0 core accepted a `ttl` argument in a group with timers off but returned an untimed item. Personal checks the current chat before submitting, then checks the returned timer and warns if it differs. Settings can still change between the two requests. Direct chats and attachments with custom timers were outside this test. The custom control only sends text.
+
 ## Group mentions
 
 `--mentions-network` passed in a wide dark window and a narrow light window using the standalone 7.1.7.0 core. Each run connected three disposable profiles through real relays. The fixture typed **@** through the native control, filtered two choices without another directory request, dismissed the list, inserted a name in the middle of a sentence and checked the draft. A substituted ticket caused a rejection and restored the draft.

@@ -147,6 +147,12 @@ When a different build is available on the server, stop and back up the service 
 - **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.
 - In Personal, visible messages in a focused chat can be marked read as you scroll, including older pages. Jumping past unseen posts can leave an unread badge. Reopen the chat to find them. SimpleX settings can allow receipts. The view is read-only when your group role prevents posting.
 
+### Send with a timer
+
+In a regular group with timed messages enabled, or when both sides of a direct chat allow them, write a message and choose **+ → Send with timer**. Choose **1 min**, **5 min**, **1 hr** or **1 day**, review the draft and click **Send with timer**. This applies to one text message or reply. The next message uses the chat’s usual setting.
+
+The timer label shows the original duration. A recipient may read it later or keep a copy. If the app says **Timer unconfirmed**, treat the message as sent and check it before taking further action.
+
 ### Mention a member
 
 In a regular group, type **@** and part of a name. Click a member or use the arrows and **Enter** or **Tab**. Review the draft before sending. **Esc** keeps the text without selecting anyone.
@@ -232,6 +238,8 @@ Use `--bulk-network` for [multi-member actions](RESULTS.md#starting-roles-and-re
 Use `--mentions-network` to check [mentions](RESULTS.md#group-mentions) between three temporary profiles, including a generated file with a caption.
 
 Use `--posts-network` for [multi-message actions](RESULTS.md#multi-message-actions) between two temporary profiles. This fixture edits a selected post before confirmation and checks which messages remain on the other profile.
+
+Use `--timers-network` to verify [one-message timers](RESULTS.md#message-timers) with two temporary group members. `--expiry-network` also reads one reply on the receiving profile and waits for it to expire.
 
 Use `--files-network` for [file transfers](RESULTS.md#file-transfers) between two disposable profiles. The lab supplies its own paths and sends random bytes over real relays.
 

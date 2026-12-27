@@ -79,6 +79,7 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     if k>=110 {permissions_sheet(t,d,w,h);return}
     if k>=100 {network_sheet(t,d,w,h);return}
     if k>=90 {catalog_sheet(t,d,w,h);return}
+    if k==89 {share_sheet(t,d,w,h);return}
     if k>=87 {plan_sheet(t,d,w,h);return}
     if k>=84 {share_sheet(t,d,w,h);return}
     if k>=80 {attachment_sheet(t,d,w,h);return}

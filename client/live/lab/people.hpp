@@ -125,6 +125,8 @@ FN int vena_sample(int count,int turn){
  if(count==0&&turn==44)return arg(L"--bulk")?1:0;
  if(count==0&&turn==51)return arg(L"--mentions")?1:0;
  if(count==0&&turn==49)return arg(L"--posts")?1:0;
+ if(count==0&&turn==54)return arg(L"--timers")?1:0;
+ if(count==0&&turn==55)return arg(L"--expiry")?1:0;
  if(count==0&&turn==50){
     using namespace sx;
     for(string kind:{"smp","xftp"}){
@@ -344,6 +346,37 @@ static int checkMemberContact(int step){
     auto result=readValue(get(yyjson_doc_get_root(doc),"result"));
     yyjson_doc_free(doc);return result;
  };
+ if(step==40||step==41||step==42){
+    for(int j=0;j<160;j++){
+       auto state=value("/_get chat #1 count=30",[&](J r){
+          string timer;
+          bool standard=false;
+          J row;size_t i,n;
+          yyjson_arr_foreach(get(get(r,"chat"),"chatItems"),i,n,row){
+             auto text=field(get(get(row,"content"),"msgContent"),"text");
+             auto ttl=number(get(get(row,"meta"),"itemTimed"),"ttl");
+             if(text=="Timer test"){
+                if(ttl!=(step==40?"300":"60")||!get(row,"quotedItem"))return string("wrong");
+                timer=number(get(row,"meta"),"itemId");
+             }
+             if(text=="Normal post"){
+                if(ttl!="600")return string("wrong");
+                standard=true;
+             }
+          }
+          if(step==42)return string(timer.empty()&&standard?"ok":"");
+          return standard?timer:string{};
+       });
+       if(step==42&&state=="ok")return 1;
+       if(!state.empty()){
+          if(!digits(state))return 2;
+          if(step==41)return peerRequest("/_read chat items #1 "+state)=="itemsReadForChat";
+          return 1;
+       }
+       Sleep(125);
+    }
+    return 0;
+ }
  if(step==35){
     for(int i=1;i<=5;i++){
        string msg="{\"msgContent\":{\"type\":\"text\",\"text\":\"Workshop "+to_string(i)+"\"},\"mentions\":{}}";
@@ -552,6 +585,7 @@ FN int vena_peer(int step){
     "/_send #1 json [{\"msgContent\":{\"type\":\"text\",\"text\":\"Gallery news\"},\"mentions\":{}}]")=="newChatItems";
 #endif
  if(step==0)return 1;
+ if(step>=40&&step<=42&&arg(L"--timers")&&peer)return checkMemberContact(step);
  if(step>=35&&step<=39&&arg(L"--posts")&&peer)return checkMemberContact(step);
  if(step>=30&&step<=34&&arg(L"--mentions")&&peer&&firstPeer)return checkMemberContact(step);
  if(step==28&&arg(L"--bulk")&&peer&&!firstPeer){

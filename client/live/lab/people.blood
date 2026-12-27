@@ -1739,6 +1739,90 @@ priv fn select_pair(mut d:Desk,mode:str,position:i32) -> bool needs { Win,Chat,L
     frame(mut d)
     d.waiting==0 && d.box==55 && d.selection.review.len()==2 && Win.click(1546,0)==1546
 }
+priv fn timer_test(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    if !profile_room(mut d) || d.timerAvailable {return 4}
+    put("Do not send")
+    dispatch(mut d,79)
+    frame(mut d)
+    if Win.click(1530,0)==1530 {return 5}
+    // Simulate a stale, enabled UI. The worker must refuse before sending.
+    d.timerAvailable=true
+    dispatch(mut d,1530)
+    dispatch(mut d,1535)
+    wait_update(mut d)
+    if !d.info.starts_with("Timer unavailable") || input()!="Do not send" || !d.posts.is_empty() {return 6}
+    d.timerAvailable=false
+    put("")
+    dispatch(mut d,7)
+    for j in 0..350 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.rosterReady {break}
+    }
+    dispatch(mut d,2000000)
+    dispatch(mut d,1190)
+    wait_update(mut d)
+    dispatch(mut d,1193)
+    dispatch(mut d,1207)
+    dispatch(mut d,1221)
+    put("600")
+    dispatch(mut d,1219)
+    wait_update(mut d)
+    if d.box!=111 || d.permissions.rows[7].value!="600" {return 7}
+    dispatch(mut d,2)
+    dispatch(mut d,7)
+    dispatch(mut d,17)
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=33 {return 8}
+    dispatch(mut d,53)
+    wait_update(mut d)
+    if d.box!=13 || d.link.is_empty() || Lab.peer(1)!=1 {return 9}
+    dispatch(mut d,2)
+    if Lab.peer(4)!=1 || !posts_ready(mut d,"Check this post") || !d.timerAvailable {return 10}
+    if d.posts.len()!=1 {return 11}
+    dispatch(mut d,10000)
+    put("Timer test")
+    dispatch(mut d,79)
+    frame(mut d)
+    if Win.click(1530,0)!=1530 {return 12}
+    let _=Lab.step(323)
+    dispatch(mut d,1530)
+    dispatch(mut d,25)
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.waiting!=0 || d.box!=89 || d.choice!=1 || Win.click(1535,0)!=1535 {return 13}
+    let _=Lab.step(324)
+    dispatch(mut d,2)
+    if input()!="Timer test" || d.rooms[selected(d)].reply.is_empty() {return 14}
+    dispatch(mut d,79)
+    dispatch(mut d,1530)
+    let expire=Lab.sample(0,55)==1
+    dispatch(mut d,if expire {1531} else {1532})
+    dispatch(mut d,1535)
+    wait_update(mut d)
+    if d.box!=0 || !d.info.is_empty() || !input().is_empty() {let _=Lab.step(326);return 15}
+    if !posts_ready(mut d,"Timer test") || !fits(d.posts[1].stamp,if expire {"1m timer"} else {"5m timer"}) {return 16}
+    put("Normal post")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if !posts_ready(mut d,"Normal post") || !fits(d.posts[2].stamp,"10m timer") {return 17}
+    frame(mut d)
+    let _=Lab.step(325)
+    if Lab.peer(if expire {41} else {40})!=1 {return 18}
+    if expire {
+        for j in 0..4400 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if d.posts.len()==2 && d.posts[0].body=="Check this post" && d.posts[1].body=="Normal post" {break}
+        }
+        if d.posts.len()!=2 || d.posts[0].body!="Check this post" || d.posts[1].body!="Normal post" {return 19}
+        if Lab.peer(42)!=1 {return 20}
+        frame(mut d)
+        let _=Lab.step(327)
+    }
+    0
+}
 priv fn post_test(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if !profile_room(mut d) {return 4}
     dispatch(mut d,17)
@@ -1912,6 +1996,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.sample(0,28)==1 {return admission_flow(mut d)}
     if Lab.sample(0,44)==1 {return bulk_flow(mut d)}
     if Lab.sample(0,49)==1 {return post_test(mut d)}
+    if Lab.sample(0,54)==1 {return timer_test(mut d)}
     if Lab.sample(0,29)==1 {return unread_flow(mut d)}
     if Lab.sample(0,30)==1 {return channel_flow(mut d)}
     let contact=Lab.sample(0,15)

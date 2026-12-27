@@ -28,7 +28,8 @@ files = sys.argv[-1] == "--files-network"
 read_bench = sys.argv[-1] == "--read-bench"
 people = guard or files or sys.argv[-1] in (
     "--people", "--profiles", "--history", "--people-network", "--members-network", "--bulk-network", "--mentions-network",
-    "--admission-network", "--unread-network", "--channels-network", "--posts-network", "--list-bench", "--scroll-bench",
+    "--admission-network", "--unread-network", "--channels-network", "--posts-network", "--timers-network",
+    "--expiry-network", "--list-bench", "--scroll-bench",
 )
 if len(sys.argv) != 4 + int(people or read_bench):
     raise SystemExit("Expected path to libs, yyjson and miniz")
@@ -185,6 +186,11 @@ def test_people(root):
     if sys.argv[-1] == "--posts-network":
         cases = [("posts", ["--network", "--posts"]),
                  ("posts-small", ["--network", "--posts", "--narrow", "--light"])]
+    if sys.argv[-1] == "--timers-network":
+        cases = [("timers", ["--network", "--timers"]),
+                 ("timers-small", ["--network", "--timers", "--narrow", "--light"])]
+    if sys.argv[-1] == "--expiry-network":
+        cases = [("expiry", ["--network", "--timers", "--expiry", "--narrow", "--light"])]
     if sys.argv[-1] == "--channels-network":
         cases = [("owner", ["--network", "--channels"]),
                  ("channels", ["--network", "--channels", "--narrow", "--light"])]

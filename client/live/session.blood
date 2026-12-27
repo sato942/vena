@@ -181,6 +181,7 @@ pub struct Desk {
     sentBindings:str=""
     mention:MentionPicker=MentionPicker {}
     mentionRequest:i32=0
+    timerAvailable:bool=false
     selection:PostSelection=PostSelection {}
     buffer:Vec<u8>
 }
@@ -258,6 +259,7 @@ pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
     if key!=d.key {
         if !command(mut d,3,key,"","") {return}
         d.key=key.clone()
+        d.timerAvailable=false
         d.mention=MentionPicker {}
         d.shortcuts=Shortcuts {}
         d.panel=false
@@ -404,6 +406,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
     d.rooms[k].role=read(mut d.buffer,2)
     d.rooms[k].manage=Chat.number(2)==1
     d.loaded=d.key.clone()
+    d.timerAvailable=read(mut d.buffer,7)=="timer"
     d.older=Chat.number(3)==1
     d.newer=Chat.number(5)==1
     let motion=Chat.number(6)
@@ -498,6 +501,22 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op==138 {
+        let i=locate(d,key)
+        if kind==5 && i<d.rooms.len() && d.rooms[i].draft.trim()==d.submitted {
+            d.rooms[i].draft=""
+            d.rooms[i].bindings=""
+            d.rooms[i].quote=""
+            d.rooms[i].reply=""
+            d.rooms[i].offset=0
+        }
+        d.submitted=""
+        if key==d.key {
+            if d.box==89 {dismiss(mut d)}
+            d.info=msg.clone()
+        }
+        return
+    }
     if op==135 || op==136 {
         d.submitted=""
         if d.box==54 || d.box==55 {dismiss(mut d)}

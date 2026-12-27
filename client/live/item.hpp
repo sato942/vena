@@ -46,6 +46,8 @@ static void deliveryRows(Event& out,J meta,J detail,const std::map<string,string
  if(type(status)=="rcvNew")label="Unread here";
  if(type(status)=="rcvRead")label="Read here";
  out.head.text[5]=(label.empty()?"Status unavailable":label)+routeLabel(meta);
+ auto timer=timerLabel(meta);
+ if(!timer.empty())add("Message timer",timer);
  auto origin=get(meta,"itemForwarded");
  auto kind=type(origin);
  if(!kind.empty()){

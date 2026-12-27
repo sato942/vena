@@ -401,6 +401,32 @@ static string reviewDigest(const string& key){
 #include "share.hpp"
 static const string symbols[]={"👍","👎","😀","😢","❤","🚀"};
 #endif
+static string timerLabel(J meta){
+ auto ttl=yyjson_get_uint(get(get(meta,"itemTimed"),"ttl"));
+ if(!ttl)return "";
+ if(ttl%86400==0)return to_string(ttl/86400)+"d";
+ if(ttl%3600==0)return to_string(ttl/3600)+"h";
+ if(ttl%60==0)return to_string(ttl/60)+"m";
+ return to_string(ttl)+"s";
+}
+#ifndef VENA_SHARED
+static bool allowsTimer(J info){
+ if(type(info)=="group"){
+    auto group=get(info,"groupInfo");
+    return !flag(group,"useRelays")&&field(get(get(group,"fullGroupPreferences"),"timedMessages"),"enable")=="on";
+ }
+ auto prefs=get(get(info,"contact"),"mergedPreferences");
+ auto enabled=get(get(prefs,"timedMessages"),"enabled");
+ return type(info)=="direct"&&flag(enabled,"forUser")&&flag(enabled,"forContact");
+}
+static bool timerReady(const string& ref,const string& ttl){
+ if(selected!=ref||(ttl!="60"&&ttl!="300"&&ttl!="3600"&&ttl!="86400"))return false;
+ Answer fresh("/_get chat "+ref+" count=1");
+ auto info=get(get(fresh.result,"chat"),"chatInfo");
+ auto room=describe(info);
+ return fresh.tag=="apiChat"&&sameUser(fresh)&&room.text[0]==ref&&room.num[0]==0&&allowsTimer(info);
+}
+#endif
 // Keep identity checks on the worker. Equal member names alone never combine rows.
 struct MessageRun {
  string author;
@@ -410,6 +436,8 @@ struct MessageRun {
     auto meta=get(item,"meta"),dir=get(item,"chatDir");
     MessageTime stamp;
     row.text[2]=shortTime(field(meta,"itemTs"),&stamp);
+    auto timer=row.num[0]!=2?timerLabel(meta):string{};
+    if(!timer.empty())row.text[2]+="  ·  "+timer+" timer";
     bool edited=flag(meta,"itemEdited");
     if(edited)row.text[2]+="  ·  edited";
     if(stamp.day!=day&&(day!=0||stamp.date!="Today"))row.text[9]=stamp.date;
@@ -419,7 +447,7 @@ struct MessageRun {
        auto id=number(get(dir,"groupMember"),"groupMemberId");
        if(digits(id))who="m"+id;
     }else if(direction=="directRcv"||direction=="directSnd"||direction=="groupSnd")who=direction;
-    bool plain=row.num[0]!=2&&!edited&&!get(item,"quotedItem")&&!get(meta,"itemForwarded")&&
+    bool plain=row.num[0]!=2&&timer.empty()&&!edited&&!get(item,"quotedItem")&&!get(meta,"itemForwarded")&&
        !get(item,"file")&&type(get(get(item,"content"),"msgContent"))=="text"&&
        (row.text[5].empty()||row.text[5]=="Sent"||row.text[5]=="Received");
     if(plain&&!who.empty()&&author==who&&stamp.day!=0&&stamp.day==day&&stamp.seconds>=seconds&&
@@ -520,6 +548,7 @@ static bool transcript(int motion=0,const string& hit={}){
  if(out.head.text[0]!=selected)return false;
 #ifndef VENA_SHARED
  auto ci=get(chat,"chatInfo");
+ if(allowsTimer(ci))out.head.text[7]="timer";
  auto member=get(get(ci,"groupInfo"),"membership");
  auto conn=get(get(ci,"contact"),"activeConn");
  int mine=type(ci)=="group"?pictures::of(get(member,"memberProfile")):
@@ -823,20 +852,37 @@ static bool handle(const Job& job){
     return false;
  }
 #endif
- if(!id.empty()&&!digits(id))return reject("Message unavailable.");
- if(op==5||op==7){
+ if(op!=138&&!id.empty()&&!digits(id))return reject("Message unavailable.");
+ if(op==5||op==7||op==138){
     if(body.empty()||body.size()>12000)return reject("Shorten the message.");
     string names="{}";
 #ifndef VENA_SHARED
     if(!mentions::encode(ref,body,job.bindings,op==7?id:"",names))return reject(mentions::retry);
 #endif
     string msg="{\"msgContent\":{\"type\":\"text\",\"text\":"+json(body)+"},\"mentions\":"+names;
-    if(op==5){
-       if(!id.empty())msg+=",\"quotedItemId\":"+id;
-       Answer send("/_send "+ref+" json ["+msg+"}]");
+    if(op!=7){
+       string quote=id,ttl;
+#ifndef VENA_SHARED
+       if(op==138){
+          auto colon=id.find(':');
+          if(colon==string::npos)return reject("Choose a timer.");
+          ttl=id.substr(0,colon);quote=id.substr(colon+1);
+          if(!quote.empty()&&!digits(quote))return reject("Select the reply again.");
+          // The core accepts ttl even when disabled and can send an untimed item.
+          if(!timerReady(ref,ttl))return reject("Timer unavailable. Check chat settings.");
+       }
+#endif
+       if(!quote.empty())msg+=",\"quotedItemId\":"+quote;
+       Answer send("/_send "+ref+(ttl.empty()?"":" ttl="+ttl)+" json ["+msg+"}]");
        if(send.tag!="newChatItems"||!yyjson_arr_size(get(send.result,"chatItems")))return reject("Send failed. Your draft is still here.");
 #ifndef VENA_SHARED
        if(ref==selected)history={};
+       if(op==138){
+          auto sent=yyjson_arr_get_first(get(send.result,"chatItems"));
+          auto meta=get(get(sent,"chatItem"),"meta");
+          if(!sameUser(send)||describe(get(sent,"chatInfo")).text[0]!=ref||number(get(meta,"itemTimed"),"ttl")!=ttl)
+             return success("Sent. Timer unconfirmed. Check the message.");
+       }
 #endif
     }else{
        if(id.empty())return reject("Select a message to edit.");
@@ -1024,7 +1070,7 @@ FN int vena_request(int op,const char*ref,size_t rl,const char*body,size_t bl,co
  if(op==3&&!sx::jobs.empty()&&sx::jobs.back().op==3)sx::jobs.pop_back();
  sx::jobs.push_back({op,std::string(ref,rl),std::string(body,bl),std::string(item,il)});
 #ifndef VENA_SHARED
- if(op==5||op==7||op==81){
+ if(op==5||op==7||op==81||op==138){
     auto& job=sx::jobs.back();
     auto pos=job.item.find('|');
     if(pos!=std::string::npos){job.bindings=job.item.substr(pos+1);job.item.resize(pos);}
