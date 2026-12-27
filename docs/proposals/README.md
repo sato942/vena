@@ -66,7 +66,7 @@ SimpleX already provides [links and QR codes](https://simplex.chat/docs/guide/ma
 
 ## Hosting in Settings
 
-**Goal** — Help someone operate their own services without having to learn a terminal. Start with one supported Linux host and a guided Docker Compose install. A VPS is a rented computer running those services. It is optional for people using Vena.
+The [Linux operator preview](../../hosting/README.md) supports installation and independent service controls on an existing Docker Compose host. Initial SSH setup still requires an administrator. A VPS is a rented computer running those services. It is optional for people using Vena.
 
 | Setup choice | What runs | How we would check it |
 | --- | --- | --- |

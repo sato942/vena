@@ -1,12 +1,12 @@
 # Vena
 
-**Vena brings personal messaging and group moderation together for [SimpleX Chat](https://simplex.chat/).** This repository is home to the Windows client, the Guard moderation service and the plans for optional server hosting.
+**Vena brings personal messaging and group moderation together for [SimpleX Chat](https://simplex.chat/).** This repository includes the Windows client, Vena Guard and optional Linux hosting tools.
 
 | What you want to do | Start here | Status |
 | --- | --- | --- |
 | Chat with people and groups | [Vena Personal](https://github.com/sato942/vena/tree/main/client) | Windows preview. Build from source. |
 | Moderate a group | [Vena Guard](docs/guide.md) | Working local inbox, with desktop, Docker and Python options. |
-| Run chat and file servers | [Hosting](https://github.com/sato942/vena/blob/main/docs/proposals/README.md#hosting-in-settings) | Planned SMP and XFTP setup and management. |
+| Run chat and file servers | [Hosting](https://github.com/sato942/vena/tree/main/hosting) | Linux preview for SMP, XFTP and Guard. |
 
 The current source lets moderators [open a group’s Guard inbox](docs/guide.md#connect-vena-personal) from Vena Personal. The two identities stay separate. Guard can stay online independently. The [product plan](https://github.com/sato942/vena/blob/main/docs/proposals/README.md) also includes **Settings → Hosting**.
 
