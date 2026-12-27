@@ -117,7 +117,9 @@ When a different build is available on the server, stop and back up the service 
 - Nearby messages from the same sender share a header. Hover over a grouped message to see its time and actions. Date dividers use your local time.
 - Hover to reply, toggle a heart or edit your own text. Right-click a message or choose **…** to react, copy text or open **Message details**. A highlighted reaction is yours. Select it again to remove it.
 - **Shift F10** opens the menu for the latest available message. Use the arrow keys and **Enter** for the menu actions. **Esc** closes it and keeps your draft.
-- **Message details** shows previous versions and offers **Delete for me**. This only clears your copy. For eligible posts by other group members, **Moderate** uses your personal role.
+- Open **Message details → Delivery** and choose **Refresh** for the latest status. **Sent** means SimpleX sent it. **Received** means a receipt arrived. Whether the person read it is unknown. **Read here** and **Unread here** refer to your own chat.
+- When available, the same view shows individual group members, proxy use and file servers. For forwarded messages, choose **Delivery & source**. SimpleX can withhold the original source. **Back** returns to the same edit.
+- **Message details** also shows previous versions. **Delete for me** clears your copy. For eligible posts by other group members, **Moderate** uses your personal role.
 - **Delete message** asks SimpleX to remove your post for everyone. Check the preview and click **Delete for everyone** to confirm. Recipients may keep copies.
 - Press **Ctrl K** to find a chat. In **Recent**, type **@** for direct chats or **#** for groups and channels. Add part of a name, use the arrows and press **Enter**. Personal also has **Contacts** and **Groups** tabs.
 - **Ctrl Up** and **Ctrl Down** switch chats. **Ctrl End** returns to the latest post.

@@ -240,16 +240,21 @@ static bool saveAttachment(const Job& job,J source,uint64_t expected){
  },job,managedFiles+L"\\"+name,std::move(key),std::move(nonce),expected);
  return false;
 }
+static string fileHost(J v){
+ string value=str(v);
+ auto at=value.find_last_of('@');
+ if(at!=string::npos)value.erase(0,at+1);
+ auto stop=value.find_first_of(",:/");
+ if(stop!=string::npos)value.resize(stop);
+ if(value.size()>253||value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")!=string::npos)return "";
+ return value;
+}
 static string serverSummary(J list){
  string out;
  size_t i,n;J v;
  yyjson_arr_foreach(list,i,n,v){
-    string value=str(v);
-    auto at=value.find_last_of('@');
-    if(at!=string::npos)value.erase(0,at+1);
-    auto stop=value.find_first_of(",:/");
-    if(stop!=string::npos)value.resize(stop);
-    if(value.empty()||value.size()>253||value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-")!=string::npos)continue;
+    auto value=fileHost(v);
+    if(value.empty())continue;
     if(!out.empty())out+=", ";
     out+=value;
     if(out.size()>260)break;

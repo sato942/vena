@@ -140,6 +140,11 @@ pub struct ItemPart {
 }
 pub struct Detail {
     rows:Vec<ItemPart>=Vec.new<ItemPart>()
+    records:Vec<ItemPart>=Vec.new<ItemPart>()
+    status:str=""
+    forwarded:bool=false
+    delivery:bool=false
+    first:i32=0
     author:str=""
     ticket:str=""
     moderate:bool=false
@@ -151,13 +156,22 @@ pub struct Detail {
 pub fn item_update(mut d:Desk) needs { Chat } {
     if d.waiting==52 {d.waiting=0}
     if d.box!=50 || read(mut d.buffer,0)!=d.key || read(mut d.buffer,1)!=d.target {return}
+    let delivery=d.detail.delivery
+    let first=d.detail.first
+    let page=d.detail.page
+    let oldCount=d.detail.rows.len()
     d.detail=Detail {author:read(mut d.buffer,3),ticket:read(mut d.buffer,2),
+        status:read(mut d.buffer,5),forwarded:Chat.number(4)==1,delivery:delivery,
         moderate:Chat.number(1)==1,full:Chat.number(2)==1,react:Chat.number(3)==1}
     for i in 0..Chat.rows().to_u64() {
         Chat.row(i.to_i32())
-        d.detail.rows.push(ItemPart {text:read(mut d.buffer,0),stamp:read(mut d.buffer,1),
-            mine:Chat.number(0)==1,count:Chat.number(1)})
+        let part=ItemPart {text:read(mut d.buffer,0),stamp:read(mut d.buffer,1),
+            mine:Chat.number(0)==1,count:Chat.number(1)}
+        if Chat.number(2)==1 {d.detail.records.push(move part)}
+        else {d.detail.rows.push(move part)}
     }
+    if delivery && oldCount==d.detail.rows.len() {d.detail.page=page}
+    if delivery && first<d.detail.records.len().to_i32() {d.detail.first=first}
 }
 pub fn item_input(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.waiting!=0 || d.detail.rows.len()<7 {return}
@@ -172,7 +186,17 @@ pub fn item_input(mut d:Desk,id:i32) needs { Win,Chat } {
         }
         return
     }
-    if id>=700 && id<=705 && d.detail.react {
+    if d.detail.delivery {
+        if id==69 {d.detail.delivery=false;return}
+        if id==717 {submit(mut d,52,key,"",item);return}
+        let next=id==716 || id==25 || (id==4 && Win.wheel()<0)
+        let prev=id==715 || id==24 || (id==4 && Win.wheel()>0)
+        if next && d.detail.first+5<d.detail.records.len().to_i32() {d.detail.first+=5}
+        else if prev && d.detail.first>=5 {d.detail.first-=5}
+        return
+    }
+    if id==714 {d.detail.delivery=true}
+    else if id>=700 && id<=705 && d.detail.react {
         let k=id-700
         let toggle=if d.detail.rows[k.to_u64()].mine {"off:$k"} else {"on:$k"}
         submit(mut d,8,key,toggle,item)
@@ -203,13 +227,41 @@ priv fn react_bar(t:Paint,s:Detail,x:i32,y:i32,len:i32) needs { Win } {
         Win.hit(a,y,width,51,id)
     }
 }
+priv fn delivery_sheet(t:Paint,s:Detail,x:i32,y:i32,len:i32,height:i32,busy:bool) needs { Win } {
+    label(x,y+13,len-36,120,t.ink,if s.forwarded {"Delivery & source"} else {"Delivery"})
+    label(x,y+49,len-80,114,t.soft,s.status)
+    mid(x+len-77,y+49,77,114,t.accent,if busy {"Checking…"} else {"Refresh"})
+    if !busy {Win.hit(x+len-77,y+41,77,35,717)}
+    let count=s.records.len().to_i32()
+    if count==0 {label(x,y+99,len,215,t.soft,"No further details from SimpleX.")}
+    for j in 0..5 {
+        let n=s.first+j.to_i32()
+        if n>=count {break}
+        let r=s.records[n.to_u64()]
+        let top=y+81+j.to_i32()*49
+        label(x,top,len,115,t.ink,r.text)
+        label(x,top+21,len,14,t.soft,r.stamp)
+    }
+    let row=y+height-52
+    mid(x,row,52,114,t.accent,"Back")
+    Win.hit(x,row-8,52,36,69)
+    if count>5 {
+        let current=s.first/5+1
+        let pages=(count+4)/5
+        mid(x+53,row,len-185,14,t.soft,"$current / $pages")
+        if s.first>0 {mid(x+len-132,row,76,114,t.accent,"Previous");Win.hit(x+len-132,row-8,76,36,715)}
+        if s.first+5<count {mid(x+len-53,row,53,114,t.accent,"Next");Win.hit(x+len-53,row-8,53,36,716)}
+    }
+}
 pub fn item_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let s=d.detail
     let i=selected(d)
     if i>=d.rooms.len() {return}
     let bw=smaller(474,w-28)
     let len=bw-44
-    let bh:i32=if d.box==50 {397} else {276}
+    let bh:i32=if d.box!=50 {276} else if s.delivery {
+        152+49*larger(1,smaller(5,s.records.len().to_i32()))
+    } else {397}
     let x=(w-bw)/2
     let a=x+22
     let y=(h-bh)/2
@@ -217,10 +269,16 @@ pub fn item_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     Win.hit(0,0,w,h,2)
     Win.rect(x,y,bw,bh,14,t.bg)
     Win.hit(x,y,bw,bh,99)
+    button(t,x+bw-48,y+10,2,14,false)
+    if d.box==50 && s.delivery {delivery_sheet(t,s,a,y,len,bh,d.waiting==52);return}
     let title=match d.box {51=>"Delete for me?",52=>"Moderate post?",_=>"Message details"}
     label(a,y+13,len-32,120,t.ink,title)
-    button(t,x+bw-48,y+10,2,14,false)
-    label(a,y+49,len,114,t.accent,d.rooms[i].name)
+    let link=if d.box!=50 || s.rows.len()<7 {0} else if s.forwarded {146} else {75}
+    label(a,y+49,len-link,114,t.accent,d.rooms[i].name)
+    if link>0 {
+        mid(a+len-link,y+49,link,114,t.accent,if s.forwarded {"Delivery & source"} else {"Delivery"})
+        Win.hit(a+len-link,y+41,link,35,714)
+    }
     if s.rows.len()<7 {
         mid(a,y+155,len,15,t.soft,if d.waiting==52 {"Loading…"} else {"Reopen the message to retry."})
         return

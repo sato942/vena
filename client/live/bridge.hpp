@@ -400,6 +400,25 @@ struct MessageRun {
     rows.push_back(std::move(row));
  }
 };
+// A receipt confirms delivery. It cannot say whether the recipient read it.
+static string sentLabel(J status){
+ auto code=type(status);
+ bool partial=field(status,"sndProgress")=="partial";
+ if(code=="sndSent")return partial?"Partly sent":"Sent";
+ if(code=="sndRcvd"||code=="rcvd"){
+    auto receipt=field(status,"msgRcptStatus");
+    if(receipt=="badMsgHash")return "Receipt mismatch";
+    if(receipt!="ok")return "Unverified receipt";
+    return partial?"Partly received":"Received";
+ }
+ if(code=="sndNew"||code=="new")return "Sending";
+ if(code=="sndErrorAuth"||code=="sndError"||code=="error")return "Failed";
+ if(code=="sndWarning"||code=="warning")return "Warning";
+ if(code=="sent")return "Sent";
+ if(code=="forwarded")return "Forwarded";
+ if(code=="inactive")return "Inactive";
+ return "";
+}
 static bool messageRow(Row& r,J item,const string& contact){
  auto meta=get(item,"meta"),dir=get(item,"chatDir"),content=get(item,"content");
  auto k=type(dir);
@@ -427,14 +446,7 @@ static bool messageRow(Row& r,J item,const string& contact){
  if(r.text[3].empty())r.text[3]="Unsupported message";
  }
  if(get(item,"quotedItem"))r.text[4]=field(get(get(item,"quotedItem"),"content"),"text");
- auto status=type(get(meta,"itemStatus"));
- if(mine){
-   if(status=="sndNew")r.text[5]="Sending";
-   else if(status=="sndErrorAuth"||status=="sndError")r.text[5]="Failed";
-   else if(status=="sndWarning")r.text[5]="Delayed";
-   else if(status=="sndRcvd")r.text[5]="Received";
-   else if(status=="sndSent")r.text[5]="Sent";
- }
+ if(mine)r.text[5]=sentLabel(get(meta,"itemStatus"));
  r.num[1]=mine&&flag(meta,"editable")&&type(msg)=="text"&&r.text[3].size()<4000;
  r.num[2]=mine&&flag(meta,"deletable");
  size_t i,n;J reaction;

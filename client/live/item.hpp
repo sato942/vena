@@ -10,6 +10,51 @@ struct ItemCheck {
  }
 };
 static ItemCheck inspected;
+static string routeLabel(J obj){
+ if(!yyjson_is_bool(get(obj,"sentViaProxy")))return "";
+ return flag(obj,"sentViaProxy")?" · Via proxy":" · No proxy";
+}
+// Delivery rows are read-only. Keep identifiers, links, the forwarded body
+// and raw errors out of the interface, even if the original is still local.
+static void deliveryRows(Event& out,J meta,J detail,const std::map<string,string>& names){
+ auto add=[&](string name,string note){
+    Row r;r.num[2]=1;r.text[0]=std::move(name);r.text[1]=std::move(note);
+    out.rows.push_back(std::move(r));
+ };
+ auto status=get(meta,"itemStatus");
+ string label=sentLabel(status);
+ if(type(status)=="rcvNew")label="Unread here";
+ if(type(status)=="rcvRead")label="Read here";
+ out.head.text[5]=(label.empty()?"Status unavailable":label)+routeLabel(meta);
+ auto origin=get(meta,"itemForwarded");
+ auto kind=type(origin);
+ if(!kind.empty()){
+    out.head.num[4]=1;
+    string name=(kind=="contact"||kind=="group"||kind=="groupLink")?field(origin,"chatName"):"";
+    add("Forwarded from",name.empty()?"Unknown source":name);
+    auto local=get(detail,"forwardedFromChatItem"),previous=get(get(local,"chatItem"),"meta");
+    auto id=number(origin,"chatItemId");
+    auto info=get(local,"chatInfo");
+    auto chatId=number(origin,kind=="contact"?"contactId":"groupId");
+    bool same=(kind=="contact"&&type(info)=="direct"&&number(get(info,"contact"),"contactId")==chatId)||
+              (kind=="group"&&type(info)=="group"&&number(get(info,"groupInfo"),"groupId")==chatId);
+    if(same&&digits(chatId)&&digits(id)&&!get(previous,"itemDeleted")&&number(previous,"itemId")==id){
+       auto time=shortTime(field(previous,"itemTs"));
+       if(!time.empty())add("Original message",time);
+    }
+ }
+ size_t i,n;J v;
+ yyjson_arr_foreach(get(detail,"fileXftpServers"),i,n,v){
+    string host=fileHost(v);
+    if(!host.empty())add("File server",host);
+ }
+ yyjson_arr_foreach(get(detail,"memberDeliveryStatuses"),i,n,v){
+    auto name=names.find(number(v,"groupMemberId"));
+    auto state=sentLabel(get(v,"memberDeliveryStatus"));
+    add(name==names.end()||name->second.empty()?"Unknown member":name->second,
+        (state.empty()?"Status unavailable":state)+routeLabel(v));
+ }
+}
 static bool inspectItem(const Job& job){
  const string& ref=job.ref;
  auto fail=[&](string why){notice(6,std::move(why),job.op,ref);return false;};
@@ -66,6 +111,12 @@ static bool inspectItem(const Job& job){
        Row r;r.text[0]=field(get(get(item,"content"),"msgContent"),"text");r.text[1]=h.text[4];
        out.rows.push_back(std::move(r));
     }
+    std::map<string,string> names;
+    if(type(dir)=="groupSnd"&&yyjson_arr_size(get(detail,"memberDeliveryStatuses"))){
+       Directory group;
+       if(group.fetch(ref))for(auto& p:group.people)names.emplace(p.id,std::move(p.name));
+    }
+    deliveryRows(out,meta,detail,names);
     inspected=std::move(check);publish(std::move(out));return false;
  }
  if(!check.same(inspected)||check.version.empty()||job.body!=inspected.ticket||job.body.empty())

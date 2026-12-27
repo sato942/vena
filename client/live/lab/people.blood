@@ -47,6 +47,31 @@ priv fn check_transcript() -> u8 needs { Win,Chat,Lab } {
     drain(mut d)
     if d.posts.len()!=10 || d.posts[0].run!=2 || d.posts[1].run!=1 || d.posts[2].run!=0 {return 141}
     if d.posts[7].date.is_empty() || d.posts[7].run!=2 || d.posts[8].run!=3 || d.posts[9].run!=1 {return 142}
+    popup(mut d,50)
+    d.target="5"
+    if Lab.sample(0,34)!=1 {return 160}
+    drain(mut d)
+    frame(mut d)
+    if d.detail.rows.len()!=7 || d.detail.records.len()!=8 || Win.click(714,0)!=714 {return 161}
+    dispatch(mut d,714)
+    frame(mut d)
+    let _=Lab.step(267)
+    if !d.detail.delivery || !d.detail.forwarded || d.detail.status!="Partly received" ||
+        d.detail.records[0].stamp!="Rowan" || d.detail.records[1].stamp.is_empty() ||
+        d.detail.records[2].stamp!="test.invalid" || d.detail.records[3].stamp!="Received · Via proxy" {return 162}
+    if Win.click(712,0)==712 || Win.click(716,0)!=716 {return 163}
+    dispatch(mut d,716)
+    frame(mut d)
+    let _=Lab.step(268)
+    if d.detail.first!=5 || d.detail.records[5].stamp!="Receipt mismatch" ||
+        d.detail.records[7].text!="Unknown member" || d.detail.records[7].stamp!="Failed" {return 164}
+    dispatch(mut d,24)
+    if d.detail.first!=0 {return 165}
+    dispatch(mut d,25)
+    if d.detail.first!=5 {return 166}
+    dispatch(mut d,69)
+    if d.detail.delivery || d.box!=50 {return 167}
+    dispatch(mut d,2)
     d.drawer=Win.width()<765
     frame(mut d)
     if Win.click(20000001,1)!=20000001 {return 138}
@@ -1525,6 +1550,13 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.detail.page!=7 || d.detail.rows[7].text!="First version" {return 63}
     frame(mut d)
     let _=Lab.step(67)
+    dispatch(mut d,714)
+    if !d.detail.delivery || d.detail.status.is_empty() {return 168}
+    dispatch(mut d,717)
+    wait_update(mut d)
+    if !d.detail.delivery || d.detail.rows.len()!=8 {return 170}
+    dispatch(mut d,69)
+    if d.detail.page!=7 {return 169}
     dispatch(mut d,711)
     dispatch(mut d,712)
     dispatch(mut d,3)
@@ -1757,11 +1789,14 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         for turn in 0..1600 {
             let _=Lab.step(0)
             drain(mut d)
-            if !d.posts.is_empty() && d.posts[0].body=="Check this post" {break}
+            // The worker publishes the transcript and the chat list separately.
+            if !d.posts.is_empty() && d.posts[0].body=="Check this post" &&
+                d.posts[0].unread && d.rooms[selected(d)].unread>0 {break}
         }
         if d.posts.is_empty() || d.posts[0].body!="Check this post" {return 68}
         frame(mut d)
-        if !d.posts[0].unread || d.rooms[selected(d)].unread==0 {return 201}
+        if !d.posts[0].unread {return 208}
+        if d.rooms[selected(d)].unread==0 {return 209}
         read_visible(mut d,true)
         for turn in 0..400 {
             let _=Lab.step(0)
@@ -1772,6 +1807,9 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         dispatch(mut d,50000)
         wait_update(mut d)
         if !d.detail.moderate {return 69}
+        dispatch(mut d,714)
+        if !d.detail.delivery || d.detail.status!="Read here" {return 203}
+        dispatch(mut d,69)
         dispatch(mut d,700)
         wait_update(mut d)
         if d.box!=0 {return 70}
@@ -1791,6 +1829,41 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         dispatch(mut d,73)
         wait_update(mut d)
         if d.info!="Moderation sent." {return 73}
+        if d.panel {dispatch(mut d,7)}
+        put("Delivery check")
+        dispatch(mut d,3)
+        wait_update(mut d)
+        for turn in 0..400 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if !d.posts.is_empty() && d.posts[d.posts.len()-1].body=="Delivery check" {break}
+        }
+        if d.posts.is_empty() || d.posts[d.posts.len()-1].body!="Delivery check" {return 204}
+        dispatch(mut d,49999+d.posts.len().to_i32())
+        wait_update(mut d)
+        dispatch(mut d,714)
+        frame(mut d)
+        if !d.detail.delivery || d.detail.records.len()!=1 {return 205}
+        if Lab.peer(25)!=1 || Win.click(717,0)!=717 {return 210}
+        for turn in 0..20 {
+            dispatch(mut d,717)
+            wait_update(mut d)
+            if !d.detail.delivery || d.detail.records.len()!=1 {return 211}
+            if !d.detail.records[0].stamp.starts_with("Sending") {break}
+        }
+        let _=Lab.step(269)
+        let outcome=d.detail.records[0].stamp.clone()
+        if d.detail.records[0].text!="Linden" || (!outcome.starts_with("Sent") &&
+            !outcome.starts_with("Received")) {return 206}
+        dispatch(mut d,2)
+        put("Save this draft")
+        dispatch(mut d,7)
+        for turn in 0..400 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if d.people.len()==2 && d.rosterReady {break}
+        }
+        if d.people.len()!=2 || !d.rosterReady {return 207}
         dispatch(mut d,2000001)
         dispatch(mut d,41)
         frame(mut d)

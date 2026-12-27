@@ -29,8 +29,31 @@ static int sampleTranscript(){
  }
  sx::publish(std::move(e));return 1;
 }
+static int sampleDelivery(){
+ const char* raw=R"({
+    "meta":{"itemStatus":{"type":"sndRcvd","msgRcptStatus":"ok","sndProgress":"partial"},
+            "itemForwarded":{"type":"contact","chatName":"Rowan","contactId":6,"chatItemId":45}},
+    "forwardedFromChatItem":{"chatInfo":{"type":"direct","contact":{"contactId":6}},
+      "chatItem":{"meta":{"itemId":45,"itemTs":"2025-08-08T09:15:00Z"}}},
+    "fileXftpServers":["xftp://example@test.invalid:443","unsafe host"],
+    "memberDeliveryStatuses":[
+      {"groupMemberId":1,"memberDeliveryStatus":{"type":"rcvd","msgRcptStatus":"ok"},"sentViaProxy":true},
+      {"groupMemberId":2,"memberDeliveryStatus":{"type":"sent"}},
+      {"groupMemberId":3,"memberDeliveryStatus":{"type":"rcvd","msgRcptStatus":"badMsgHash"}},
+      {"groupMemberId":4,"memberDeliveryStatus":{"type":"new"}},
+      {"groupMemberId":5,"memberDeliveryStatus":{"type":"error"}}]
+ })";
+ auto doc=yyjson_read(raw,strlen(raw),0);if(!doc)return 0;
+ auto info=yyjson_doc_get_root(doc);
+ sx::Event e{13};e.head.text[0]="#7";e.head.text[1]="5";e.head.text[3]="You";
+ e.rows.resize(7);e.rows.back().text[0]="Which room are we in?";
+ sx::deliveryRows(e,sx::get(info,"meta"),info,{{"1","Linden"},{"2","Rowan"},{"3","Ash"},{"4","Olive"}});
+ yyjson_doc_free(doc);
+ sx::publish(std::move(e));return 1;
+}
 // Measure a decoded snapshot entering the actual Blood list handler. No controller or network.
 FN int vena_sample(int count,int turn){
+ if(count==0&&turn==34)return sampleDelivery();
  static HANDLE networkFile=INVALID_HANDLE_VALUE;
  if(count==0&&turn==15)return arg(L"--outgoing")?1:arg(L"--incoming")?2:0;
  if(count==0&&turn==16)return arg(L"--profiles")?1:arg(L"--profiles-restart")?2:0;
@@ -385,7 +408,7 @@ FN int vena_peer(int step){
     return 2;
  }
  if(step==5&&peer)return incomingSample();
- if((step==6||step==8||step==11||step==23)&&peer){
+ if((step==6||step==8||step==11||step==23||step==25)&&peer){
     auto end=GetTickCount64()+40000;
     while(GetTickCount64()<end){
        auto raw=sx::receive(peer,300000);
@@ -404,6 +427,9 @@ FN int vena_peer(int step){
           yyjson_arr_foreach(sx::get(ev,"chatItems"),i,n,entry){
              auto item=sx::get(entry,"chatItem"),msg=sx::get(sx::get(item,"content"),"msgContent");
              sx::Row row;
+             if(step==25&&sx::type(sx::get(item,"chatDir"))=="groupRcv"&&
+                sx::field(msg,"text")=="Delivery check"&&
+                sx::number(sx::get(sx::get(entry,"chatInfo"),"groupInfo"),"groupId")=="1")found=true;
              if(sx::type(sx::get(item,"chatDir"))!="directRcv")continue;
              if(step==8&&sx::field(msg,"text")=="Hello Linden")found=true;
              if(step==6&&sx::describeCard(row,msg)&&row.num[5]==1&&row.text[7]=="Elm"&&!row.text[3].empty())found=true;

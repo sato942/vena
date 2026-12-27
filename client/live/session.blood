@@ -532,6 +532,7 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
         return
     }
     if kind==6 {
+        if op==52 && d.box==50 && key==d.key {dismiss(mut d)}
         if op==15 && (key!=d.key || d.box!=15) {return}
         if op==15 {dismiss(mut d)}
         if (op==80 || op==82) && d.box==80 {dismiss(mut d)}

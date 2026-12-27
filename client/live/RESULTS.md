@@ -80,6 +80,14 @@ The `--people` fixture renders ten fictional messages through the native project
 
 Only adjacent plain posts from the same sender less than five minutes apart share a header. A run has at most six posts. Group messages require matching member IDs. The restricted Desktop view omits incoming member IDs and keeps those posts separate. The timing comparison below predates message grouping.
 
+## Message delivery and sources
+
+**Message details → Delivery** reads an item snapshot from the standalone core. **Refresh** asks again about the same chat and message. A receipt represents delivery. The only read state shown is local. Names come from a fresh group roster, so unavailable names appear as **Unknown member**. Opening the delivery page hides reaction and removal actions.
+
+With two disposable profiles, `--people-network` checked **Read here** for an incoming group post, then sent a different post to the group. The second core received the expected text in that group. Refresh showed **Sent** and the member name with **Sent · No proxy** on the sender. This run did not produce a **Received** receipt in the snapshot. No inference about reading or network routing is made from this test.
+
+The `--people` fixture supplied mixed delivery states, a forwarded contact message and two file server strings. The UI displayed the source name and matched the original chat and item IDs before showing the local time. Only a valid hostname appeared. A missing roster name and a mismatched receipt had distinct labels. The fixture checked paging by button and arrows, and returning to an earlier edit after refreshing. These cases used generated data. Actual forwarded messages, receipt mismatches and server lists in this view still need end-to-end checks.
+
 ## Sharing
 
 The Windows `--people-network` run delivered a personal address card over real relays. A second disposable 7.1.7.0 controller recognized the contact card and expected profile. The sender ignored Enter at confirmation, rejected an expired review, preserved a draft and reopened the sent card without connecting. The personal address was absent during the separate missing-address check.
