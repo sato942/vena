@@ -33,6 +33,16 @@ Keep the operator key private. Its holder can install and interrupt all three se
 
 Closing Settings forgets the selected login. It does not stop a service or cancel a change that has reached the server. Reconnect to check the outcome. No host connection runs at chat startup.
 
+## Service checks
+
+Select an installed service and choose **Checks**. **Refresh checks** reads the host again. The time is local to your PC. The port binding and Docker restart count come from the selected container. Older operators may show **Unknown**.
+
+- **Listening** means a local TCP connection succeeded. **Responding** means Guard passed its container health check. Verify actual delivery and moderation separately.
+- **Check host** opens the problem directly. Vena hides that service’s controls if its saved configuration, container identity, storage or port mapping cannot be verified. Keep the existing volumes intact and check the original setup on the host. Other verifiable services remain accessible.
+- If the host itself fails its SSH or Docker check, reconnect after fixing the host. A failed refresh leaves the previous check time visible.
+
+Checks use a short list of known problems. They omit container logs, raw health output, environment variables and private connection addresses.
+
 ## Review changes
 
 For a local test use `127.0.0.1`. It only works on the Linux host. A DNS name publishes the selected TCP port on **all IPv4 interfaces**. Verify that its single public IPv4 record points to this host. Review the firewall and [Docker port exposure](https://docs.docker.com/engine/network/port-publishing/) first. Vena checks DNS and port availability. It cannot verify routing, firewall rules or external reachability. No DNS records or firewall rules are configured by Vena.
@@ -80,6 +90,8 @@ The command checks the encrypted volume checksums, decrypts the files and checks
 For a recovery drill, restore each archive with `docker cp -a - CONTAINER:/restore < VOLUME.tar` into a **new, empty** volume mounted at `/restore` on a never-started, network-disabled container. Use a separate empty volume for each archive. Compare the recovered identity and files against trusted records. [The lab](lab.py) demonstrates this without activating any recovered service. A production cutover is still manual. Keep the original stopped and intact, check the age of the backup and never operate two copies of a Guard identity.
 
 ## Verification
+
+The Debian lab changed the expected Messaging port in the test process while all three loopback services were running. The operator isolated the port mismatch and still reported the Files listener, Guard health, bindings and restart counts. The actual mapping stayed intact. SDK message delivery and byte-for-byte file transfer passed afterward. Isolated tests also covered malformed configuration, an unrecognized container, a memory-related stop, a paused container and a failed health check.
 
 `python3 -B hosting/lab.py --updates --backups --delivery` prepared, activated and rolled back disposable containers for all three services. Guard used two different source builds. Messaging and Files used two references to the same pinned 7.2.1 image per service. This covered container replacement and identity continuity, leaving cross-version relay migrations untested. Both private addresses matched after replacement and rollback. Guard's empty Preview inbox reopened on both builds. Message delivery and byte-for-byte file transfer passed after rollback. These tests used local Docker and exercised the operator directly. The Windows SSH path to a remote operator remains unverified.
 

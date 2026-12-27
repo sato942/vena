@@ -302,6 +302,18 @@ def exercise(guard=False, delivery=False, backups=False, updates=False):
                 print(kind, "independent restart passed", flush=True)
                 if updates:
                     update_round_trip(s, services[kind], Path(folder))
+            # Simulate a stale expected port without changing the service, its
+            # manifest or any firewall rule. The other checks must still work.
+            with patch.dict(agent.BIND, {"smp": 0}):
+                checks = {row["id"]: row for row in agent.dispatch({"op":"status"})["services"]}
+                check(checks["smp"] == dict(id="smp", state="Unavailable", issue="ports"),
+                      "Unexpected service check result")
+                for kind in services.keys() - {"smp"}:
+                    row = checks[kind]
+                    check(row["state"] == ("Responding" if kind == "guard" else "Listening")
+                          and row["binding"] == "local" and type(row["restarts"]) is int,
+                          "Other services disappeared")
+            print("Isolated port mismatch and independent service checks passed", flush=True)
             if delivery:
                 test_delivery()
         finally:

@@ -89,6 +89,8 @@ Vena protects the four choices with Windows user protection in `network.prefs` a
 
 Open **Settings → Hosting** to check a [prepared Linux server](../../hosting/README.md#prepare-one-host). Enter your SSH login, choose **Check host**, then select Messaging, Files or Guard. Review the exact host, public port or local access before installing. You can start, stop and restart each service independently. Closing Settings forgets your login. The server continues to run.
 
+Choose [Checks](../../hosting/README.md#service-checks) on an installed service to see the port binding, restart count and any problem found. **Check host** beside one service opens its issue directly. Fix the setup on the host and choose **Refresh checks**.
+
 To [back up a service](../../hosting/README.md#back-up-a-stopped-service), prepare a public encryption certificate on the host, stop the service and choose **Back up on host**. Verify the recipient fingerprint before creating the backup. Start the service separately. Copy the encrypted folder off the host and check recovery before relying on it.
 
 When a different build is available on the server, stop and back up the service before choosing **Update**. **Prepare update** leaves the new version stopped. Review **Start** separately. [Roll back](../../hosting/README.md#update-or-roll-back) selects the previous version and keeps the current data. After activation, rollback requires compatible storage formats.

@@ -115,6 +115,42 @@ class HostingTests(TestCase):
         with self.assertRaises(agent.Check):
             agent.dispatch(dict(op="plan", action="install", service="smp", name="127.0.0.1"))
 
+    def test_failed_service_is_isolated_without_disclosing_configuration(self):
+        self.home.mkdir()
+        (self.home / "guard.json").write_text("private-invalid-value")
+        agent.save(agent.Service("smp", "127.0.0.1", 0, "vena_" + "1"*20))
+        agent.save(agent.Service("xftp", "files.example.org", 5, "vena_" + "2"*20))
+        with patch.object(agent, "docker", side_effect=["a"*64, '[{"Config":{"Labels":{}}}]', ""]):
+            status = agent.dispatch({"op":"status"})
+        rows = {s["id"]:s for s in status["services"]}
+        self.assertEqual(rows["smp"], dict(id="smp", state="Unavailable", issue="identity"))
+        self.assertEqual(rows["guard"], dict(id="guard", state="Unavailable", issue="manifest"))
+        self.assertEqual(rows["xftp"]["state"], "Incomplete")
+        self.assertNotIn("private", json.dumps(status))
+        with self.assertRaisesRegex(agent.Check, "verify"):
+            agent.overview(changed="guard")
+        with self.assertRaises(ValueError):
+            agent.dispatch(dict(op="plan", service="guard", action="restart"))
+
+    def test_bound_checks_use_only_reviewed_diagnostics(self):
+        self.home.mkdir()
+        s = agent.Service("smp", "chat.example.org", 0, "vena_" + "e"*20)
+        agent.save(s)
+        state = dict(Status="exited", OOMKilled=True, Error="keep this private")
+        row = dict(RestartCount=3, State=state, Config=dict(Labels={}, Image="old:local"))
+        with patch.object(agent.Service, "inspect", return_value=row):
+            result = agent.dispatch({"op":"status"})["services"][0]
+            self.assertEqual((result["issue"],result["restarts"],result["binding"]), ("memory",3,"all"))
+            self.assertNotIn("private", json.dumps(result))
+            state.update(Status="paused", OOMKilled=False)
+            self.assertEqual(agent.service_status(s)["issue"], "paused")
+            state.update(Status="running", Health=dict(Status="unhealthy", Log=["private"]))
+            guard = agent.Service("guard", "127.0.0.1", 0, "vena_" + "f"*20)
+            with patch.object(agent, "build_hash", return_value="a"*64):
+                report = agent.service_status(guard)
+            self.assertEqual((report["issue"],report["binding"]), ("health","local"))
+            self.assertNotIn("private", json.dumps(report))
+
     def test_update_is_stopped_reviewed_and_source_bound(self):
         self.home.mkdir()
         service = agent.Service("guard", "127.0.0.1", 0, "vena_" + "e"*20)

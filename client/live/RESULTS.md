@@ -96,6 +96,8 @@ The lab supplies file paths in place of the Windows picker. It checks dispatch, 
 
 ## Hosting in Settings
 
+The native Windows lab displayed a simulated port mismatch, refused restart while the service was unavailable, refreshed the check and kept Guard visible. A healthy service showed the network binding and Docker restart count. The Linux [service checks](../../hosting/README.md#verification) used real disposable containers separately.
+
 The Windows fixture reviewed a different Guard source build, ignored Enter, selected the prepared container and showed a warning about incompatible storage before Start. It cancelled Start and selected the previous build through a separate rollback review. The fixture uses synthetic responses. See the [Linux exercise](../../hosting/README.md#verification) for container behavior.
 
 The Windows fixture shows the operator login and recipient fingerprint for a stopped service. Enter performed no backup. An explicit click with a simulated successful response showed the UTC backup time and left the service stopped. The Linux operator was tested separately in the [offline recovery drill](../../hosting/README.md#recover-offline).

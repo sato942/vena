@@ -2,6 +2,9 @@
 namespace vena
 
 pub struct Hosted {
+    issue:str=""
+    binding:str=""
+    restarts:str=""
     version:str=""
     update:bool=false
     rollback:bool=false
@@ -68,6 +71,7 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
         return
     }
     if op==70 || op==76 {
+        let checking=d.box==76
         let free=Chat.number(1)
         let total=Chat.number(2)
         d.hosting.disk="$free of $total GiB free"
@@ -80,12 +84,14 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
             let key=read(mut d.buffer,0)
             let row=Hosted {name:read(mut d.buffer,1),status:read(mut d.buffer,2),port:read(mut d.buffer,3),
                 quota:read(mut d.buffer,4),backup:read(mut d.buffer,5),version:read(mut d.buffer,6),
+                binding:read(mut d.buffer,7),issue:read(mut d.buffer,8),restarts:read(mut d.buffer,9),
                 update:Chat.number(0)==1,rollback:Chat.number(1)==1,staged:Chat.number(2)==1}
             if key=="smp" {d.hosting.smp=move row}
             else if key=="xftp" {d.hosting.xftp=move row}
             else {d.hosting.guard=move row}
         }
         popup(mut d,71)
+        if checking && !hosted_item(d.hosting).status.is_empty() {popup(mut d,76)}
         if op==76 && d.hosting.op==78 {
             let latest=hosted_item(d.hosting)
             d.hosting.note=if latest.backup.is_empty() {"Check backups on the host."} else {"Backup saved on host. Service stays stopped."}
@@ -119,7 +125,7 @@ pub fn hosting_input(mut d:Desk,id:i32) needs { Win,Chat } {
         } else if k==74 && d.hosting.op==71 && d.hosting.kind!="guard" {
             popup(mut d,73)
             put(d.hosting.domain)
-        } else if k==74 || k==75 {popup(mut d,72)}
+        } else if k==74 || k==75 || (k==76 && hosted_item(d.hosting).status!="Unavailable") {popup(mut d,72)}
         else {popup(mut d,71)}
         return
     }
@@ -133,16 +139,21 @@ pub fn hosting_input(mut d:Desk,id:i32) needs { Win,Chat } {
         d.hosting.note=""
         d.hosting.kind=match id {903=>"smp",904=>"xftp",_=>"guard"}
         let row=hosted_item(d.hosting)
-        if row.status.is_empty() && id!=905 {popup(mut d,73)}
+        if row.status=="Unavailable" {popup(mut d,76)}
+        else if row.status.is_empty() && id!=905 {popup(mut d,73)}
         else {popup(mut d,72)}
+    } else if k==76 {
+        if id==902 {host_send(mut d,70)}
     } else if k==72 {
+        let row=hosted_item(d.hosting)
+        if id==918 && !row.status.is_empty() {d.hosting.note="";popup(mut d,76);return}
+        if row.status=="Unavailable" {return}
         if id==906 {host_send(mut d,71)}
         if id==907 {host_send(mut d,72)}
         if id==908 {host_send(mut d,73)}
         if id==909 {host_send(mut d,74)}
         if id==910 {host_send(mut d,75)}
         if id==911 {popup(mut d,75)}
-        let row=hosted_item(d.hosting)
         if row.status=="Stopped" {
             if id==915 && !row.staged {host_send(mut d,78)}
             if id==916 && row.update {host_send(mut d,112)}
@@ -159,7 +170,47 @@ pub fn hosting_input(mut d:Desk,id:i32) needs { Win,Chat } {
 }
 priv fn status_label(row:Hosted) -> str {
     if row.status.is_empty() {return "Set up"}
+    if row.status=="Unavailable" {return "Check host"}
     if row.staged {"Prepared"} else {row.status.clone()}
+}
+priv fn host_advice(row:Hosted,kind:str) -> str {
+    let issue=row.issue.clone()
+    if issue=="ports" {return "The port mapping changed. Check the port and network binding on the server."}
+    if issue=="storage" {return "Storage differs from the saved setup. Check the original Docker volumes."}
+    if issue=="manifest" {return "Vena can’t read this service’s setup file. Check the file and its permissions on the host."}
+    if issue=="identity" {return "The container doesn’t match the saved setup. Check the original project on the host."}
+    if issue=="missing" {return "The saved container is missing. Locate its original volumes before recovery."}
+    if issue=="memory" {return "Docker stopped the service for lack of memory. Check available memory on the host."}
+    if issue=="paused" {return "Docker paused this service. Check why it was paused before resuming it on the host."}
+    if issue=="dead" {return "Docker cannot run this container. Check Docker and the original storage on the host."}
+    if issue=="restarting" {return "Docker is restarting this service. Refresh and check host resources if it repeats."}
+    if issue=="health" {return "Guard didn’t pass its health check. Check its local inbox on the server."}
+    if issue=="listener" {return "The local port isn’t answering yet. Refresh after startup."}
+    if row.status=="Unavailable" || !issue.is_empty() {return "Check Docker access and the saved service on the host."}
+    if row.status=="Stopped" {return "The service is stopped. Start it to check its connection."}
+    if row.status=="Incomplete" {return "Setup did not finish. Review the saved configuration before retrying."}
+    if row.status=="Starting" {return "Still starting. Refresh to check again."}
+    if row.status=="Responding" {return "Guard passed its local health check. Check the inbox for its moderation mode."}
+    if row.status=="Listening" {
+        return if kind=="smp" {"The local port answered. Message delivery is untested."} else {"The local port answered. File transfer is untested."}
+    }
+    "Check the service on the host."
+}
+priv fn host_checks(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
+    let row=hosted_item(s)
+    let state=if row.status=="Unavailable" {"Unavailable"} else {status_label(row)}
+    let time=s.checked.clone()
+    label(x,y+96,len,114,if row.issue.is_empty() {t.ink} else {t.accent},"$state · Checked $time")
+    label(x,y+127,len,214,t.body,host_advice(row,s.kind))
+    if row.status=="Unavailable" {
+        label(x,y+218,len,214,t.soft,"Controls are locked until the host check passes.")
+    } else {
+        let bind=if row.binding=="local" {"This host only"} else if row.binding=="all" {"All IPv4 interfaces"} else {"Unknown"}
+        let restarts=if row.restarts.is_empty() {"Unknown"} else {row.restarts.clone()}
+        label(x,y+215,len,14,t.soft,"Port binding · $bind")
+        label(x,y+242,len,14,t.soft,"Docker restarts · $restarts")
+    }
+    action(t,x,y+344,len,902,"Refresh checks",true)
 }
 priv fn server_actions(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     let row=hosted_item(s)
@@ -172,7 +223,10 @@ priv fn server_actions(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     let state=row.status.clone()
     let quota=row.quota.clone()
     let detail=if s.kind=="xftp" {"Port $port · $quota GB limit"} else {"Port $port"}
-    label(x,y-25,len,116,t.ink,row.name)
+    label(x,y-25,len-80,116,t.ink,row.name)
+    mid(x+len-76,y-24,76,114,t.accent,"Checks ›")
+    Win.hit(x+len-76,y-31,76,36,918)
+    if state=="Unavailable" {return}
     label(x,y+1,len,14,t.soft,"$state · $detail")
     label(x,y+25,len,14,t.soft,row.version)
     if !s.note.is_empty() {label(x,y+51,len,213,t.accent,s.note)}
@@ -265,7 +319,7 @@ pub fn hosting_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let y=(h-bh)/2
     let len=bw-44
     let name=hosted_name(s.kind)
-    let title=if k==70 || k==71 {"Hosting"} else if k==74 {"Review change"} else if k==75 {"Private address"} else {name.clone()}
+    let title=if k==70 || k==71 {"Hosting"} else if k==74 {"Review change"} else if k==75 {"Private address"} else if k==76 {"$name checks"} else {name.clone()}
     Win.shade()
     Win.hit(0,0,w,h,2)
     Win.rect(left,y,bw,bh,15,t.bg)
@@ -313,6 +367,7 @@ pub fn hosting_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         }
         action(t,x,y+344,len,906,"Review setup",true)
     } else if k==74 {review_host(t,s,x,y+125,len)}
+    else if k==76 {host_checks(t,s,x,y,len)}
     else if k==75 {
         let row=hosted_item(s)
         label(x,y+114,len,115,t.accent,row.name)

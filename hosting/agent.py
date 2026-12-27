@@ -44,10 +44,14 @@ GIB = 1024**3
 class Check(Exception):
     """Only messages written by this program can reach the operator."""
 
+    def __init__(self, message, issue="inspect"):
+        super().__init__(message)
+        self.issue = issue
 
-def require(condition, message="Check the request."):
+
+def require(condition, message="Check the request.", issue="inspect"):
     if not condition:
-        raise Check(message)
+        raise Check(message, issue)
 
 
 def docker(*args, spec=None, timeout=10, error="Check Docker access."):
@@ -199,20 +203,20 @@ class Service:
         found = docker("ps", "-a", "--no-trunc", "--filter", "name=^/" + self.label + "$",
                        "--format", "{{.ID}}")
         if not found:
-            require(not self.container, "Selected container missing. Check the host.")
+            require(not self.container, "Selected container missing. Check the host.", "missing")
             return None
         require(re.fullmatch("[0-9a-f]{64}", found), "Check the container name.")
-        require(not self.container or self.container == found, "Container changed. Check the host.")
+        require(not self.container or self.container == found, "Container changed. Check the host.", "identity")
         row = json.loads(docker("inspect", "--type", "container", found))[0]
         labels = row["Config"]["Labels"]
         require(labels.get(LABEL) == self.label and labels.get("com.docker.compose.project") == self.instance
-                and labels.get("com.docker.compose.service") == self.kind, "Unrecognized container.")
+                and labels.get("com.docker.compose.service") == self.kind, "Unrecognized container.", "identity")
         mounts = {m.get("Name"): m["Destination"] for m in row["Mounts"] if m["Type"] == "volume"}
         require(mounts == {self.project + "_" + v: dest for v, dest in VOLUMES[self.kind].items()},
-                "Check service storage.")
+                "Check service storage.", "storage")
         port = f"{PORTS[self.kind]}/tcp"
         require(row["HostConfig"]["PortBindings"] == {
-            port: [{"HostIp": self.bind, "HostPort": str(BIND[self.kind])}]}, "Check the port mapping.")
+            port: [{"HostIp": self.bind, "HostPort": str(BIND[self.kind])}]}, "Check the port mapping.", "ports")
         return row
 
     def status(self, row):
@@ -248,9 +252,10 @@ class Service:
 
 def load(kind):
     path = HOME / (kind + ".json")
+    require(not path.is_symlink(), "Check the host configuration.")
     if not path.exists():
         return None
-    require(path.is_file() and not path.is_symlink(), "Check the host configuration.")
+    require(path.is_file(), "Check the host configuration.")
     service = Service(**json.loads(path.read_text()))
     require(service.kind == kind)
     return service
@@ -300,33 +305,61 @@ def last_backup(kind):
                 and p.is_dir() and not p.is_symlink() and (p / "manifest.gpg").is_file()), default="")
 
 
-def overview():
+def service_status(service):
+    kind = service.kind
+    row = service.inspect()
+    entry = {"id": kind, "name": service.name, "quota": service.quota, "port": BIND[kind],
+             "state": service.status(row)}
+    if row:
+        state = row["State"]
+        entry["version"] = version(kind, installed(row))
+        entry["staged"] = bool(service.previous and state["Status"] == "created")
+        # No Docker error strings, commands, health output, paths or logs on the wire.
+        entry["binding"] = "local" if service.bind == "127.0.0.1" else "all"
+        restarts = row.get("RestartCount")
+        if type(restarts) is int and 0 <= restarts <= 2147483647:
+            entry["restarts"] = restarts
+        if state.get("OOMKilled") is True:
+            entry["issue"] = "memory"
+        elif state["Status"] in ("paused", "restarting", "dead"):
+            entry["issue"] = state["Status"]
+        elif entry["state"] == "Check Guard":
+            entry["issue"] = "health"
+        elif entry["state"] == "Starting" and kind != "guard":
+            entry["issue"] = "listener"
+        if service.previous:
+            try:
+                old = service.alternate().inspect()
+                entry["rollback"] = can_return(row, old)
+            except Check:
+                entry["rollback"] = False
+        if not entry["staged"]:
+            try:
+                entry["update"] = installed(row) != desired(kind)
+            except (Check, OSError):
+                entry["update"] = False
+    latest = last_backup(kind)
+    if latest:
+        entry["backup"] = latest
+    return entry
+
+
+def overview(changed=None):
     result = preflight()
     services = []
     for kind in PORTS:
-        s = load(kind)
-        if s:
-            row = s.inspect()
-            entry = {"id": kind, "name": s.name, "quota": s.quota, "port": BIND[kind],
-                     "state": s.status(row)}
-            if row:
-                entry["version"] = version(kind, installed(row))
-                entry["staged"] = bool(s.previous and row["State"]["Status"] == "created")
-                if s.previous:
-                    try:
-                        old = s.alternate().inspect()
-                        entry["rollback"] = can_return(row, old)
-                    except Check:
-                        entry["rollback"] = False
-                if not entry["staged"]:
-                    try:
-                        entry["update"] = installed(row) != desired(kind)
-                    except (Check, OSError):
-                        entry["update"] = False
-            latest = last_backup(kind)
-            if latest:
-                entry["backup"] = latest
-            services.append(entry)
+        service = None
+        try:
+            service = load(kind)
+            if service:
+                services.append(service_status(service))
+        except (Check, OSError, ValueError, TypeError, AttributeError, KeyError, IndexError) as exc:
+            # One bad service must not hide the others. An apply still fails if
+            # the selected service itself cannot be verified after the change.
+            if changed == kind:
+                raise Check("Could not verify the change. Refresh Hosting.") from None
+            issue = exc.issue if isinstance(exc, Check) else "inspect"
+            services.append(dict(id=kind, state="Unavailable", issue=issue if service else "manifest"))
     return dict(result, services=services)
 
 
@@ -601,7 +634,7 @@ def dispatch(request):
             if action == "start" and s.previous:
                 require(s.inspect()["State"]["Status"] == "running", "Check the selected service.")
                 docker("update", "--restart=unless-stopped", spec["container"])
-        return overview()
+        return overview(changed=kind)
 
 
 def main():

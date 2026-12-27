@@ -121,8 +121,10 @@ static void hostingTask(Job job){
  string reply;
 #ifdef VENA_LAB
  // Never invoke SSH, use real hosts, or write the clipboard in disposable UI tests.
- if(job.ref!="operator@lab.invalid")return done("Check your SSH key and known host.");
- if(op==70)reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"smp","name":"chat.example.org","state":"Listening","port":5223,"quota":0},{"id":"guard","name":"127.0.0.1","port":18473,"state":"Responding","quota":0}]})";
+ if(job.ref=="check@lab.invalid"&&op==70)
+    reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"smp","state":"Unavailable","issue":"ports"},{"id":"guard","name":"127.0.0.1","port":18473,"state":"Responding","quota":0}]})";
+ else if(job.ref!="operator@lab.invalid")return done("Check your SSH key and known host.");
+ else if(op==70)reply=R"({"ok":true,"free":23,"total":50,"services":[{"id":"smp","name":"chat.example.org","state":"Listening","port":5223,"quota":0,"binding":"all","restarts":2},{"id":"guard","name":"127.0.0.1","port":18473,"state":"Responding","quota":0}]})";
  else if(op==71)reply=R"({"ok":true,"action":"install","service":"xftp","quota":5,"name":"files.example.org","ipv4":"192.0.2.5","port":443,"ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
  else if(op==78&&kind=="guard")reply=R"({"ok":true,"action":"backup","service":"guard","name":"127.0.0.1","port":18473,"recipient":"0123456789ABCDEF0123456789ABCDEF01234567","ticket":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","until":1999999999})";
  else if((op==112||op==113||op==73)&&kind=="guard"){
@@ -163,12 +165,21 @@ static void hostingTask(Job job){
     char clock[12];sprintf_s(clock,"%02u:%02u",(unsigned)local.wHour,(unsigned)local.wMinute);
     h.text[2]=clock;
     size_t i,n;J obj;
+    std::map<string,bool> seen;
     yyjson_arr_foreach(list,i,n,obj){
        Row r;r.text[0]=field(obj,"id");r.text[1]=field(obj,"name");r.text[2]=field(obj,"state");
        r.text[3]=number(obj,"port");r.text[4]=number(obj,"quota");
        r.text[6]=field(obj,"version");
        r.num[0]=flag(obj,"update");r.num[1]=flag(obj,"rollback");r.num[2]=flag(obj,"staged");
-       if(!hostService(r.text[0])||r.text[1].size()>253||r.text[2].size()>24||r.text[6].size()>36)return done("Check the service.");
+       if(!hostService(r.text[0])||!seen.emplace(r.text[0],true).second||r.text[1].size()>253||
+          r.text[2].empty()||r.text[2].size()>24||r.text[6].size()>36)return done("Check the service.");
+       auto binding=field(obj,"binding");
+       if(binding=="local"||binding=="all")r.text[7]=binding;
+       auto issue=field(obj,"issue");
+       if(!issue.empty())r.text[8]=issue.size()<=16?issue:"inspect";
+       auto restarts=get(obj,"restarts");
+       if(yyjson_is_uint(restarts)&&yyjson_get_uint(restarts)<=2147483647)
+           r.text[9]=to_string(yyjson_get_uint(restarts));
        auto tag=field(obj,"backup");
        auto offset=r.text[0].size()+1;
        if(tag.size()==offset+27&&tag.rfind(r.text[0]+"-",0)==0){
