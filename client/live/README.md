@@ -37,12 +37,14 @@ Some links accept a first message. Leave it empty to connect without one. If the
 
 ## Group controls
 
+- **New chat → Create group** uses your usual identity by default. Turn on **Incognito** before creating a group for a separate, random group profile. Invite others by group link. Check the name people see under **Chat details**.
 - Open **Members** in the group header or press **Ctrl U**. Search by name or select someone. The list opens beside the conversation on wide windows and over it on smaller ones. **Esc** closes the current panel.
+- As owner, open **Members → yourself → Group profile** to change the name, full name, short description, welcome message or suggested layout. Save one field at a time. Clear an optional text field to remove it. Long and multiline values are read-only. The layout suggestion applies to clients that support it. Vena keeps the same conversation layout.
 - Choose **Message** to request a private chat. Check which profile they’ll see and optionally add a first message. **Open chat** returns to an existing conversation. New requests need direct messages enabled for your group role.
 - For requests from another group member, review the group and sender before selecting **Accept chat**. Your [request settings](#personal-settings) can allow automatic acceptance.
 - **Invite to another group** lets you pick a group you manage. Check the destination before sending. Both groups must support this invitation and use regular memberships.
 - **Starting role** defaults to Member for contact invitations, invitations through another group and join approvals. Choose it to review the available roles. Moderators can approve as Observer or Member. Granting ownership requires typing **OWNER**.
-- Select yourself to leave a group. Owners can also rename it. Select another member for the actions your role allows. Blocking affects the whole group. Removal keeps existing messages by default. Choose **Delete their messages → Yes** to request group-wide deletion when removing someone.
+- Select yourself to leave a group. Select another member for the actions your role allows. Blocking affects the whole group. Removal keeps existing messages by default. Choose **Delete their messages → Yes** to request group-wide deletion when removing someone.
 - Administrators can use **Invite → Invite a contact** or **Invite → Group link**. Checking for a link makes no changes. Choose a role to create one. A role change applies to future joins through that link. Revoking a link leaves current members in place.
 
 These actions use your personal SimpleX identity. Guard's Preview setting applies only to the bot. In shared mode, manage the group in SimpleX Desktop.

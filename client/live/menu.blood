@@ -83,7 +83,7 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     if k>=40 {settings_sheet(t,d,w,h);return}
     if k>=24 {people_sheet(t,d,w,h);return}
     let bw=smaller(445,w-32)
-    let bh:i32=match k {10=>300,11=>257,13=>if d.target.is_empty() {249} else {321},17=>257,_=>225}
+    let bh:i32=match k {10=>300,11=>257,12=>318,13=>if d.target.is_empty() {249} else {321},17=>257,_=>225}
     let x=(w-bw)/2
     let y=(h-bh)/2
     let a=x+22
@@ -107,8 +107,11 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         let link=k==11
         let cue=if link {"Paste an invitation or group link"} else {"Group name"}
         input_box(t,a,y+67,len,cue,k,d.field)
-        let help=if link {"Checking may contact a relay. You decide whether to connect."} else {"You’ll be the group owner."}
-        label(a,y+124,len,214,if d.info.is_empty() {t.soft} else {t.accent},if d.info.is_empty() {help} else {d.info})
+        if !link {setting_row(t,a,y+120,len,944,"Incognito",if d.plan.incognito {"On"} else {"Off"})}
+        let help=if link {"Checking may contact a relay. You decide whether to connect."}
+            else if d.plan.incognito {"Members see a random profile. Invite people by group link."}
+            else {"You’ll own this group using your current profile."}
+        label(a,y+(if link {124} else {178}),len,214,if d.info.is_empty() {t.soft} else {t.accent},if d.info.is_empty() {help} else {d.info})
         action(t,a,y+bh-62,len,3,if d.waiting!=0 {"Please wait…"} else if link {"Check link"} else {"Create group"},true)
     } else if k==13 {
         if d.target.is_empty() {
@@ -130,6 +133,11 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     } else if k==17 {
         let i=selected(d)
         if i<d.rooms.len() {label(a,y+56,len,116,t.accent,d.rooms[i].name)}
+        if i<d.rooms.len() && d.rooms[i].incognito {
+            label(a,y+95,len,214,t.soft,"Incognito groups use an invitation link.")
+            action(t,a,y+147,len,3,if d.waiting==11 {"Checking…"} else {"Group link"},true)
+            return
+        }
         action(t,a,y+95,len,38,"Invite a contact",true)
         action(t,a,y+147,len,3,if d.waiting==11 {"Checking…"} else {"Group link"},false)
         label(a,y+196,len,214,t.soft,"View or create a link and choose how people join.")

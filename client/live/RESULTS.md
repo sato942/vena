@@ -20,6 +20,12 @@ The narrow light run also substituted an expired destination choice and verified
 
 The receiving profile saw the selected Observer role in the pending invitation. Acceptance of the second group invitation, Incognito, automatic acceptance, recovery from an interrupted send and every combination of roles have not been verified here.
 
+## Group profiles
+
+The Windows `--people` fixture created a regular group, set its full name, short description, Unicode welcome message and suggested layout, then cleared the welcome message and layout. It checked the saved fields after each change, refused a stale rename and saved a fresh name. The group draft survived. In a second group it enabled Incognito, checked the different identity in Chat details and confirmed that only the link option appeared under Invite. This test used a new empty group and did not test joining that Incognito group from another device. A separate native check compared creator profile IDs on both types of group.
+
+The group editor is single-line. Vena leaves existing multiline or oversized fields alone. The offscreen screenshots show the surrounding interface. The Windows edit control draws its text separately. The test verifies text via the control and the core response.
+
 ## Starting roles and removal
 
 The Windows `--people-network` lab refused a blank ownership confirmation, invited a contact as Moderator and checked the joined roster. It changed that member to Observer, blocked and unblocked them, then removed them with message deletion enabled. The core returned the chosen deletion flag and the member disappeared from the roster. This does not establish erasure on another device. The moderator approval picker used a synthetic request, with no live approval.

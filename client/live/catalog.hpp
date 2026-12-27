@@ -93,6 +93,8 @@ struct ConversationData {
     if(name.empty()||!p)return false;
     if(group){
        auto self=get(obj,"membership");
+       auto me=person(self);
+       incognito=digits(me.profile)&&digits(me.contactProfile)&&me.profile!=me.contactProfile;
        role=field(self,"memberRole");status=field(self,"memberStatus");
        memberId=field(self,"memberId");
        identity=field(get(self,"memberProfile"),"displayName");

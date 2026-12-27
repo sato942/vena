@@ -5,7 +5,7 @@ pub fn popup(mut d:Desk,box:i32) needs { Win } {
     d.drawer=false
     d.info=""
     d.box=box
-    if box==10 || box==11 {d.plan=LinkReview {}}
+    if box==10 || box==11 || box==12 {d.plan=LinkReview {}}
     d.field=""
     if box==14 || box==16 {
         d.bookTab=0
@@ -245,12 +245,12 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         else if d.box>=24 {people_input(mut d,id)}
         else if id==21 {popup(mut d,11)}
         else if id==22 {popup(mut d,12)}
-        else if id==38 && d.box==17 && d.waiting==0 {
+        else if id==38 && d.box==17 && d.waiting==0 && i<d.rooms.len() && !d.rooms[i].incognito {
             d.choice=0
             popup(mut d,25)
             submit(mut d,17,key,"","")
         }
-        else if id==944 && d.box==10 && d.waiting==0 {d.plan.incognito= !d.plan.incognito}
+        else if id==944 && (d.box==10 || d.box==12) && d.waiting==0 {d.plan.incognito= !d.plan.incognito}
         else if id==20 {
             let mode=if d.plan.incognito {"on"} else {"off"}
             submit(mut d,2,"",mode,"")
@@ -273,7 +273,10 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         } else if id==3 && d.waiting==0 {
             let text=d.field.trim()
             if d.box==11 {preview_link(mut d)}
-            else if d.box==12 {submit(mut d,10,"",text,"")}
+            else if d.box==12 {
+                let mode=if d.plan.incognito {"incognito"} else {""}
+                submit(mut d,10,"",text,mode)
+            }
             else if d.box==17 {submit(mut d,11,key,"","")}
         }
         return

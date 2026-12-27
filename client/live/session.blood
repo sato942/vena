@@ -47,6 +47,7 @@ pub struct Channel {
     unread:i32
     manage:bool
     shareable:bool=false
+    incognito:bool=false
     origin:str=""
     draft:str=""
     reply:str=""
@@ -93,6 +94,8 @@ pub struct Desk {
     depths:Vec<i32>=Vec.new<i32>()
     wrapWidth:i32=0
     people:Vec<Peer>
+    groupFields:Vec<GroupField>=Vec.new<GroupField>()
+    groupField:i32=0
     contacts:Vec<Peer>
     panel:bool=false
     rosterReady:bool=false
@@ -122,7 +125,8 @@ pub struct Desk {
     // 19 link, 20 downloading, 21 check key, 22 confirm move, 23 unlock
     // 24 find member, 25 invite contact, 26 member, 27 roles,
     // 28 confirm group action, 29 grant ownership, 30 decline request
-    // 33 choose initial link role, 34 revoke link, 35 edit link role, 36 rename group
+    // 31 group profile, 32 suggested layout, 33 choose initial link role,
+    // 34 revoke link, 35 edit link role, 36 edit group profile text
     // 40 settings, 41 profile, 42 address, 43 requests, 44 confirm, 45 edit
     // 46 profiles, 47 switch, 48 new profile, 49 delete inactive profile
     // 50 message details, 51 delete for me, 52 moderate
@@ -261,7 +265,8 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
         let r=Channel {key:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),
-            access:Chat.number(0),unread:Chat.number(1),manage:Chat.number(2)==1,shareable:Chat.number(4)==1}
+            access:Chat.number(0),unread:Chat.number(1),manage:Chat.number(2)==1,
+            shareable:Chat.number(4)==1,incognito:Chat.number(5)==1}
         if r.access==4 {r.origin=read(mut d.buffer,5)}
         let old=locate(d,r.key)
         if old<d.rooms.len() {

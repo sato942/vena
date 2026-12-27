@@ -276,6 +276,8 @@ static Row describe(J info){
    r.text[2]=member?role:(status=="invited"?"Invitation":(status.find("pending")==0?"Awaiting approval":status));
    r.num[0]=status=="invited"?2:member&&writer?0:1;
    r.num[2]=member&&(role=="admin"||role=="owner");
+   auto personal=number(me,"memberContactProfileId"),profile=number(get(me,"memberProfile"),"profileId");
+   r.num[5]=!personal.empty()&&!profile.empty()&&personal!=profile;
    r.num[4]=member&&!field(get(get(group,"groupProfile"),"publicGroup"),"groupLink").empty();
  }else if(kind=="direct"){
    auto c=get(info,"contact"),conn=get(c,"activeConn");
@@ -633,7 +635,7 @@ static bool handle(const Job& job){
  if(op>=106&&op<=109)return identityAction(job);
  if(op==110||(op==14&&body=="result"))return searchHistory(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
- if(op==24)return renameRoom(job);
+ if(op==24)return editGroupProfile(job);
  if(op==20){
     if(selected!=ref||ref.size()<2||ref[0]!='?'||!digits(ref.substr(1)))return reject("Select a contact request.");
     Answer r("/_reject "+ref.substr(1));
@@ -673,6 +675,7 @@ static bool handle(const Job& job){
 #endif
  }
  if(op==9)return true;
+#ifndef VENA_SHARED
  if(op==2){
     Answer link("/_connect "+user+(body=="on"?" incognito=on":""));
     J inv=get(link.result,"connLinkInvitation");
@@ -681,11 +684,21 @@ static bool handle(const Job& job){
     notice(7,address,op);return true;
  }
  if(op==10){
-    if(body.empty()||body.size()>120)return reject("Choose a short group name.");
-    Answer create("/_group "+user+" {\"displayName\":"+json(body)+",\"fullName\":\"\"}");
+    if(body.empty()||body.size()>120||body.find_first_of("\r\n\0",0,3)!=string::npos)
+       return reject("Choose a short group name.");
+    bool privateGroup=job.item=="incognito";
+    if(!privateGroup&&!job.item.empty())return reject("Check the group identity.");
+    Answer create("/_group "+user+(privateGroup?" incognito=on":"")+" {\"displayName\":"+json(body)+",\"fullName\":\"\"}");
     if(create.tag!="groupCreated")return reject("Choose another group name.");
-    notice(5,"Group created.",op,"#"+number(get(create.result,"groupInfo"),"groupId"));return true;
+    auto group=get(create.result,"groupInfo");
+    auto owner=person(get(group,"membership"));
+    auto groupId=number(group,"groupId");
+    if(!sameUser(create)||!digits(groupId)||owner.role!="owner"||!digits(owner.profile)||
+       !digits(owner.contactProfile)||privateGroup!=(owner.profile!=owner.contactProfile))
+       return reject("Check the created group before inviting anyone.");
+    notice(5,privateGroup?"Incognito group created.":"Group created.",op,"#"+groupId);return true;
  }
+#endif
  if(op==6){
     bool request=ref.size()>1&&ref[0]=='?'&&digits(ref.substr(1));
     if(!request&&(!target(ref)||ref[0]!='#'))return reject("This invitation is no longer available.");

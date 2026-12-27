@@ -288,6 +288,11 @@ priv fn remove_lab_groups(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,10)
     dispatch(mut d,22)
     put("Temporary group")
+    dispatch(mut d,1)
+    if d.plan.incognito {return 70}
+    dispatch(mut d,944)
+    frame(mut d)
+    let _=Lab.step(229)
     dispatch(mut d,3)
     wait_update(mut d)
     for i in 0..350 {
@@ -295,9 +300,15 @@ priv fn remove_lab_groups(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         drain(mut d)
         if !d.loaded.is_empty() && d.loaded==d.key && d.rooms[selected(d)].name=="Temporary group" {break}
     }
+    if selected(d)>=d.rooms.len() || !d.rooms[selected(d)].incognito {return 71}
+    dispatch(mut d,17)
+    frame(mut d)
+    if Win.click(38,0)==38 || Win.click(3,1)!=3 {return 72}
+    dispatch(mut d,2)
     dispatch(mut d,948)
     wait_update(mut d)
-    if d.about.name!="Temporary group" || d.about.removal!=3 {return 181}
+    if d.about.name!="Temporary group" || d.about.removal!=3 || !d.about.incognito ||
+        d.about.identity.is_empty() || d.about.identity==d.profile {return 181}
     dispatch(mut d,956)
     put("DELETE")
     dispatch(mut d,982)
@@ -1170,9 +1181,45 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     frame(mut d)
     let _=Lab.step(62)
     dispatch(mut d,2)
+    for j in 1..7 {
+        dispatch(mut d,2000000)
+        dispatch(mut d,49)
+        let index=if j==5 {3} else if j==6 {4} else {j.to_i32()}
+        if d.box!=31 || d.groupFields.len()!=5 {return 231}
+        dispatch(mut d,1180+index)
+        if index==4 {
+            if d.box!=32 {return 232}
+            frame(mut d)
+            if j==4 {let _=Lab.step(230)}
+            dispatch(mut d,if j==4 {1187} else {1185})
+        } else {
+            if d.box!=36 {return 233}
+            let value=match j {1=>"Workshop Collective",2=>"Open studio",3=>"Welcome · مرحبا",_=>""}
+            put(value)
+            dispatch(mut d,1)
+            frame(mut d)
+            if j==3 {let _=Lab.step(231)}
+            dispatch(mut d,58)
+        }
+        wait_update(mut d)
+        if d.box!=0 || d.info!="Group profile updated." {return 234}
+        if d.groupFields[1].value!="Workshop Collective" {return 235}
+        if j>=2 && d.groupFields[2].value!="Open studio" {return 236}
+        if j==4 && (d.groupFields[3].value!="Welcome · مرحبا" || d.groupFields[4].value!="terminal") {return 237}
+    }
+    if !d.groupFields[3].value.is_empty() || !d.groupFields[4].value.is_empty() {return 238}
     dispatch(mut d,2000000)
     dispatch(mut d,49)
+    frame(mut d)
+    let _=Lab.step(232)
+    dispatch(mut d,1180)
     if d.box!=36 {return 25}
+    d.target="Earlier name"
+    put("Rejected")
+    dispatch(mut d,58)
+    if d.waiting!=0 || d.info!="Group changed. Reopen its profile." {return 239}
+    dispatch(mut d,69)
+    dispatch(mut d,1180)
     put("Workshop")
     dispatch(mut d,58)
     wait_update(mut d)

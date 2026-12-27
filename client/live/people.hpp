@@ -30,8 +30,10 @@ static Person person(J m){
          number(m,"memberContactId"),number(get(m,"memberProfile"),"profileId"),number(m,"memberContactProfileId"),
          state=="ready"||state=="sndReady"};
 }
+static const char *const groupFields[]={"displayName","fullName","shortDescr","description","chatLayout"};
 struct Directory {
  string ref,name;
+ string details[5];
  Person me;
  bool direct=false,regular=false;
  std::vector<Person> people;
@@ -50,6 +52,10 @@ struct Directory {
    direct=!me.blocked&&rank>=2&&!flag(info,"useRelays")&&field(dm,"enable")=="on"&&
        (minimum.empty()||(level(minimum)>0&&rank>=level(minimum)));
    regular=digits(me.profile)&&me.profile==me.contactProfile;
+   if(rank==6){
+      auto profile=get(info,"groupProfile");
+      for(int i=0;i<5;i++)details[i]=field(profile,groupFields[i]);
+   }
    people.push_back(me);
    size_t i,n;J item;
    yyjson_arr_foreach(get(g,"members"),i,n,item){
@@ -103,6 +109,14 @@ static bool listPeople(const string& ref){
  });
  Event e{10};e.head.text[0]=ref;e.head.text[1]=fresh.name;
  e.head.num[0]=level(fresh.me.role);
+ if(fresh.me.role=="owner"){
+    for(int i=0;i<5;i++){
+       auto& value=fresh.details[i];
+       // The native field is single-line. Never offer a truncated edit.
+       if(value.size()>4095||value.find_first_of("\r\n\0",0,3)!=string::npos)e.head.num[i+1]=1;
+       else e.head.text[i+2]=value;
+    }
+ }
  for(auto& p:fresh.people){
     Row r;
     p.ticket=to_string(++serial);
@@ -259,30 +273,45 @@ static bool groupLinkAction(const Job& job){
  e.head.text[2]=lastLink.role;e.head.text[3]=lastLink.ticket;
  publish(std::move(e));return false;
 }
-static bool renameRoom(const Job& job){
+static bool editGroupProfile(const Job& job){
  const auto& ref=job.ref;
  auto fail=[&](string why){notice(6,std::move(why),job.op,ref);return false;};
- if(ref!=selected||ref!=roster.ref||job.item!=roster.name||roster.me.role!="owner")
+ if(ref!=selected||ref!=roster.ref||roster.me.role!="owner"||roster.me.blocked)
     return fail("Reopen Members to check your role.");
- if(job.body.empty()||job.body.size()>120)return fail("Choose a short group name.");
+ if(job.item.size()<2||job.item[1]!=':'||job.item[0]<'0'||job.item[0]>'4')
+    return fail("Reopen the group profile.");
+ int index=job.item[0]-'0';
+ const char* key=groupFields[index];
+ auto original=job.item.substr(2);
+ if(original.size()>4095||original.find_first_of("\r\n\0",0,3)!=string::npos||
+    original!=roster.details[index])return fail("Group profile changed. Reopen it.");
+ static constexpr size_t bytes[]={120,1024,640,4095,8};
+ if((index==0&&job.body.empty())||job.body.size()>bytes[index]||
+    job.body.find_first_of("\r\n\0",0,3)!=string::npos)return fail("Choose shorter single-line text.");
+ if(index==4&&!job.body.empty()&&job.body!="classic"&&job.body!="terminal")return fail("Choose a layout.");
+ if(job.body==original)return fail("No changes to save.");
  Answer a("/_members "+ref);
  auto info=get(get(a.result,"group"),"groupInfo");
  auto profile=get(info,"groupProfile");
  if(a.tag!="groupMembers"||number(get(a.result,"user"),"userId")!=user||"#"+number(info,"groupId")!=ref||
     !roster.me.same(person(get(info,"membership")))||field(info,"localDisplayName")!=roster.name||
-    !yyjson_is_obj(profile))return fail("Group changed. Refresh before renaming.");
- // Re-read just before saving so the name change preserves preferences and images.
+    !yyjson_is_obj(profile)||field(profile,key)!=original)return fail("Group profile changed. Reopen it.");
+ // Merge a single field into the latest profile. Keep image, admission,
+ // preferences, channel settings and other unedited metadata intact.
  auto doc=yyjson_mut_doc_new(nullptr);
  auto copy=yyjson_val_mut_copy(doc,profile);
  yyjson_mut_doc_set_root(doc,copy);
- auto key=yyjson_mut_str(doc,"displayName"),value=yyjson_mut_str(doc,job.body.c_str());
- auto raw=copy&&value&&yyjson_mut_obj_put(copy,key,value)?yyjson_mut_write(doc,0,nullptr):nullptr;
+ bool changed=copy&&((index>=2&&job.body.empty())?yyjson_mut_obj_remove_key(copy,key)!=nullptr:
+    yyjson_mut_obj_put(copy,yyjson_mut_str(doc,key),yyjson_mut_str(doc,job.body.c_str())));
+ auto raw=changed?yyjson_mut_write(doc,0,nullptr):nullptr;
  yyjson_mut_doc_free(doc);
  if(!raw)return fail("Could not update the group.");
  string cmd="/_group_profile "+ref+" "+raw;free(raw);
  Answer result(cmd);
- if(result.tag!="groupUpdated"||field(get(get(result.result,"toGroup"),"groupProfile"),"displayName")!=job.body)
-    return fail("Name change unconfirmed. Check the group.");
+ auto updated=get(result.result,"toGroup");
+ if(result.tag!="groupUpdated"||!sameUser(result)||"#"+number(updated,"groupId")!=ref||
+    field(get(updated,"groupProfile"),key)!=job.body)
+    return fail("Change unconfirmed. Check the group.");
  listPeople(ref);
- notice(5,"Group renamed.",24,ref);return true;
+ notice(5,index==0?"Group renamed.":"Group profile updated.",24,ref);return true;
 }
