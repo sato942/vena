@@ -48,14 +48,17 @@ pub fn can_mention(d:Desk,r:Channel) -> bool {
 pub fn choosing_mention(d:Desk,r:Channel) -> bool {
     d.box==0 && !d.drawer && d.waiting==0 && !d.mention.hidden && !d.mention.query.is_empty() && can_mention(d,r)
 }
-priv fn filter_mentions(mut m:MentionPicker) {
-    m.matches.clear()
+priv fn filter_mentions(mut m:MentionPicker,narrow:bool) {
     m.choice=0
-    if m.query.is_empty() {return}
+    if m.query.is_empty() || m.loading {m.matches.clear();return}
     let term=std.text.from_utf8_slice(std.bytes.of_str(m.query)[1..m.query.len()]) catch {std.Malformed=>m.query.clone()}
-    for j in 0..m.rows.len() {
-        if fits(m.rows[j].name,term) {m.matches.push(j)}
+    let count=if narrow {m.matches.len()} else {m.rows.len()}
+    let hits:Vec<u64>=[]
+    for j in 0..count {
+        let i=if narrow {m.matches[j]} else {j}
+        if fits(m.rows[i].name,term) {hits.push(i)}
     }
+    m.matches=move hits
 }
 pub fn sync_mention(mut d:Desk) needs { Win,Chat } {
     if d.shared || d.phase!=2 || d.box!=0 || d.drawer || d.waiting!=0 || (d.panel && floating(Win.width())) {return}
@@ -77,9 +80,10 @@ pub fn sync_mention(mut d:Desk) needs { Win,Chat } {
         if !command(mut d,134,key,"",request) {return}
         d.mention=MentionPicker {request:move request,loading:true}
     }
+    let narrow= !d.mention.query.is_empty() && query.starts_with(d.mention.query)
     d.mention.query=move query
     d.mention.hidden=false
-    filter_mentions(mut d.mention)
+    filter_mentions(mut d.mention,narrow)
 }
 pub fn mention_update(mut d:Desk) needs { Chat } {
     if read(mut d.buffer,0)!=d.key || read(mut d.buffer,1)!=d.mention.request || !d.mention.loading {return}
@@ -90,7 +94,7 @@ pub fn mention_update(mut d:Desk) needs { Chat } {
         d.mention.rows.push(MentionChoice {name:read(mut d.buffer,0),token:read(mut d.buffer,1),
             role:role_text(read(mut d.buffer,2)),handle:read(mut d.buffer,3),avatar:Chat.number(8)})
     }
-    filter_mentions(mut d.mention)
+    filter_mentions(mut d.mention,false)
 }
 pub fn mention_input(mut d:Desk,i:u64,id:i32) -> bool needs { Win,Chat } {
     if id==2 {d.mention.hidden=true;return true}

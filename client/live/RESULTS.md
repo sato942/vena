@@ -236,6 +236,10 @@ All 15 offscreen PNGs matched byte for byte between builds, at five scroll posit
 
 ## Chat list refresh
 
+### Mention search
+
+The Windows `--list-bench` fixture extended `@Lab49` to `@Lab493` with 5,000 synthetic names. The result narrowed from 111 to 11. Both runs discarded the warm-up and measured 60 input dispatches. The median fell from 0.0208 ms on `5389b37` with the same measurement code to 0.0013 ms when reusing the prior matches. The 95th percentile fell from 0.0216 to 0.0044 ms. The fixture also checked replacement, no matches and backspacing. Times exclude typing, drawing, fetching the directory and relay traffic.
+
 ### Member search
 
 The Windows `--list-bench` lab used 5,000 synthetic group members at 1380 × 894. The baseline used `f89a299` with the same timed loops. Each run dropped the first sample and measured 60 warm iterations. The first row alternates up and down near the end of the 111 matches for `Lab 49`. The second measures only the filter change to `Lab 493` in **Members → Select**, leaving 11 matches.
