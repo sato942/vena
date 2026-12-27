@@ -204,27 +204,37 @@ FN void vena_focus(){if(!headless)SetFocus(edit);}
 // A list-only wheel event can reuse the rest of the previously painted DIB.
 // Rebuild the full hit map even when the render target is narrower.
 static int requestedWidth,paintWidth;
+static RECT paintArea{};
 FN void vena_partial(int width){requestedWidth=width;}
-FN void vena_begin(int bg){
- int width=bw;
- if(requestedWidth>0&&requestedWidth<W&&drawn&&!dirty&&!bindSurface)width=px(requestedWidth);
+static void beginArea(RECT area,int bg){
  requestedWidth=0;
  nh=0;dirty=0;
- if(bindSurface||paintWidth!=width){
-   RECT area{0,0,width,bh};require(rt->BindDC(mem,&area));
-   paintWidth=width;
+ if(bindSurface||!EqualRect(&area,&paintArea)){
+   require(rt->BindDC(mem,&area));
+   paintArea=area;paintWidth=area.right-area.left;
    rt->SetDpi(scale*96,scale*96);bindSurface=false;
  }
  rt->BeginDraw();
+ rt->SetTransform(D2D1::Matrix3x2F::Translation(-area.left/scale,-area.top/scale));
  rt->Clear(D2D1::ColorF(bg,1.f));rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE);
+}
+FN void vena_begin(int bg){
+ int width=bw;
+ if(requestedWidth>0&&requestedWidth<W&&drawn&&!dirty&&!bindSurface)width=px(requestedWidth);
+ beginArea({0,0,width,bh},bg);
+}
+// Only a fully opaque modal can replace the entire hit map on its own.
+FN int vena_region(int x,int y,int width,int height,int bg){
+ if(!drawn||bindSurface||x<0||y<0||width<1||height<1||x+width>W||y+height>H)return 0;
+ beginArea({px(x),px(y),px(x+width),px(y+height)},bg);
+ return 1;
 }
 static void bench_record(double ms);
 FN void vena_end(){
  require(rt->EndDraw());drawn=true;
  if(!headless){
   if(!liveFrame){ShowWindow(win,SW_SHOWNORMAL);liveFrame=true; if(focusMode>=0)SetFocus(edit);}
-  RECT area{0,0,paintWidth,bh};
-  InvalidateRect(win,&area,FALSE);UpdateWindow(win);
+  InvalidateRect(win,&paintArea,FALSE);UpdateWindow(win);
  }else if(capture){
    screenshot(L"Vena.png");quit=true;
  }

@@ -172,9 +172,26 @@ All 15 offscreen PNGs matched byte for byte between builds, at five scroll posit
 
 ## Chat list refresh
 
+### Quick switcher
+
+**Ctrl K → Recent** shows unread counts, drafts and group roles. Type `@` or `#` to narrow the list before entering a name. Extending a query searches the previous matches. Replacing text, deleting characters or receiving a fresh list rebuilds the results. The first frame paints the backdrop. Further edits redraw the inside of the dialog until a resize, theme change, tab switch or data update calls for a full frame.
+
+The Windows `--people` fixture checked both prefixes, switching categories, backspacing and returning to a plain search. It compared the dialog redraw to a full frame over mixed chats. The RGB pixels matched at 1380 × 894 and 850 × 630 in dark mode and 420 × 820 and 345 × 490 in light mode. The check covers the offscreen surface. Windows paints the native text field separately.
+
+On this PC, `--list-bench` took 60 samples per workload after warmup at 1380 × 894 with 5,000 groups. Both builds used the same measurement code. Alternating `Lab 4` and `lab 2` returned 1,111 results each time. Extending `lab 49` to `lab 493` narrowed 111 results to 11.
+
+| Workload | Earlier median | New median | Earlier p95 | New p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Replace query and draw | 1.3759 ms | 0.4645 ms | 1.8357 ms | 0.6338 ms |
+| Extend query, filtering only | 0.0239 ms | 0.0012 ms | 0.0249 ms | 0.0015 ms |
+| Apply 5,000 chats | 1.0982 ms | 1.1125 ms | 1.2097 ms | 1.3390 ms |
+| Sidebar scroll | 0.8237 ms | 0.7306 ms | 1.1193 ms | 0.9354 ms |
+
+The search redraw also matched a full frame in this run. Applying an entire list took slightly longer. Timings exclude display presentation, network activity and the messaging core.
+
 ### Group shortcuts and scrolling
 
-The Windows `--people` fixture supplies a mixed list of groups and direct chats, checks the category filters, hover and selection, checks group navigation at both ends and compares a sidebar redraw with a full redraw over a conversation. The offscreen RGB pixels matched. The compact light window was checked down to 345 × 490. A restricted redraw is used only for wheel navigation on a visible desktop sidebar. The narrow drawer, overlays and window resizes use full frames.
+The Windows `--people` fixture supplies a mixed list of groups and direct chats, checks the category filters, hover and selection, checks group navigation at both ends and compares a sidebar redraw with a full redraw over a conversation. The offscreen RGB pixels matched. The compact light window was checked down to 345 × 490. The sidebar redraw applies only to wheel navigation on a visible desktop sidebar. The narrow drawer and window resizes use full frames.
 
 The `--list-bench` fixture scrolled near the end of 5,000 groups at 1380 × 894. It measured wheel dispatch through offscreen drawing for 60 samples after warmup. The sidebar redraw also matched the full frame pixel for pixel. The prior UI had no group shortcuts. Both runs used the same workload on this PC.
 

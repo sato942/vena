@@ -39,18 +39,34 @@ pub struct ChatProfile {
     choice:str=""
     notify:bool=false
 }
+// Recent chats already have ordered indexes for the two sidebars. Appending
+// to a query can only narrow its matches. A new snapshot always starts over.
+pub fn recent_results(mut d:Desk,narrow:bool) {
+    let groups=d.field.starts_with("#")
+    let direct=d.field.starts_with("@")
+    let query=if groups || direct {
+        std.text.from_utf8_slice(std.bytes.of_str(d.field)[1..d.field.len()]) catch {std.Malformed=>d.field.clone()}
+    } else {d.field.clone()}
+    let term=query.trim()
+    let count=if narrow {d.matches.len()} else if groups {d.groups.len()}
+        else if direct {d.directs.len()} else {d.rooms.len()}
+    let hits:Vec<u64>=[]
+    for j in 0..count {
+        let i=if narrow {d.matches[j]} else if groups {d.groups[j]} else if direct {d.directs[j]} else {j}
+        if fits(d.rooms[i].name,term) {hits.push(i)}
+    }
+    d.matches=move hits
+    d.choice=larger(0,smaller(d.choice,d.matches.len().to_i32()-1))
+}
 pub fn filter_results(mut d:Desk) {
     // Rebuild only for a changed query or source, never on hover or scroll.
     if d.box==16 && d.bookTab==4 {return}
+    if d.box==14 && d.bookTab==0 {recent_results(mut d,false);return}
     d.matches.clear()
     if d.box==16 {
         for j in 0..d.posts.len() {
             let i=d.posts.len()-1-j
             if fits(d.posts[i].body,d.field) || fits(d.posts[i].tile,d.field) {d.matches.push(i)}
-        }
-    } else if d.bookTab==0 {
-        for i in 0..d.rooms.len() {
-            if fits(d.rooms[i].name,d.field) {d.matches.push(i)}
         }
     } else {
         for i in 0..d.book.len() {
@@ -113,6 +129,7 @@ pub fn catalog_update(mut d:Desk,kind:i32) needs { Win,Chat } {
     if op==111 {d.info=if d.about.note.is_empty() {"Note removed"} else {"Note saved"}}
 }
 priv fn open_book(mut d:Desk,tab:i32) needs { Win,Chat } {
+    d.findReady=false
     let key=if tab==3 {d.key.clone()} else {""}
     d.box=14
     d.field=""
@@ -164,11 +181,23 @@ priv fn search_link(t:Paint,x:i32,y:i32,w:i32,id:i32,text:str) needs { Win } {
     mid(x,y,w,114,t.accent,text)
     Win.hit(x,y-4,w,30,id)
 }
+priv fn book_height(d:Desk) -> i32 {
+    if d.box==14 && !d.shared && d.bookTab!=3 {448} else {408}
+}
+pub fn redraw_book(t:Paint,d:Desk,w:i32,h:i32) -> bool needs { Win } {
+    let bw=smaller(466,w-28)
+    let bh=book_height(d)
+    // Leave the translucent rounded corners and backdrop untouched.
+    if Win.begin_area((w-bw)/2+7,(h-bh)/2+7,bw-14,bh-14,t.bg)!=1 {return false}
+    book_sheet(t,d,w,h)
+    Win.end()
+    true
+}
 pub fn book_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let common=d.bookTab==3
     let tabs=d.box==14 && !d.shared && !common
     let bw=smaller(466,w-28)
-    let bh:i32=if tabs {448} else {408}
+    let bh=book_height(d)
     let bx=(w-bw)/2
     let y=(h-bh)/2
     let x=bx+20
@@ -196,7 +225,8 @@ pub fn book_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         }
     }
     let start=y+bh-354
-    input_box(t,x,start,len,if d.box==16 {"Search loaded messages"} else {"Search by name"},d.box,d.field)
+    let cue=if d.box==16 {"Search loaded messages"} else if d.bookTab==0 {"Search, @person or #group"} else {"Search by name"}
+    input_box(t,x,start,len,cue,d.box,d.field)
     let count=d.matches.len()
     let all=d.box==16 && !d.shared && !d.field.trim().is_empty()
     if all && d.waiting==0 {
@@ -233,7 +263,13 @@ pub fn book_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
             let tile= !d.posts[idx].tile.is_empty() && (d.posts[idx].body.is_empty() || fits(d.posts[idx].tile,d.field))
             label(x+7,by+25,len-14,14,t.body,if tile {d.posts[idx].tile} else {d.posts[idx].body})
         } else if d.bookTab==0 {
-            book_row(t,x,by,len,d.rooms[idx].key,d.rooms[idx].name,d.rooms[idx].role)
+            let room=d.rooms[idx]
+            let role=role_text(room.role)
+            let note=if !room.draft.is_empty() {"Draft"} else if room.broadcast {"Channel · $role"}
+                else if member(room.key) {"Group · $role"} else {role.clone()}
+            let pad=if room.unread>0 {28} else {0}
+            book_row(t,x,by,len-pad,room.key,room.name,note)
+            if room.unread>0 {badge(x+len-26,by+15,room.unread)}
         } else {
             book_row(t,x,by,len,d.book[idx].key,d.book[idx].name,d.book[idx].note)
         }

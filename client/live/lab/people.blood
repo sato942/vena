@@ -10,6 +10,37 @@ priv fn check_transcript() -> u8 needs { Win,Chat,Lab } {
     if Lab.sample(0,24)!=1 {return 136}
     drain(mut d)
     if d.groups.len()!=5 || d.directs.len()!=3 || d.groups[1]!=2 || d.directs[2]!=7 {return 137}
+    popup(mut d,14)
+    frame(mut d)
+    let _=Lab.step(265)
+    put("#")
+    remember(mut d)
+    if d.matches.len()!=5 || lookup(d,1)!=2 {return 151}
+    put("# print")
+    remember(mut d)
+    if d.matches.len()!=1 || lookup(d,0)!=2 {return 152}
+    frame(mut d)
+    let _=Lab.step(266)
+    if Lab.sample(0,32)!=1 {return 158}
+    d.findReady=false
+    frame(mut d)
+    if Lab.sample(0,33)!=1 {return 159}
+    put("@")
+    remember(mut d)
+    if d.matches.len()!=3 || lookup(d,2)!=7 {return 153}
+    put("@a")
+    remember(mut d)
+    if d.matches.len()!=2 || lookup(d,1)!=7 {return 154}
+    put("@ash")
+    remember(mut d)
+    if d.matches.len()!=1 || lookup(d,0)!=7 {return 155}
+    put("@a")
+    remember(mut d)
+    if d.matches.len()!=2 {return 156}
+    put("studio")
+    remember(mut d)
+    if d.matches.len()!=1 || lookup(d,0)!=5 {return 157}
+    dispatch(mut d,2)
     if next_group(d,0,false)!=4 || next_group(d,1,true)!=1 || next_group(d,1,false)!=0 ||
         next_group(d,6,true)!=0 || next_group(d,5,true)!=4 {return 132}
     if Lab.sample(0,7)!=1 {return 140}
@@ -128,6 +159,10 @@ priv fn bench_list(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         frame(mut d)
         if Lab.sample(0,9)!=1 || d.matches.len()!=1111 {return 44}
     }
+    if Lab.sample(0,32)!=1 {return 53}
+    d.findReady=false
+    frame(mut d)
+    if Lab.sample(0,33)!=1 {return 54}
     for j in 0..1115 {book_input(mut d,25)}
     if d.choice!=1110 || lookup(d,d.choice)>=d.rooms.len() {return 45}
     frame(mut d)
@@ -135,6 +170,15 @@ priv fn bench_list(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     put("lab 5000")
     remember(mut d)
     if d.choice!=0 || d.matches.len()!=1 || d.rooms[lookup(d,0)].key!="#5000" {return 46}
+    for turn in 0..61 {
+        put("lab 49")
+        remember(mut d)
+        if d.matches.len()!=111 {return 51}
+        put("lab 493")
+        let _=Lab.sample(0,8)
+        remember(mut d)
+        if Lab.sample(0,31)!=1 || d.matches.len()!=11 {return 52}
+    }
     0
 }
 priv fn bench_scroll(mut d:Desk) -> u8 needs { Win,Chat,Lab } {

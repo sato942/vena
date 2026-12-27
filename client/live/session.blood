@@ -95,6 +95,7 @@ pub struct Desk {
     directs:Vec<u64>=Vec.new<u64>()
     railFirst:i32=0
     navOnly:bool=false
+    findReady:bool=false
     posts:Vec<Letter>
     // Cumulative pixel heights from the newest item up to the measured range.
     depths:Vec<i32>=Vec.new<i32>()
@@ -185,6 +186,7 @@ pub fn submit(mut d:Desk,op:i32,key:str,text:str,item:str) needs { Chat } {
     }
 }
 pub fn dismiss(mut d:Desk) needs { Win } {
+    d.findReady=false
     if d.box==61 {Win.field(0,0,0,0,0,0)}
     d.box=0
     d.drawer=false
@@ -247,6 +249,7 @@ pub fn remember(mut d:Desk) needs { Win } {
     if d.phase==1 || has_field(d.box) {
         let value=buffered_input(mut d.buffer)
         let changed=value!=d.field
+        let refine=changed && d.box==14 && d.bookTab==0 && !d.field.is_empty() && value.starts_with(d.field)
         if changed && d.box!=49 {d.choice=0}
         if changed && (d.box==48 || d.box==49 || d.box==69 || d.box==98 || d.box==113) {d.info=""}
         d.field=move value
@@ -255,7 +258,8 @@ pub fn remember(mut d:Desk) needs { Win } {
             d.bookTab=0
             d.book.clear()
         }
-        if changed && (d.box==14 || d.box==16) {filter_results(mut d)}
+        if refine {recent_results(mut d,true)}
+        else if changed && (d.box==14 || d.box==16) {filter_results(mut d)}
         return
     }
     let i=selected(d)
@@ -275,9 +279,10 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
     let directs:Vec<u64>=[]
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
+        let route=Chat.number(6)
         let r=Channel {key:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),
             access:Chat.number(0),unread:Chat.number(1),manage:Chat.number(2)==1,
-            shareable:Chat.number(4)==1,incognito:Chat.number(5)==1,relay:Chat.number(6)>0,broadcast:Chat.number(6)==2}
+            shareable:Chat.number(4)==1,incognito:Chat.number(5)==1,relay:route>0,broadcast:route==2}
         if r.access==4 {r.origin=read(mut d.buffer,5)}
         let old=locate(d,r.key)
         if old<d.rooms.len() {
@@ -608,6 +613,7 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
 pub fn drain(mut d:Desk) needs { Win,Chat } {
     let kind=Chat.pop()
     while kind!=0 {
+        d.findReady=false
         if kind==1 {
             d.phase=2
             d.shared=Chat.number(0)>=2

@@ -81,11 +81,12 @@ FN int vena_sample(int count,int turn){
     sx::publish(std::move(e));return 1;
  }
  if(count==0&&turn==25){mouseX=36;mouseY=220;wheel=-120;return 1;}
- if(count==0&&(turn==26||turn==27)){
+ if(count==0&&(turn==26||turn==27||turn==32||turn==33)){
     static std::vector<uint32_t> partial;
     GdiFlush();
     auto p=static_cast<uint32_t*>(pixels);
     if(turn==26){partial.assign(p,p+bw*bh);return paintWidth==px(323);}
+    if(turn==32){partial.assign(p,p+bw*bh);return paintWidth<bw&&paintArea.left>0&&paintArea.top>0;}
     if(partial.size()!=size_t(bw*bh)||paintWidth!=bw)return 0;
     for(size_t i=0;i<partial.size();i++)if((partial[i]^p[i])&0xffffff)return 0;
     partial.clear();return 1;
@@ -123,14 +124,15 @@ FN int vena_sample(int count,int turn){
  if(!arg(L"--list-bench"))return 0;
  if(count==0&&(turn==21||turn==22)){mouseX=175;mouseY=385;wheel=turn==21?120:-120;return 1;}
  if(count==0&&turn==8){started=now();return 1;}
- if(count==0&&(turn==9||turn==23)){
+ if(count==0&&(turn==9||turn==23||turn==31)){
     samples.push_back(now()-started);
     if(samples.size()==61){
        samples.erase(samples.begin());
        std::sort(samples.begin(),samples.end());
        FILE* f=_wfopen(L"list.csv",L"a");
        if(!f)return 0;
-       fprintf(f,"%s_5000,%.4f,%.4f,%.4f\n",turn==23?"sidebar":"search",samples[29],samples[56],samples.back());
+       const char* name=turn==23?"sidebar":turn==31?"refine":"search";
+       fprintf(f,"%s_5000,%.4f,%.4f,%.4f\n",name,samples[29],samples[56],samples.back());
        fclose(f);samples.clear();
     }
     return 1;

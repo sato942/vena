@@ -2,6 +2,7 @@
 namespace vena
 
 pub fn popup(mut d:Desk,box:i32) needs { Win } {
+    d.findReady=false
     d.drawer=false
     d.info=""
     d.box=box
@@ -220,6 +221,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         return
     }
     if id==8 {
+        d.findReady=false
         d.light= !d.light
         Win.title(if d.light {1} else {0})
         let value=if d.light {"1"} else {"0"}

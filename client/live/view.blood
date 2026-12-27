@@ -381,7 +381,7 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
         if space>=86 {label(a+title+39,15,16,118,t.soft,"⌄")}
     }
     label(a+33,14,title,119,t.ink,r.name)
-    if space-size>149 {label(a+size+70,20,space-size-43,14,t.soft,r.role)}
+    if space-size>149 {label(a+size+70,20,space-size-43,14,t.soft,role_text(r.role))}
     if r.manage || channel {
         mid(edge-112,19,62,114,t.accent,if !channel {"Invite"} else if r.broadcast {"Channel"} else {"Relays"})
         Win.hit(edge-112,10,62,39,17)
@@ -526,6 +526,10 @@ pub fn frame(mut d:Desk) needs { Win } {
     let w=Win.width()
     let h=Win.height()
     let t=palette(d.light)
+    let quick=d.phase==2 && d.box==14 && d.bookTab==0 && !d.drawer
+    let redraw=quick && d.findReady
+    d.findReady=quick
+    if redraw && redraw_book(t,d,w,h) {return}
     if d.navOnly {Win.partial(left(w));d.navOnly=false}
     Win.begin(t.bg)
     if d.phase!=2 {intro(t,d,w,h);Win.end();return}
