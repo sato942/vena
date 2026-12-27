@@ -66,6 +66,7 @@ pub struct Desk {
     avatar:i32=0
     picture:Picture=Picture {}
     shortcuts:Shortcuts=Shortcuts {}
+    groupMenu:GroupMenu=GroupMenu {}
     groupImage:i32=0
     groupHasImage:bool=false
     groupTicket:str=""
@@ -153,6 +154,7 @@ pub struct Desk {
     // 87 checking or connecting, 88 link review
     // 90–98 chat details and preferences, 99 read-only description
     // 110 group permissions, 111 category, 112 choice, 113 duration
+    // 114 group commands, 115 command or submenu editor, 116 confirm removal
     // 120 channel, 121 relay picker, 122 review, 123 details, 124 relay status
     // 125 domain, 126 edit domain, 127 review name, 128 verify name
     // 130 picture preview
@@ -171,7 +173,7 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==69 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96 || box==98 || box==113 || box==120 || box==126}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==37 || box==38 || box==45 || box==48 || box==49 || box==69 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96 || box==98 || box==113 || box==115 || box==120 || box==126}
 pub fn valid_short_text(text:str) -> bool {
     let bytes=std.bytes.of_str(text)
     let count:i32=0
@@ -219,6 +221,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.about=ChatProfile {}
     d.network=Network {}
     d.permissions=Permissions {}
+    d.groupMenu=GroupMenu {}
     d.channel=ChannelPanel {}
     d.popover=MessageMenu {}
     d.book.clear()
@@ -266,6 +269,7 @@ pub fn remember(mut d:Desk) needs { Win } {
         if changed && d.box!=49 {d.choice=0}
         if changed && (d.box==36 || d.box==45 || d.box==48 || d.box==49 || d.box==69 || d.box==98 || d.box==113) {d.info=""}
         d.field=move value
+        if changed && d.box==115 && d.waiting==0 {menu_text(mut d)}
         if changed && d.box==16 {
             d.info=""
             d.bookTab=0
@@ -463,6 +467,14 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op>=127 && op<=130 {
+        d.submitted=""
+        if key==d.key && d.box>=114 && d.box<=116 {
+            popup(mut d,114)
+            d.groupMenu=GroupMenu {note:msg.clone(),name:d.groupMenu.name.clone()}
+        }
+        return
+    }
     if op==123 || op==124 {
         d.submitted=""
         if d.box!=130 || d.picture.key!=key {return}
@@ -684,6 +696,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==28 {channel_update(mut d)}
         else if kind==29 {picture_update(mut d)}
         else if kind==30 {kind=Chat.pop();continue}
+        else if kind==31 {group_menu_update(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

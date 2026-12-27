@@ -97,6 +97,8 @@ def build(root):
                 "share.blood",
                 "commands.hpp",
                 "commands.blood",
+                "group_menu.hpp",
+                "group_menu.blood",
                 "connect.hpp",
                 "connect.blood",
                 "catalog.hpp",

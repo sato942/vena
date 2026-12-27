@@ -926,6 +926,115 @@ priv fn member_contacts(mut d:Desk,incoming:bool) -> u8 needs { Win,Chat,Lab } {
     if !wait_chat(mut d,connected) {return 56}
     0
 }
+priv fn test_group_menu(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,2000000)
+    frame(mut d)
+    if d.box!=26 || Win.click(1330,0)!=1330 {return 61}
+    d.power=5
+    dispatch(mut d,1330)
+    if d.waiting!=0 || d.box!=26 {return 62}
+    d.power=6
+    dispatch(mut d,1330)
+    wait_update(mut d)
+    let _=Lab.step(290)
+    if d.box!=114 || d.groupMenu.name!="Workshop" || d.groupMenu.nodes.len()!=1 {return 63}
+    let previous=d.groupMenu.nodes[0].ticket.clone()
+    dispatch(mut d,1331)
+    frame(mut d)
+    let _=Lab.step(291)
+    if d.box!=115 || Win.click(1340,1)!=1340 {return 64}
+    put("Group rules")
+    let tab=Lab.sample(0,43)
+    if tab!=1338 {return 64}
+    dispatch(mut d,tab)
+    put("two words")
+    dispatch(mut d,1340)
+    if d.waiting!=0 || d.info.is_empty() || d.groupMenu.active!=1 {return 65}
+    put("/rules")
+    dispatch(mut d,3)
+    if d.waiting!=0 || d.groupMenu.active!=2 {return 66}
+    dispatch(mut d,1340)
+    wait_update(mut d)
+    let _=Lab.step(292)
+    if d.groupMenu.nodes.len()!=2 || d.groupMenu.nodes[1].word!="rules" {return 67}
+    let key=d.key.clone()
+    submit(mut d,128,key,"1\nExpired\nstale\n",previous)
+    wait_update(mut d)
+    if !d.groupMenu.nodes.is_empty() || d.groupMenu.note!="Menu changed. Reopen it before saving." {return 68}
+    dispatch(mut d,1334)
+    wait_update(mut d)
+    if d.groupMenu.nodes.len()!=2 || d.groupMenu.nodes[1].name!="Group rules" {return 69}
+    dispatch(mut d,1332)
+    put("Help")
+    dispatch(mut d,1340)
+    wait_update(mut d)
+    if d.groupMenu.nodes.len()!=3 || !d.groupMenu.nodes[2].folder {return 70}
+    dispatch(mut d,1351)
+    if d.groupMenu.page!=2 {return 71}
+    dispatch(mut d,1331)
+    put("Ask a question")
+    dispatch(mut d,1346)
+    put("faq")
+    dispatch(mut d,1347)
+    put("<topic>")
+    dispatch(mut d,1340)
+    wait_update(mut d)
+    if d.groupMenu.nodes.len()!=4 || d.groupMenu.page!=2 || d.groupMenu.nodes[3].hint!="<topic>" {return 72}
+    let _=Lab.step(293)
+    dispatch(mut d,1333)
+    put("Guides")
+    dispatch(mut d,1343)
+    frame(mut d)
+    let _=Lab.step(294)
+    dispatch(mut d,1341)
+    dispatch(mut d,3)
+    frame(mut d)
+    let _=Lab.step(295)
+    if d.box!=116 || d.waiting!=0 {return 73}
+    dispatch(mut d,69)
+    if d.box!=115 || input()!="Guides" {return 74}
+    dispatch(mut d,1340)
+    wait_update(mut d)
+    if d.groupMenu.nodes.len()!=4 || d.groupMenu.page!=0 || d.groupMenu.nodes[1].name!="Guides" ||
+        d.groupMenu.nodes[2].word!="faq" || d.groupMenu.nodes[3].word!="rules" {return 75}
+    dispatch(mut d,1331)
+    put("Temporary")
+    dispatch(mut d,1346)
+    put("temporary")
+    dispatch(mut d,1340)
+    wait_update(mut d)
+    if d.groupMenu.nodes.len()!=5 {return 76}
+    dispatch(mut d,1352)
+    dispatch(mut d,1341)
+    dispatch(mut d,1342)
+    wait_update(mut d)
+    if d.groupMenu.nodes.len()!=4 || d.groupMenu.note!="Removed" {return 77}
+    dispatch(mut d,1350)
+    dispatch(mut d,1350)
+    if d.box!=115 || d.groupMenu.word!="/faq" {return 78}
+    frame(mut d)
+    let _=Lab.step(296)
+    dispatch(mut d,1347)
+    put("<question>")
+    frame(mut d)
+    let shortcut=Lab.sample(0,39)
+    if shortcut!=1340 {return 78}
+    dispatch(mut d,shortcut)
+    wait_update(mut d)
+    if d.groupMenu.page!=1 || d.groupMenu.nodes[2].hint!="<question>" {return 79}
+    dispatch(mut d,69)
+    frame(mut d)
+    let _=Lab.step(297)
+    dispatch(mut d,69)
+    if d.box!=0 || input()!="Save this draft" {return 80}
+    for n in 0..150 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.shortcuts.rows.len()==2 && d.shortcuts.rows[0].params=="<question>" {break}
+    }
+    if d.shortcuts.rows.len()!=2 || d.shortcuts.rows[0].params!="<question>" {return 81}
+    0
+}
 priv fn test_permissions(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,2000000)
     frame(mut d)
@@ -1870,6 +1979,8 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.rooms[selected(d)].name=="Workshop" {break}
     }
     if d.rooms[selected(d)].name!="Workshop" {return 27}
+    let menuCheck=test_group_menu(mut d)
+    if menuCheck!=0 {return menuCheck}
     let check=test_permissions(mut d)
     if check!=0 {return check}
     dispatch(mut d,7)
@@ -1972,6 +2083,18 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.avatar==0 || d.rooms[selected(d)].avatar!=d.groupImage {return 216}
         if d.people[1].avatar==0 {return 220}
         if Lab.peer(26)!=1 {return 217}
+        dispatch(mut d,2000000)
+        dispatch(mut d,1330)
+        wait_update(mut d)
+        if d.groupMenu.nodes.len()!=4 || d.groupMenu.nodes[1].name!="Guides" {return 221}
+        dispatch(mut d,1350)
+        dispatch(mut d,1333)
+        if d.box!=115 || input()!="Guides" {return 222}
+        put("Help desk")
+        dispatch(mut d,1340)
+        wait_update(mut d)
+        if d.groupMenu.note!="Saved" || Lab.peer(27)!=1 {return 223}
+        dispatch(mut d,2)
         let common=shared_group(mut d)
         if common!=0 {return common}
         let posting=Lab.peer(4)

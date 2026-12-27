@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+// The first node is the root. A folder and its descendants occupy contiguous
+// rows. Only the worker can translate a ticket into a path in the stored menu.
+pub struct MenuNode {
+    ticket:str
+    name:str=""
+    word:str=""
+    hint:str=""
+    parent:u64=0
+    slot:i32=0
+    children:i32=0
+    depth:i32=-1
+    folder:bool=true
+}
+pub struct GroupMenu {
+    name:str=""
+    note:str=""
+    nodes:Vec<MenuNode>=Vec.new<MenuNode>()
+    page:u64=0
+    cursor:i32=0
+    editing:u64=0
+    active:i32=0
+    position:i32=1
+    total:i32=1
+    folder:bool=false
+    label:str=""
+    word:str=""
+    hint:str=""
+}
+pub fn open_group_menu(mut d:Desk) needs { Win,Chat } {
+    if d.shared || d.power!=6 || !d.panel || !member(d.key) {return}
+    let key=d.key.clone()
+    let i=selected(d)
+    if i>=d.rooms.len() {return}
+    d.groupMenu=GroupMenu {name:d.rooms[i].name.clone()}
+    popup(mut d,114)
+    submit(mut d,127,key,"","")
+}
+pub fn group_menu_update(mut d:Desk) needs { Win,Chat } {
+    let op=Chat.number(0)
+    if op!=d.waiting {return}
+    d.waiting=0
+    d.submitted=""
+    if d.box<114 || d.box>116 || read(mut d.buffer,0)!=d.key {return}
+    let menu=GroupMenu {name:read(mut d.buffer,1),page:Chat.number(1).to_u64(),cursor:Chat.number(2),
+        note:if op==127 {""} else if op==130 {"Removed"} else {"Saved"}}
+    menu.nodes.push(MenuNode {ticket:read(mut d.buffer,2),children:Chat.number(3)})
+    for i in 0..Chat.rows().to_u64() {
+        Chat.row(i.to_i32())
+        menu.nodes.push(MenuNode {ticket:read(mut d.buffer,0),name:read(mut d.buffer,1),
+            word:read(mut d.buffer,2),hint:read(mut d.buffer,3),parent:Chat.number(0).to_u64(),
+            slot:Chat.number(1),folder:Chat.number(2)==1,children:Chat.number(3),depth:Chat.number(4)})
+    }
+    menu.cursor=larger(0,smaller(menu.cursor,menu.nodes[menu.page].children-1))
+    d.groupMenu=move menu
+    popup(mut d,114)
+}
+pub fn menu_text(mut d:Desk) {
+    d.info=""
+    if d.groupMenu.active==0 {d.groupMenu.label=d.field.clone()}
+    else if d.groupMenu.active==1 {d.groupMenu.word=d.field.clone()}
+    else {d.groupMenu.hint=d.field.clone()}
+}
+priv fn menu_focus(mut d:Desk,field:i32) needs { Win } {
+    d.groupMenu.active=field
+    d.field=match field {0=>d.groupMenu.label.clone(),1=>d.groupMenu.word.clone(),_=>d.groupMenu.hint.clone()}
+    put(d.field)
+}
+priv fn start_entry(mut d:Desk,index:u64,folder:bool) needs { Win } {
+    let node=d.groupMenu.nodes[index]
+    let parent=if index==0 {d.groupMenu.page} else {node.parent}
+    let total=d.groupMenu.nodes[parent].children+(if index==0 {1} else {0})
+    d.groupMenu.editing=index
+    d.groupMenu.folder=folder
+    d.groupMenu.note=""
+    d.groupMenu.position=if index==0 {total} else {node.slot+1}
+    d.groupMenu.total=total
+    d.groupMenu.label=node.name.clone()
+    let word=node.word.clone()
+    d.groupMenu.word=if word.is_empty() {""} else {"/$word"}
+    d.groupMenu.hint=node.hint.clone()
+    popup(mut d,115)
+    menu_focus(mut d,0)
+}
+priv fn menu_plain(value:str) -> bool {
+    for i in 0..value.len() {
+        if value.byte(i)<32 || value.byte(i)==127 {return false}
+    }
+    true
+}
+priv fn save_entry(mut d:Desk) needs { Win,Chat } {
+    let m=d.groupMenu
+    let name=m.label.trim()
+    let raw=m.word.trim()
+    let word=if raw.starts_with("/") {
+        std.text.from_utf8_slice(std.bytes.of_str(raw)[1..raw.len()]) catch {std.Malformed=>raw.clone()}
+    } else {raw.clone()}
+    let hint=m.hint.trim()
+    if name.is_empty() || name.len()>400 || !menu_plain(name) {d.info="Enter a short label.";menu_focus(mut d,0);return}
+    if !m.folder {
+        let space=for j in 0..word.len() {if word.byte(j)==32 {break true}} else {false}
+        if word.is_empty() || space || word.len()>400 || word.starts_with("/") || !menu_plain(word) {
+            d.info="Use one word, like /rules.";menu_focus(mut d,1);return
+        }
+        if hint.len()>1000 || !menu_plain(hint) {d.info="Use a shorter hint.";menu_focus(mut d,2);return}
+    }
+    let creating=m.editing==0
+    let node=m.nodes[if creating {m.page} else {m.editing}]
+    let pos=m.position
+    if !creating && node.name==name && node.word==word && node.hint==hint && node.slot+1==pos {
+        popup(mut d,114)
+        return
+    }
+    let key=d.key.clone()
+    let ticket=node.ticket.clone()
+    submit(mut d,if creating {128} else {129},key,"$pos\n$name\n$word\n$hint",ticket)
+}
+priv fn menu_item(m:GroupMenu,slot:i32) -> u64 {
+    for j in (m.page+1)..m.nodes.len() {
+        if m.nodes[j].parent==m.page && m.nodes[j].slot==slot {return j}
+    }
+    m.nodes.len()
+}
+pub fn group_menu_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if id==2 {dismiss(mut d);d.info="";return}
+    if d.waiting!=0 || d.shared {return}
+    if d.groupMenu.nodes.is_empty() {
+        if id==1334 {open_group_menu(mut d)}
+        else if id==69 {dismiss(mut d)}
+        return
+    }
+    let page=d.groupMenu.page
+    if d.box==116 {
+        if id==69 {
+            let target=d.groupMenu.active
+            popup(mut d,115)
+            menu_focus(mut d,target)
+        } else if id==1342 && d.groupMenu.editing!=0 {
+            let token=d.groupMenu.nodes[d.groupMenu.editing].ticket.clone()
+            let key=d.key.clone()
+            submit(mut d,130,key,"",token)
+        }
+        return
+    }
+    if d.box==115 {
+        if id==69 {popup(mut d,114)}
+        else if id==1341 && d.groupMenu.editing!=0 {popup(mut d,116)}
+        else if id==1340 {save_entry(mut d)}
+        else if id==1343 && d.groupMenu.position>1 {d.groupMenu.position-=1}
+        else if id==1344 && d.groupMenu.position<d.groupMenu.total {d.groupMenu.position+=1}
+        else if !d.groupMenu.folder {
+            if id>=1345 && id<=1347 {menu_focus(mut d,id-1345)}
+            else if id==1338 || id==1339 || id==3 {
+                let next=(d.groupMenu.active+(if id==1339 {2} else {1}))%3
+                menu_focus(mut d,next)
+            }
+        }
+        return
+    }
+    let node=d.groupMenu.nodes[page]
+    let count=node.children
+    if id==69 {
+        if page==0 {dismiss(mut d);return}
+        d.groupMenu.cursor=node.slot
+        d.groupMenu.page=node.parent
+        d.groupMenu.note=""
+    } else if id==1331 || id==1332 {
+        if d.groupMenu.nodes.len()>256 || node.depth>=6 || (id==1332 && node.depth>=5) {return}
+        start_entry(mut d,0,id==1332)
+    } else if id==1333 && page!=0 {start_entry(mut d,page,true)}
+    else if id==24 || id==25 || id==4 || id==1357 || id==1358 {
+        let up=id==24 || id==1357 || (id==4 && Win.wheel()>0)
+        let step:i32=if id==1357 || id==1358 {5} else {1}
+        d.groupMenu.cursor=larger(0,smaller(count-1,d.groupMenu.cursor+(if up {-step} else {step})))
+    } else if id==3 || (id>=1350 && id<1355) {
+        let slot=if id==3 {d.groupMenu.cursor} else {larger(0,d.groupMenu.cursor-4)+id-1350}
+        let index=menu_item(d.groupMenu,slot)
+        if index>=d.groupMenu.nodes.len() {return}
+        d.groupMenu.cursor=slot
+        if d.groupMenu.nodes[index].folder {
+            d.groupMenu.page=index
+            d.groupMenu.cursor=0
+            d.groupMenu.note=""
+        } else {start_entry(mut d,index,false)}
+    }
+}
+priv fn menu_link(t:Paint,x:i32,y:i32,width:i32,id:i32,title:str) needs { Win } {
+    if Win.hover()==id {Win.rect(x,y,width,32,7,t.field)}
+    mid(x,y+5,width,114,t.accent,title)
+    Win.hit(x,y,width,32,id)
+}
+priv fn menu_list(t:Paint,m:GroupMenu,x:i32,y:i32,w:i32,height:i32) needs { Win } {
+    let current=m.nodes[m.page]
+    let total=current.children
+    let first=larger(0,m.cursor-4)
+    let inside=m.page!=0
+    if inside {menu_link(t,x-6,y+72,57,69,"‹ Back")}
+    let a=if inside {x+58} else {x}
+    let room=x+w-a-(if total>5 {124} else {0})
+    if inside {menu_link(t,a,y+72,82,1333,"Edit menu")}
+    else if total>0 {label(a,y+77,room,14,t.soft,"Select to edit")}
+    if total>5 {
+        let pos=m.cursor+1
+        mid(x+w-120,y+76,54,13,t.soft,"$pos / $total")
+        menu_link(t,x+w-65,y+72,32,1357,"↑")
+        menu_link(t,x+w-31,y+72,32,1358,"↓")
+    }
+    if total==0 {
+        label(x,y+122,w,118,t.ink,"No commands yet")
+        label(x,y+161,w,215,t.soft,"Add shortcuts like /rules for members. Set up replies separately in Guard.")
+    }
+    for j in 0..5 {
+        let slot=first+j.to_i32()
+        if slot>=total {break}
+        let item=m.nodes[menu_item(m,slot)]
+        let top=y+108+49*j.to_i32()
+        let id=1350+j.to_i32()
+        if slot==m.cursor || Win.hover()==id {Win.rect(x-6,top,w+12,47,8,if Win.hover()==id {t.select} else {t.field})}
+        let word=item.word.clone()
+        let hint=item.hint.clone()
+        label(x+6,top+2,w-31,115,t.ink,item.name)
+        label(x+6,top+24,w-31,13,t.soft,if item.folder {"Submenu"} else if hint.is_empty() {"/$word"} else {"/$word $hint"})
+        label(x+w-15,top+7,15,120,t.soft,"›")
+        Win.hit(x-6,top,w+12,47,id)
+    }
+    if m.nodes.len()<=256 && current.depth<6 {
+        let half=(w-10)/2
+        action(t,x,y+height-61,if current.depth<5 {half} else {w},1331,"Add command",true)
+        if current.depth<5 {action(t,x+half+10,y+height-61,half,1332,"Add submenu",false)}
+    } else {label(x,y+height-55,w,214,t.soft,"Menu limit reached.")}
+}
+priv fn menu_field(t:Paint,m:GroupMenu,x:i32,y:i32,w:i32,n:i32,title:str,hint:str,value:str) needs { Win } {
+    label(x,y,w,114,t.body,title)
+    let active=m.active==n
+    if active {Win.rect(x-1,y+23,w+2,44,8,t.accent)}
+    Win.rect(x,y+24,w,42,8,t.field)
+    if value.is_empty() {label(x+12,y+33,w-24,16,t.soft,hint)}
+    else if !active {label(x+12,y+33,w-24,16,t.ink,value)}
+    if active {
+        Win.cue(std.bytes.of_str(hint),t.soft)
+        Win.field(x+12,y+33,w-24,t.field,t.ink,134+n)
+    }
+    Win.hit(x,y,w,66,1345+n)
+}
+priv fn menu_form(t:Paint,d:Desk,x:i32,y:i32,w:i32,height:i32) needs { Win } {
+    let m=d.groupMenu
+    menu_field(t,m,x,y+79,w,0,if m.folder {"Submenu name"} else {"Button label"},if m.folder {"Help"} else {"Group rules"},m.label)
+    if !m.folder {
+        menu_field(t,m,x,y+154,w,1,"Command","/rules",m.word)
+        menu_field(t,m,x,y+229,w,2,"Text to fill in (optional)","<topic>",m.hint)
+    }
+    let next=y+height-142
+    if m.total>1 {
+        let pos=m.position
+        let total=m.total
+        label(x,next+6,w-80,14,t.body,"Position  ·  $pos of $total")
+        if pos>1 {menu_link(t,x+w-72,next,32,1343,"↑")}
+        if pos<total {menu_link(t,x+w-32,next,32,1344,"↓")}
+    }
+    label(x,next+43,w,213,if d.info.is_empty() {t.soft} else {t.accent},
+        if !d.info.is_empty() {d.info} else if m.folder {"Use a submenu to group related shortcuts."} else {"Adds a shortcut. Set replies separately."})
+    let bottom=y+height-59
+    action(t,x,bottom,74,69,"Cancel",false)
+    if m.editing!=0 {menu_link(t,x+76,bottom+4,68,1341,"Remove")}
+    let width=if m.editing==0 {w-84} else {w-151}
+    action(t,x+w-width,bottom,width,1340,"Save for group",true)
+}
+pub fn group_menu_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let m=d.groupMenu
+    let width=smaller(w-28,438)
+    let len=width-42
+    let x=(w-width)/2+21
+    let loading=d.waiting!=0
+    let height:i32=if loading || m.nodes.is_empty() {222} else if d.box==114 {
+        let total=m.nodes[m.page].children
+        if total==0 {316} else {184+49*smaller(5,total)}
+    } else if d.box==116 {276} else if m.folder {298} else {448}
+    let y=(h-height)/2
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(x-21,y,width,height,14,t.bg)
+    Win.hit(x-21,y,width,height,99)
+    let title=if d.box==116 {if m.folder {"Remove submenu?"} else {"Remove command?"}}
+        else if d.box==115 {if m.folder {if m.editing==0 {"Add submenu"} else {"Edit submenu"}}
+            else if m.editing==0 {"Add command"} else {"Edit command"}}
+        else if m.page!=0 {m.nodes[m.page].name.clone()} else {"Group commands"}
+    label(x,y+12,len-29,119,t.ink,title)
+    button(t,x+len-25,y+9,2,14,false)
+    label(x,y+43,len-87,114,t.accent,m.name)
+    if d.box==114 && !m.nodes.is_empty() {mid(x+len-78,y+43,78,13,t.soft,m.note)}
+    Win.rect(x-21,y+70,width,1,0,t.line)
+    if loading {
+        Win.field(0,0,0,0,0,0)
+        mid(x,y+128,len,15,t.soft,if d.waiting==127 {"Loading commands…"} else {"Saving…"})
+    } else if m.nodes.is_empty() {
+        label(x,y+85,len,215,t.body,if d.info.is_empty() {m.note} else {d.info})
+        action(t,x,y+163,len,1334,"Check again",true)
+    } else if d.box==114 {menu_list(t,m,x,y,len,height)}
+    else if d.box==115 {menu_form(t,d,x,y,len,height)}
+    else {
+        let old=m.nodes[m.editing]
+        label(x,y+86,len,116,t.ink,old.name)
+        label(x,y+121,len,215,t.body,if old.folder && old.children>0 {"This removes the submenu and all its shortcuts for everyone."}
+            else {"This removes the shortcut for everyone. Bot replies stay the same."})
+        action(t,x,y+216,85,69,"Cancel",false)
+        action(t,x+95,y+216,len-95,1342,"Remove for group",true)
+    }
+}

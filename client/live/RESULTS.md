@@ -10,6 +10,10 @@ The native 7.1.7.0 core returned `agentUserId` as a decimal string. The generate
 
 ## Slash commands
 
+In `--people`, a disposable owner added `/rules` and a submenu with `/faq`, renamed and reordered the submenu, changed the argument hint and removed a temporary command. The editor refused a stale ticket and a two-word keyword. Enter on the deletion prompt left the submenu intact. Cancel restored the unsaved name, and closing the editor restored the chat draft. The role check in the view used a simulated lower permission. The worker loads the current owner and menu before each change.
+
+After the group permission tests, `--people-network` checked the menu from the second account’s own group record. It received the expected order, submenu name and `/faq <question>` hint. The owner then renamed the submenu while the member was connected. The second account read back the new name and the unchanged nested command from its own store.
+
 The `--people-network` fixture received `/schedule` in the profile of a second disposable account. Completing `/sch` inserted the full text and left the send queue idle. A separate native check created a group with a command and a submenu. Both the sparse profile and the full group preferences retained the labels, keywords and parameter hint.
 
 The picker test used a generated group snapshot. It checked the command count separately from posts, keyboard and pointer navigation, nested labels, an Arabic keyword, argument hints, dismissal, draft protection and removal of suggestions on the next empty menu. It also rejected two malformed entries containing line breaks. The picker reads up to 256 entries, including menus, through six levels of nesting. It inserts plain text for review even when the command needs no argument. These checks did not invoke a bot.

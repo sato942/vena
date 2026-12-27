@@ -41,6 +41,7 @@ Some links accept a first message. Leave it empty to connect without one. If the
 - Open **Members** in the group header or press **Ctrl U**. Search by name or select someone. The list opens beside the conversation on wide windows and over it on smaller ones. **Esc** closes the current panel.
 - As owner, open **Members → yourself → Group profile** to change the group picture, name, full name, short description, [welcome message](#descriptions) or suggested layout. Save one field at a time. Clear an optional text field to remove it. The layout suggestion applies to clients that support it. Vena keeps the same conversation layout.
 - **Members → yourself → Group permissions** lets an owner review link requests, share recent history and manage posting, timers, deletion, signing, reports, admin support, sessions and comments. Choose a setting and press **Save for group** to apply it. A role sets the minimum for that feature. Existing limits on posting still apply. Leave seconds blank to allow disappearing messages without a default timer or comments without a closing time.
+- **Members → yourself → Group commands** lets owners manage [shortcuts](#slash-commands) for members. Configure the bot’s replies separately.
 - With **Joining → Review requests** on, look at the top of **Members** for new requests. Check the starting role before approval. Choose **Observer** for read-only access.
 - Choose **Message** to request a private chat. Check which profile they’ll see and optionally add a first message. **Open chat** returns to an existing conversation. New requests need direct messages enabled for your group role.
 - For requests from another group member, review the group and sender before selecting **Accept chat**. Your [request settings](#personal-settings) can allow automatic acceptance.
@@ -147,6 +148,10 @@ When a different build is available on the server, stop and back up the service 
 Type **/** in the message box or choose **+ → Commands** in an empty draft. The list only appears when a group or contact offers commands. Type part of a command or its label to narrow the list. Use the arrow keys and **Enter**, or click a suggestion, to insert it.
 
 Review the text and replace any hints such as `<question>`. Press **Enter** again to send. **Esc** hides suggestions and keeps what you typed. A command is a normal message visible to the chat. A bot needs to be present and configured to answer it.
+
+As an owner, open **Members → yourself → Group commands**. Choose **Add command**, give it a label like **Group rules** and enter `/rules`. If the command needs an argument, add a hint like `<topic>`. **Tab** moves between fields. **Save for group** or **Ctrl+Enter** publishes that change.
+
+Use **Add submenu** to group related shortcuts. Open the submenu to add commands inside it. **Edit menu** lets you rename it, change its position or remove it. Removing a submenu removes all its shortcuts after confirmation. Previously sent messages and bot replies are unaffected.
 
 ### Chat details
 

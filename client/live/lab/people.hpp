@@ -102,7 +102,11 @@ FN int vena_sample(int count,int turn){
  if(count==0&&turn==38&&edit==paragraph){
     return SetWindowTextW(edit,std::wstring(9000,L'\u0645').c_str());
  }
- if(count==0&&turn==39&&edit==paragraph){
+ if(count==0&&turn==43&&focusMode>=134&&focusMode<=136){
+    SendMessageW(edit,WM_KEYDOWN,VK_TAB,1);
+    int command=queued;queued=0;return command;
+ }
+ if(count==0&&turn==39&&(edit==paragraph||(focusMode>=134&&focusMode<=136))){
     BYTE keys[256]={};
     if(!GetKeyboardState(keys))return 0;
     auto prior=keys[VK_CONTROL];keys[VK_CONTROL]=0x80;
@@ -301,6 +305,21 @@ static int checkMemberContact(int step){
     auto result=readValue(get(yyjson_doc_get_root(doc),"result"));
     yyjson_doc_free(doc);return result;
  };
+ if(step==27){
+    for(int j=0;j<100;++j){
+       auto label=value("/_members #1",[](J r){
+          auto info=get(get(r,"group"),"groupInfo");
+          auto items=get(get(info,"fullGroupPreferences"),"commands");
+          auto folder=yyjson_arr_get(items,0);
+          auto first=yyjson_arr_get(get(folder,"commands"),0);
+          if(field(first,"keyword")!="faq"||field(first,"params")!="<question>")return string{};
+          return field(folder,"label");
+       });
+       if(label=="Help desk")return 1;
+       Sleep(200);
+    }
+    return 0;
+ }
  if(step==26){
     auto contact=value("/_contacts 1",[](J r){
        size_t i,n;J c;
@@ -311,7 +330,14 @@ static int checkMemberContact(int step){
        return string{};
     });
     auto group=value("/_members #1",[](J r){
-       auto p=get(get(get(r,"group"),"groupInfo"),"groupProfile");
+       auto info=get(get(r,"group"),"groupInfo");
+       auto p=get(info,"groupProfile");
+       auto commands=get(get(info,"fullGroupPreferences"),"commands");
+       auto menu=yyjson_arr_get(commands,0);
+       auto command=yyjson_arr_get(get(menu,"commands"),0);
+       if(yyjson_arr_size(commands)!=2||field(menu,"label")!="Guides"||
+          field(command,"keyword")!="faq"||field(command,"params")!="<question>"||
+          field(yyjson_arr_get(commands,1),"keyword")!="rules")return string{};
        return field(p,"displayName")=="Workshop"?field(p,"image"):string{};
     });
     pictures::Bytes pixels;
@@ -441,7 +467,7 @@ FN int vena_peer(int step){
    if(peerRequest("/_start main=on")!="chatStarted")return 0;
    if(step==1)return !peerRequest("/connect "+sx::link).empty();
  }
- if(((step>=12&&step<=19)||step==26)&&peer)return checkMemberContact(step);
+ if(((step>=12&&step<=19)||step==26||step==27)&&peer)return checkMemberContact(step);
  if(step==9&&peer&&!lastInvitation.empty()){
     vena_put(lastInvitation.data(),lastInvitation.size());
     sx::eraseSecret(lastInvitation);return 1;

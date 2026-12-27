@@ -10,8 +10,12 @@ static bool displayable(const string& text,size_t limit){
     if(text.find(mark)!=string::npos)return false;
  return true;
 }
+constexpr int maxDepth=6,maxItems=256;
+static bool validWord(const string& word){
+ return displayable(word,400)&&word.find(' ')==string::npos&&word.front()!='/';
+}
 static void collect(Event& out,J items,const string& parent,int depth,int& remaining){
- if(depth>6||!yyjson_is_arr(items))return;
+ if(depth>maxDepth||!yyjson_is_arr(items))return;
  J item;size_t i,n;
  yyjson_arr_foreach(items,i,n,item){
     if(remaining<=0)return;
@@ -23,7 +27,7 @@ static void collect(Event& out,J items,const string& parent,int depth,int& remai
        collect(out,get(item,"commands"),parent+name+"  ›  ",depth+1,remaining);
     }else if(kind=="command"){
        auto word=field(item,"keyword"),params=field(item,"params");
-       if(!displayable(word,400)||word.find(' ')!=string::npos||word.front()=='/'||
+       if(!validWord(word)||
           (!params.empty()&&!displayable(params,1000)))continue;
        Row r;
        r.text[0]=parent+name;
@@ -44,7 +48,7 @@ static void append(Event& out,J ci){
  }
  if(!yyjson_arr_size(items))return;
  auto first=out.rows.size();
- int remaining=256;
+ int remaining=maxItems;
  collect(out,items,"",0,remaining);
  out.head.num[1]=int(out.rows.size()-first);
 }

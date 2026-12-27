@@ -316,6 +316,11 @@ FN void vena_cue(const char* s,size_t n,int color){
  }
 }
 static LRESULT CALLBACK textProc(HWND h,UINT msg,WPARAM a,LPARAM b){
+ if(focusMode>=134&&focusMode<=136){
+   if(msg==WM_KEYDOWN&&a==VK_TAB){queued=GetKeyState(VK_SHIFT)<0?1339:1338;return 0;}
+   if(msg==WM_KEYDOWN&&a==VK_RETURN&&GetKeyState(VK_CONTROL)<0){queued=1340;return 0;}
+   if(msg==WM_CHAR&&(a==9||a==10))return 0;
+ }
  if(h==paragraph){
    bool ctrl=GetKeyState(VK_CONTROL)<0;
    if(msg==WM_KEYDOWN&&a=='A'&&ctrl){SendMessage(h,EM_SETSEL,0,-1);return 0;}

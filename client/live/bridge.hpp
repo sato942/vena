@@ -241,6 +241,7 @@ static HistoryLookup lookup;
 #include "permissions.hpp"
 #include "account.hpp"
 #include "commands.hpp"
+#include "group_menu.hpp"
 static bool membersChanged=false;
 #include "migration.hpp"
 #ifdef VENA_CHANNEL_LAB
@@ -712,6 +713,7 @@ static bool handle(const Job& job){
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return editGroupProfile(job);
  if(op>=123&&op<=125)return pictureAction(job);
+ if(op>=127&&op<=130)return groupMenu::request(job);
  if(op==114||op==115)return permissions::request(job);
  if(op>=116&&op<=122)return channels::request(job);
  if(op==20){
