@@ -139,6 +139,11 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
     label(136,h-34,123,13,t.soft,if d.desktop {"SimpleX Desktop"} else if d.shared {"Shared test"} else {"Settings"})
     button(t,276,h-51,8,if d.light {12} else {11},false)
 }
+pub fn same_height(a:Letter,b:Letter) -> bool {
+    a.id==b.id && a.body==b.body && a.tile.is_empty()==b.tile.is_empty() &&
+    a.quote.is_empty()==b.quote.is_empty() &&
+    (a.hearts>0 || !a.reactions.is_empty())==(b.hearts>0 || !b.reactions.is_empty())
+}
 pub fn letter_height(p:Letter,w:i32) -> i32 needs { Win } {
     let ht:i32=46
     if !p.body.is_empty() {ht+=Win.text(0,0,w,216,-1,std.bytes.of_str(p.body))}
@@ -219,14 +224,34 @@ priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,sha
 pub fn bottom(r:Channel,h:i32) -> i32 {
     h-87-(if r.edit.is_empty() && r.reply.is_empty() {0} else {34})
 }
-pub fn limit(d:Desk,w:i32,view:i32,desired:i32) -> i32 needs { Win } {
-    let total:i32=28
-    let n=d.posts.len()
-    while n>0 && total<view+desired {
-        n-=1
-        total+=letter_height(d.posts[n],w)
+priv fn depth(d:Desk,n:u64) -> i32 {
+    if n==0 {0} else {d.depths[n-1]}
+}
+// Measure lazily, just far enough for the visible rows or the selected search hit.
+pub fn measure_history(mut d:Desk,w:i32,count:u64,reach:i32) -> i32 needs { Win } {
+    if w!=d.wrapWidth {d.depths.clear();d.wrapWidth=w}
+    let n=d.depths.len()
+    let total=depth(d,n)
+    while n<count && total<reach {
+        total+=letter_height(d.posts[d.posts.len()-1-n],w)
+        d.depths.push(total)
+        n+=1
     }
-    larger(0,smaller(desired,total-view))
+    depth(d,if count<n {count} else {n})
+}
+pub fn limit(mut d:Desk,w:i32,view:i32,desired:i32) -> i32 needs { Win } {
+    let count=d.posts.len()
+    let total=measure_history(mut d,w,count,view+desired)
+    larger(0,smaller(desired,total+28-view))
+}
+pub fn rows_below(d:Desk,offset:i32) -> u64 {
+    let low:u64=0
+    let high=d.depths.len()
+    while low<high {
+        let mid=low+(high-low)/2
+        if d.depths[mid]<=offset {low=mid+1} else {high=mid}
+    }
+    low
 }
 priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs { Win } {
     let x=left(width)
@@ -252,13 +277,15 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     Win.rect(x,57,w-x,1,0,t.line)
     let b=bottom(r,h)
     let can=r.access==0 && d.loaded==d.key
-    let offset=limit(d,tw,b-59,r.offset)
-    let y=b+offset
-    let n=d.posts.len()
+    let offset=r.offset
+    let skipped=rows_below(d,offset)
+    let y=b+offset-depth(d,skipped)
+    let n=d.posts.len()-skipped
     Win.clip(x,59,w-x,b-59)
-    while n>0 && y>59 {
+    while n>0 && skipped<d.depths.len() && y>59 {
         n-=1
-        let ht=letter_height(d.posts[n],tw)
+        let ht=d.depths[skipped]-depth(d,skipped)
+        skipped+=1
         y-=ht
         if y+ht>59 && y<b {letter(t,d.posts[n],n.to_i32(),x,y,tw,ht,b,can,d.shared)}
     }
@@ -347,13 +374,20 @@ priv fn home(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     }
     migration_link(t,center,y+280,false)
 }
-pub fn frame(d:Desk) needs { Win } {
+pub fn frame(mut d:Desk) needs { Win } {
     let w=Win.width()
     let h=Win.height()
     let t=palette(d.light)
     Win.begin(t.bg)
     if d.phase!=2 {intro(t,d,w,h);Win.end();return}
     let i=selected(d)
+    if i<d.rooms.len() && d.loaded==d.key {
+        let available=bottom(d.rooms[i],h)-59
+        let desired=d.rooms[i].offset
+        let width=content_width(d,w)
+        let bounded=limit(mut d,width,available,desired)
+        d.rooms[i].offset=bounded
+    }
     let active= !d.drawer && d.box==0 && !(d.panel && floating(w))
     if d.box!=61 && !has_field(d.box) && (!active || i==d.rooms.len() || d.rooms[i].access!=0 || d.loaded!=d.key) {Win.field(0,0,0,0,0,0)}
     if left(w)>0 {side(t,d,h)}

@@ -66,6 +66,9 @@ pub struct Desk {
     rooms:Vec<Channel>
     indices:Map<str,u64>=Map.new<str,u64>()
     posts:Vec<Letter>
+    // Cumulative pixel heights from the newest item up to the measured range.
+    depths:Vec<i32>=Vec.new<i32>()
+    wrapWidth:i32=0
     people:Vec<Peer>
     contacts:Vec<Peer>
     panel:bool=false
@@ -159,6 +162,7 @@ pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
         d.skipPeers=0
         d.loaded=""
         d.posts.clear()
+        d.depths.clear()
         d.seen=""
         d.older=false
         d.info=""
@@ -218,6 +222,28 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
         activate(mut d,key)
     }
 }
+// A rolling history can drop rows at the top as messages arrive. Anchor to
+// the previous last ID, then reuse only rows whose height inputs still match.
+priv fn restore_depths(d:Desk,fresh:Vec<Letter>,added:u64) -> Vec<i32> needs { Win } {
+    let measured:Vec<i32>=[]
+    let total:i32=0
+    for n in 0..fresh.len() {
+        if n>=added+d.depths.len() {break}
+        let j=fresh.len()-1-n
+        let ht:i32=0
+        if n>=added {
+            let prior=n-added
+            let i=d.posts.len()-1-prior
+            if same_height(d.posts[i],fresh[j]) {
+                ht=d.depths[prior]-(if prior==0 {0} else {d.depths[prior-1]})
+            }
+        }
+        if ht==0 {ht=letter_height(fresh[j],d.wrapWidth)}
+        total+=ht
+        measured.push(total)
+    }
+    measured
+}
 priv fn messages(mut d:Desk) needs { Chat,Win } {
     if read(mut d.buffer,0)!=d.key {return}
     let k=selected(d)
@@ -235,9 +261,8 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
         let key=d.key.clone()
         if command(mut d,13,key,unseen,"") {d.seen=unseen.clone()}
     }
-    d.posts.clear()
-    let after=false
-    let delta:i32=0
+    let fresh:Vec<Letter>=[]
+    let anchor:u64=0
     let w=content_width(d,Win.width())
     let valid=d.rooms[k].reply.is_empty() && d.rooms[k].edit.is_empty()
     for j in 0..Chat.rows().to_u64() {
@@ -247,12 +272,30 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
             tile:read(mut d.buffer,7),subtitle:read(mut d.buffer,8),card:Chat.number(5),
             side:Chat.number(0),edit:Chat.number(1)==1,remove:Chat.number(2)==1,hearts:Chat.number(3),reacted:Chat.number(4)==1}
         if p.card!=0 {p.link=p.body.clone();p.body=""}
-        if d.rooms[k].offset>0 && after {delta+=letter_height(p,w)}
-        if p.id==old {after=true}
+        if p.id==old {anchor=j+1}
         if p.side!=2 && (p.id==d.rooms[k].reply || p.id==d.rooms[k].edit) {valid=true}
-        d.posts.push(move p)
+        fresh.push(move p)
     }
-    d.rooms[k].offset+=delta
+    if d.rooms[k].offset>0 && anchor>0 {
+        let added=fresh.len()-anchor
+        if d.wrapWidth==w && !d.depths.is_empty() {
+            let measured=restore_depths(d,fresh,added)
+            // Keep the visible row in place if an edit or a reaction below
+            // the viewport changed its height while new messages arrived.
+            let below=rows_below(d,d.rooms[k].offset)
+            if below<d.depths.len() && below+added<measured.len() &&
+                d.posts[d.posts.len()-1-below].id==fresh[anchor-1-below].id {
+                d.rooms[k].offset=larger(0,d.rooms[k].offset+measured[below+added]-d.depths[below])
+            } else if added>0 {d.rooms[k].offset+=measured[added-1]}
+            d.depths=move measured
+        } else {
+            d.depths.clear()
+            for j in anchor..fresh.len() {d.rooms[k].offset+=letter_height(fresh[j],w)}
+        }
+    } else {
+        d.depths.clear()
+    }
+    d.posts=move fresh
     if !valid {
         d.rooms[k].reply=""
         d.rooms[k].quote=""

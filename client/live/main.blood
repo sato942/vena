@@ -23,9 +23,9 @@ priv fn search_pick(mut d:Desk,pos:i32) needs { Win,Chat } {
     } else {
         let i=selected(d)
         if idx>=d.posts.len() || i>=d.rooms.len() {return}
-        let total:i32=0
         let w=content_width(d,Win.width())
-        for j in (idx+1)..d.posts.len() {total+=letter_height(d.posts[j],w)}
+        let count=d.posts.len()-idx-1
+        let total=measure_history(mut d,w,count,1000000000)
         d.rooms[i].offset=larger(0,total-Win.height()/3)
         dismiss(mut d)
     }
@@ -97,7 +97,9 @@ priv fn scroll(mut d:Desk,i:u64) needs { Win,Chat } {
         d.first=smaller(max,larger(0,d.first+(if delta>0 {-2} else {2})))
     } else if i<d.rooms.len() {
         let b=bottom(d.rooms[i],h)
-        let offset=limit(d,content_width(d,w),b-59,larger(0,d.rooms[i].offset+delta))
+        let width=content_width(d,w)
+        let desired=larger(0,d.rooms[i].offset+delta)
+        let offset=limit(mut d,width,b-59,desired)
         d.rooms[i].offset=offset
         if offset==0 && d.rooms[i].unread>0 {let _=command(mut d,9,"","","")}
     }
@@ -251,12 +253,12 @@ pub fn main() -> u8 {
     provide { Win,Chat } {
         if Win.open()==0 {return 1}
         let d=Desk {rooms:[],posts:[],people:[],contacts:[],buffer:Vec.filled(16384,0)}
-        frame(d)
+        frame(mut d)
         Chat.start()
         let id=Win.next()
         while id!=0 {
             dispatch(mut d,id)
-            frame(d)
+            frame(mut d)
             id=Win.next()
         }
         Chat.finish()

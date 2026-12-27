@@ -26,6 +26,18 @@ The Windows `--guard-network` lab connected two disposable profiles using real S
 
 `test_room_access.py` also covers a temporary HTTPS server with a Python client, role changes, expiry, restricted routes, pagination and stale confirmations. Live removal uses a mocked moderator in that test. Remote Windows pairing and a real Live removal through the room inbox remain unverified.
 
+## Scrolling through older messages
+
+Windows x64, Blood 0.0.23 release, 1380 × 894 offscreen. The same synthetic conversations were rendered with `0bb38ce` and with cumulative row heights plus binary search. Each run measured 100 wheel events after one warm-up near the oldest loaded post. The timings include input dispatch, Blood layout and Direct2D drawing. They exclude initial history load, core work, visible presentation and screen refresh.
+
+| Messages | Median before | Median after | 95th percentile before | 95th percentile after |
+| ---: | ---: | ---: | ---: | ---: |
+| 70 | 0.9050 ms | 0.7726 ms | 1.0087 ms | 0.9828 ms |
+| 350 | 3.8555 ms | 0.7944 ms | 4.3355 ms | 0.9869 ms |
+| 700 | 13.7844 ms | 0.7746 ms | 14.7178 ms | 0.8585 ms |
+
+All 15 offscreen PNGs matched byte for byte between builds, at five scroll positions for each history size. The comparison was a one-time check. To repeat the timing workload on the current source, run `python -B lab/move.py PATH_TO_CORE PATH_TO_YYJSON PATH_TO_MINIZ --scroll-bench` from `client/live`. It opens no store. It also checks the visible row and pixel offset after a rolling update, cached heights against fresh measurements and reflow at another width.
+
 ## Chat list refresh
 
 Windows x64, Blood 0.0.23 release build. The disposable Windows lab delivers the same rotating snapshots to the live client's list handler, with one warm-up and 60 measured refreshes per size. Each turn checks that the draft, reply and scroll position stay with the same chat. The first run used the linear search in `51ee3df`. The second reused a key-to-row index throughout the session.

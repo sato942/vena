@@ -25,7 +25,7 @@ live = scripts.parent
 base = live.parent
 guard = sys.argv[-1] == "--guard-network"
 files = sys.argv[-1] == "--files-network"
-people = guard or files or sys.argv[-1] in ("--people", "--people-network", "--list-bench")
+people = guard or files or sys.argv[-1] in ("--people", "--people-network", "--list-bench", "--scroll-bench")
 if len(sys.argv) != 4 + int(people):
     raise SystemExit("Expected path to libs, yyjson and miniz")
 libs, yyjson, miniz = [pathlib.Path(s).resolve() for s in sys.argv[1:4]]
@@ -125,10 +125,10 @@ def build(root):
 
 def test_people(root):
     fixture = root / "fixture"
-    if sys.argv[-1] == "--list-bench":
-        subprocess.run([str(fixture / "test.exe"), "--list-bench"], cwd=fixture,
+    if sys.argv[-1] in ("--list-bench", "--scroll-bench"):
+        subprocess.run([str(fixture / "test.exe"), sys.argv[-1]], cwd=fixture,
                        creationflags=subprocess.CREATE_NO_WINDOW, timeout=120, check=True)
-        print((fixture / "list.csv").read_text(encoding="ascii"))
+        print((fixture / (sys.argv[-1][2:].split("-")[0] + ".csv")).read_text(encoding="ascii"))
         return
     cases = [("wide", []), ("small", ["--narrow", "--light"])]
     if sys.argv[-1] == "--people-network":

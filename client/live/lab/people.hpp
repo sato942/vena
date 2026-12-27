@@ -9,6 +9,34 @@ static void* peer=nullptr;
 FN int vena_sample(int count,int turn){
  static double started;
  static std::vector<double> samples;
+ static const bool scroll=arg(L"--scroll-bench");
+ if(scroll){
+    if(count==0)return 2;
+    if(count>0&&turn<0){
+       sx::Event e{4};e.head.text[0]="#1";e.head.text[2]="member";e.rows.reserve(count);
+       int shift=-turn-1;
+       for(int j=shift;j<count+shift;j++){
+          sx::Row r;r.text[0]=std::to_string(j+1);r.text[1]=(j%2?"Rowan":"Linden");r.text[2]="12:34";
+          r.text[3]="Studio entry "+std::to_string(j+1)+"   The workshop starts at noon. Please bring your notes and a sketchbook.";
+          if(j%7==0)r.text[4]="Does anyone have the schedule?";
+          if(j%5==0)r.num[3]=2;
+          if(shift&&j==count-2)r.text[3]=std::string(350,'R')+" edited";
+          e.rows.push_back(std::move(r));
+       }
+       sx::publish(std::move(e));return 1;
+    }
+    if(count>0){mouseX=470;mouseY=320;wheel=turn%20<10?-38:38;started=now();return 1;}
+    auto elapsed=now()-started;
+    if(turn>0)samples.push_back(elapsed);
+    if(turn==100){
+       std::sort(samples.begin(),samples.end());
+       FILE* f=_wfopen(L"scroll.csv",L"a");if(!f)return 0;
+       if(count==-70)fprintf(f,"messages,median_ms,p95_ms,worst_ms\n");
+       fprintf(f,"%d,%.4f,%.4f,%.4f\n",-count,samples[49],samples[94],samples.back());
+       fclose(f);samples.clear();
+    }
+    return 1;
+ }
  if(!arg(L"--list-bench"))return 0;
  if(count==0)return 1;
  if(count>0){

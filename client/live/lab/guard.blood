@@ -8,7 +8,7 @@ priv fn settle(mut d:Desk) needs { Win,Chat,Lab } {
         drain(mut d)
         if d.phase!=0 && d.waiting==0 && !d.guard.busy {break}
     }
-    frame(d)
+    frame(mut d)
 }
 priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     settle(mut d)
@@ -18,7 +18,7 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     settle(mut d)
     if d.phase!=2 || d.profile!="Linden" || !d.rooms.is_empty() {return 3}
     dispatch(mut d,21)
-    frame(d)
+    frame(mut d)
     if Lab.step(5)!=1 {return 4}
     dispatch(mut d,3)
     settle(mut d)
@@ -36,7 +36,7 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         drain(mut d)
         if d.loaded==d.key {break}
     }
-    frame(d)
+    frame(mut d)
     put("Keep my draft")
     if Win.click(66,0)!=66 {return 7}
     dispatch(mut d,66)
@@ -54,7 +54,7 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.guard.rows[0].body!="Review this sample" || !d.guard.rows[0].keep || d.guard.rows[0].remove {return 13}
     let _=Lab.step(83)
     dispatch(mut d,8)
-    frame(d)
+    frame(mut d)
     let _=Lab.step(84)
     dispatch(mut d,803)
     dispatch(mut d,3)
@@ -63,7 +63,7 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     settle(mut d)
     if d.box!=60 || !d.guard.rows.is_empty() || d.guard.note!="Kept" {return 15}
     dispatch(mut d,2)
-    frame(d)
+    frame(mut d)
     if input()!="Keep my draft" {return 16}
     dispatch(mut d,66)
     settle(mut d)
@@ -73,7 +73,7 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     settle(mut d)
     if d.box!=61 || d.guard.note!="Disconnected." {return 18}
     dispatch(mut d,2)
-    frame(d)
+    frame(mut d)
     if input()!="Keep my draft" {return 19}
     0
 }

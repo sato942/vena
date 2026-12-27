@@ -8,7 +8,7 @@ priv fn settle(mut d:Desk) needs { Win,Chat,Lab } {
         drain(mut d)
         if d.phase!=0 && d.waiting==0 {break}
     }
-    frame(d)
+    frame(mut d)
 }
 priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     settle(mut d)
@@ -17,7 +17,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if !again {
         if d.phase!=1 || d.box!=0 {return 2}
         dispatch(mut d,26)
-        frame(d)
+        frame(mut d)
         let _=Lab.step(19)
         put("simplex:/invitation#invalid")
         dispatch(mut d,3)
@@ -25,7 +25,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.box!=19 || d.transferText.is_empty() {return 3}
         if Lab.step(1)!=1 {return 4}
         dispatch(mut d,3)
-        frame(d)
+        frame(mut d)
         settle(mut d)
         if d.box!=21 {let _=Lab.step(40);return 5}
         let _=Lab.step(21)

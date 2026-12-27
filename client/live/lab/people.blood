@@ -23,13 +23,62 @@ priv fn bench_list(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     0
 }
+priv fn bench_scroll(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    d.phase=2
+    d.profile="Elm"
+    d.key="#1"
+    d.loaded="#1"
+    d.indices.insert("#1",0)
+    d.rooms.push(Channel {key:"#1",name:"Workshop",role:"member",access:0,unread:0,manage:false})
+    for pass in 0..3 {
+        let count:i32=match pass {0=>70,1=>350,_=>700}
+        d.rooms[0].offset=0
+        if Lab.sample(count,-1)==0 {return 126}
+        drain(mut d)
+        if d.posts.len()!=count.to_u64() {return 127}
+        let width=content_width(d,Win.width())
+        let available=bottom(d.rooms[0],Win.height())-59
+        let first=limit(mut d,width,available,1000000)
+        d.rooms[0].offset=first
+        if d.rooms[0].offset<2000 {return 128}
+        let start=d.rooms[0].offset
+        for turn in 0..101 {
+            let _=Lab.sample(count,turn.to_i32())
+            dispatch(mut d,4)
+            frame(mut d)
+            if Lab.sample(-count,turn.to_i32())==0 {return 129}
+            if turn==10 && d.rooms[0].offset!=start-342 {return 130}
+        }
+        if d.rooms[0].offset!=start-38 {return 131}
+        // Drop the oldest row, change an earlier row and add one message.
+        d.rooms[0].offset-=360
+        let before=d.rooms[0].offset
+        let below=rows_below(d,before)
+        let top=d.depths[below]-before
+        let visible=d.posts[d.posts.len()-1-below].id.clone()
+        let _=Lab.sample(count,-2)
+        drain(mut d)
+        frame(mut d)
+        let after=rows_below(d,d.rooms[0].offset)
+        if after!=below+1 || d.posts[d.posts.len()-1-after].id!=visible || d.depths[after]-d.rooms[0].offset!=top {return 132}
+        let sum:i32=0
+        for i in 0..d.depths.len() {
+            sum+=letter_height(d.posts[d.posts.len()-1-i],width)
+            if sum!=d.depths[i] {return 133}
+        }
+        let narrow=limit(mut d,270,available,1000000)
+        let wide=limit(mut d,width,available,1000000)
+        if narrow<=wide || wide!=sum+28-available {return 134}
+    }
+    0
+}
 priv fn wait_update(mut d:Desk) needs { Win,Chat,Lab } {
     for i in 0..1500 {
         let _=Lab.step(0)
         drain(mut d)
         if d.phase!=0 && d.waiting==0 && d.hosting.busy==0 {break}
     }
-    frame(d)
+    frame(mut d)
 }
 priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     // These profiles and their address are destroyed with the lab.
@@ -59,7 +108,7 @@ priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,2)
     put("Still writing")
     dispatch(mut d,79)
-    frame(d)
+    frame(mut d)
     if d.box!=84 || Win.click(922,0)!=922 || Win.click(923,0)==923 {return 113}
     dispatch(mut d,922)
     wait_update(mut d)
@@ -87,7 +136,7 @@ priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         for i in 0..d.posts.len() {
             if d.posts[i].card==1 && d.posts[i].tile=="Elm" {
                 dispatch(mut d,25)
-                frame(d)
+                frame(mut d)
                 let _=Lab.step(114)
                 dispatch(mut d,60000+i.to_i32())
                 if d.box!=11 || d.field.is_empty() || d.waiting!=0 {return 121}
@@ -111,7 +160,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.box!=40 || d.settings.name!="Rowan" {return 45}
     let _=Lab.step(65)
     dispatch(mut d,74)
-    frame(d)
+    frame(mut d)
     let _=Lab.step(90)
     put("operator@lab.invalid -p 22")
     dispatch(mut d,3)
@@ -123,19 +172,19 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.box!=71 || d.hosting.smp.status!="Listening" || d.hosting.guard.status!="Responding" {return 91}
     let _=Lab.step(91)
     dispatch(mut d,903)
-    frame(d)
+    frame(mut d)
     let _=Lab.step(92)
     dispatch(mut d,911)
-    frame(d)
+    frame(mut d)
     let _=Lab.step(93)
     dispatch(mut d,69)
     dispatch(mut d,69)
     dispatch(mut d,904)
-    frame(d)
+    frame(mut d)
     if d.box!=73 {return 92}
     put("files.example.org")
     dispatch(mut d,1)
-    frame(d)
+    frame(mut d)
     let _=Lab.step(94)
     dispatch(mut d,906)
     wait_update(mut d)
@@ -191,7 +240,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.box!=42 || d.settings.policy!=-1 || !d.settings.address.is_empty() {return 51}
     dispatch(mut d,82)
-    frame(d)
+    frame(mut d)
     let _=Lab.step(66)
     if Lab.peer(0)==1 {
         dispatch(mut d,73)
@@ -229,10 +278,10 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.loaded=="#1" {break}
     }
     if d.loaded!="#1" {return 4}
-    frame(d)
+    frame(mut d)
     put("A caption")
     dispatch(mut d,79)
-    frame(d)
+    frame(mut d)
     if d.box!=84 || Win.click(78,0)!=78 {return 105}
     let _=Lab.step(110)
     dispatch(mut d,922)
@@ -247,12 +296,12 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     // a public group or publishing any link. Restore the real snapshot next.
     d.rooms.push(Channel {key:"#99",name:"Public workshop",role:"member",access:0,unread:0,manage:false,shareable:true})
     dispatch(mut d,79)
-    frame(d)
+    frame(mut d)
     if Win.click(923,0)!=923 {return 108}
     dispatch(mut d,923)
     put("shop")
     dispatch(mut d,1)
-    frame(d)
+    frame(mut d)
     let _=Lab.step(112)
     if d.box!=85 || Win.click(930,0)!=930 || Win.click(931,0)==931 {return 109}
     dispatch(mut d,2)
@@ -290,7 +339,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.detail.moderate {return 62}
     dispatch(mut d,710)
     if d.detail.page!=7 || d.detail.rows[7].text!="First version" {return 63}
-    frame(d)
+    frame(mut d)
     let _=Lab.step(67)
     dispatch(mut d,711)
     dispatch(mut d,712)
@@ -313,17 +362,17 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.rosterReady {break}
     }
     if d.people.len()!=1 || d.people[0].access!=6 || d.power!=6 {return 5}
-    frame(d)
+    frame(mut d)
     let _=Lab.step(61)
     dispatch(mut d,39)
     put("elm")
     dispatch(mut d,3)
-    frame(d)
+    frame(mut d)
     if d.box!=26 || d.person!="Elm" {return 6}
     dispatch(mut d,46)
     dispatch(mut d,3)
     if d.waiting!=0 || d.box!=28 {return 7}
-    frame(d)
+    frame(mut d)
     let _=Lab.step(62)
     dispatch(mut d,2)
     dispatch(mut d,2000000)
@@ -340,7 +389,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     if d.rooms[selected(d)].name!="Workshop" {return 27}
     dispatch(mut d,7)
-    frame(d)
+    frame(mut d)
     if input()!="Save this draft" {return 8}
     if Lab.peer(0)==1 {
         dispatch(mut d,17)
@@ -428,7 +477,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.info!="Moderation sent." {return 73}
         dispatch(mut d,2000001)
         dispatch(mut d,41)
-        frame(d)
+        frame(mut d)
         let _=Lab.step(63)
         dispatch(mut d,56)
         put("no")
@@ -485,8 +534,9 @@ pub fn main() -> u8 {
     provide { Win,Chat,Lab } {
         if Win.open()==0 {return 1}
         let d=Desk {rooms:[],posts:[],people:[],contacts:[],buffer:Vec.filled(16384,0)}
-        if Lab.sample(0,0)==1 {
-            let result=bench_list(mut d)
+        let mode=Lab.sample(0,0)
+        if mode>0 {
+            let result=if mode==1 {bench_list(mut d)} else {bench_scroll(mut d)}
             let _=Win.close()
             return result
         }
