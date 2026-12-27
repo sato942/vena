@@ -172,7 +172,7 @@ static bool init(){
 struct Answer {
  yyjson_doc* doc=nullptr;
  J result=nullptr;
- string tag,error;
+ string tag,error,storeError;
  explicit Answer(const string& cmd){
 #ifdef VENA_SHARED
     auto text=request(cmd);
@@ -184,6 +184,7 @@ struct Answer {
     if(doc){
       auto root=yyjson_doc_get_root(doc);
       result=get(root,"result");tag=type(result);error=type(get(get(root,"error"),"errorType"));
+      storeError=type(get(get(root,"error"),"storeError"));
     }
  }
  ~Answer(){yyjson_doc_free(doc);}
@@ -192,23 +193,28 @@ struct Answer {
 static string user,selected;
 static int history=70;
 #ifndef VENA_SHARED
+#include "people.hpp"
+static bool membersChanged=false;
 #include "migration.hpp"
 static void pump(){
  while(!stopping){
     char* reply=receive(controller,350000);
     if(!reply){notice(6,"Message reader stopped. Restart Vena.");return;}
-    bool refresh=false;
+    bool refresh=false,membership=false;
     if(reply[0]){
        auto doc=yyjson_read(reply,strlen(reply),0);
        auto ev=doc?get(yyjson_doc_get_root(doc),"event"):nullptr;
        if(doc&&!ev)ev=get(yyjson_doc_get_root(doc),"result");
        auto tag=type(ev);
+       membership=tag.find("Member")!=string::npos || tag.find("member")!=string::npos ||
+                  tag=="groupUpdated" || tag=="groupDeleted" || tag=="joinedGroup";
        refresh=tag!="hostConnected" && tag!="hostDisconnected" && tag!="connectionsDiff" && tag!="serverConnected" && tag!="serverDisconnected";
        yyjson_doc_free(doc);
     }
     releaseResult(reply);
     if(refresh){
-      std::lock_guard<std::mutex> guard(lock);changed=true;cv.notify_one();
+      std::lock_guard<std::mutex> guard(lock);changed=true;
+      membersChanged|=membership;cv.notify_one();
     }
  }
 }
@@ -359,6 +365,15 @@ static bool handle(const Job& job){
  if(op==12)return false;
  if(op!=3&&op!=5&&op!=9&&op!=14)return reject("Use SimpleX Desktop for this action.");
 #else
+ if(op>=16&&op<=19)return peopleAction(job);
+ if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
+ if(op==24)return renameRoom(job);
+ if(op==20){
+    if(selected!=ref||ref.size()<2||ref[0]!='?'||!digits(ref.substr(1)))return reject("Select a contact request.");
+    Answer r("/_reject "+ref.substr(1));
+    if(r.tag!="contactRequestRejected")return reject("Request unavailable. Refresh to check.");
+    return success("Request declined.");
+ }
  if(op==12){
     const wstring path=folder+L"\\light";
     if(body=="1"){
@@ -369,7 +384,11 @@ static bool handle(const Job& job){
  }
 #endif
  if(op==3){
-    if(!ref.empty()&&!target(ref))return reject("Select a chat.");
+    bool request=ref.size()>1&&ref[0]=='?'&&digits(ref.substr(1));
+    if(!ref.empty()&&!target(ref)&&!request)return reject("Select a chat.");
+#ifndef VENA_SHARED
+    if(ref!=selected)clearPeople();
+#endif
     if(ref!=selected)history=70;
     selected=ref;
     if(!view())return reject("History unavailable. Refresh to retry.");
@@ -402,7 +421,7 @@ static bool handle(const Job& job){
     bool request=ref.size()>1&&ref[0]=='?'&&digits(ref.substr(1));
     if(!request&&(!target(ref)||ref[0]!='#'))return reject("This invitation is no longer available.");
     Answer join(request?"/_accept "+ref.substr(1):"/_join "+ref);
-    if(join.tag.empty())return reject("Could not accept. Refresh this chat.");
+    if(join.tag!=(request?"acceptingContactRequest":"userAcceptedGroupSent"))return reject("Could not accept. Refresh this chat.");
     return success("Accepted. Connecting…");
  }
  if(!target(ref))return reject("Chat unavailable.");
@@ -411,18 +430,6 @@ static bool handle(const Job& job){
     Answer read("/_read chat items "+ref+" "+body);
     if(read.tag=="itemsReadForChat")chats();
     return false;
- }
- if(op==11&&ref[0]=='#'){
-    Answer old("/_get link "+ref);
-    std::unique_ptr<Answer> created;
-    J obj=old.result;
-    if(old.tag!="groupLink"){
-       created.reset(new Answer("/_create link "+ref+" member"));obj=created->result;
-    }
-    J inv=get(get(obj,"groupLink"),"connLinkContact");
-    auto addr=field(inv,"connShortLink");if(addr.empty())addr=field(inv,"connFullLink");
-    if(addr.empty())return reject("Group link unavailable. Check your role.");
-    notice(7,addr,op,ref);return true;
  }
  if(!id.empty()&&!digits(id))return reject("Message unavailable.");
  if(op==5||op==7){
@@ -501,7 +508,7 @@ static void run(){
 #endif
     auto last=GetTickCount64();
     for(;;){
-       Job job{};bool refresh=false;
+       Job job{};bool refresh=false,refreshPeople=false;
        {
           std::unique_lock<std::mutex> l(lock);
           cv.wait(l,[]{return stopping||changed||!jobs.empty();});
@@ -511,8 +518,14 @@ static void run(){
             cv.wait_for(l,std::chrono::milliseconds(interval-elapsed),[]{return stopping||!jobs.empty();});
           if(!jobs.empty()){job=std::move(jobs.front());jobs.pop_front();}
           refresh=changed;changed=false;
+#ifndef VENA_SHARED
+          refreshPeople=membersChanged;membersChanged=false;
+#endif
        }
        if(job.op)refresh=handle(job)||refresh;
+#ifndef VENA_SHARED
+       if((refreshPeople||job.op==9)&&!roster.ref.empty()&&!stopping)listPeople(selected);
+#endif
        if(refresh&&!stopping){
           bool ok=view();ok=chats()&&ok;
           if(!ok)notice(6,"Refresh failed. Check this conversation.");

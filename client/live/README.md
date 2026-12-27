@@ -25,7 +25,15 @@ Never share the link or passphrase. Clear the link from clipboard history. If yo
 3. Choose **Create invitation**, then **Copy link**. Send it privately to one person using a channel you trust. To talk to your own phone, open the link there in SimpleX. The conversation appears when the connection completes.
 4. Already have an invitation, address or group link? Choose **Use a link**, paste it and select **Connect**. Connecting shares the name you chose. Some groups require approval.
 
-Use **+** for another conversation or to create a group. A group invitation received through a contact appears as a separate chat. Select it and choose **Join group**. Administrators can use **Invite** to get a group link. Share it carefully. People with the link may be able to join without approval.
+Use **+** for another conversation or to create a group. Contact requests offer **Accept contact** and **Decline**. A group invitation appears as a separate chat. Select it and choose **Join group**.
+
+## Group controls
+
+- Open **Members** in the group header or press **Ctrl U**. Search by name or select someone. The list opens beside the conversation on wide windows and over it on smaller ones. **Esc** closes the current panel.
+- Select yourself to leave a group. Owners can also rename it. Select another member for the actions your role allows. Blocking affects the whole group. Removing someone keeps their existing messages. Granting ownership requires typing **OWNER**.
+- Administrators can use **Invite → Invite a contact** or **Invite → Group link**. Checking for a link makes no changes. Choose a role to create one. A role change applies to future joins through that link. Revoking a link leaves current members in place.
+
+These actions use your personal SimpleX identity. Guard's Preview setting applies only to the bot. In shared mode, manage the group in SimpleX Desktop.
 
 ## Conversations
 
@@ -63,3 +71,5 @@ $env:BLOOD_CC = (Get-Command clang.exe).Source
 ```
 
 The personal client is AGPL-3.0-only. The local build includes the Vena sources, SimpleX core binaries, yyjson, miniz and their notices. This is a private evaluation build. Review corresponding upstream source and redistribution requirements before any public release.
+
+From this directory, run `python -B lab/move.py PATH_TO_CORE PATH_TO_YYJSON PATH_TO_MINIZ --people` to build a separate, hidden test client. It uses a fresh disposable store and checks both themes, finding yourself, preserving a draft, renaming a group, refusing an outdated confirmation and leaving. Replace `--people` with `--people-network` to also exercise links, an invitation between two disposable profiles, role changes, blocking, unblocking and removal. That option makes real relay connections. Omitting the flag runs the separate [migration test](MIGRATION.md).

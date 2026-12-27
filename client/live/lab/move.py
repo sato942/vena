@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Real XFTP transfer between synthetic profiles. Never accept a user link or path to a store."""
+"""Disposable Vena membership and XFTP checks. Never accept a user link or path to a store."""
 
 import ctypes as c
 import hashlib
@@ -23,9 +23,10 @@ if __name__ != "__main__":
 scripts = pathlib.Path(__file__).resolve().parent
 live = scripts.parent
 base = live.parent
-if len(sys.argv) != 4:
+people = sys.argv[-1] in ("--people", "--people-network")
+if len(sys.argv) != 4 + int(people):
     raise SystemExit("Expected path to libs, yyjson and miniz")
-libs, yyjson, miniz = [pathlib.Path(s).resolve() for s in sys.argv[1:]]
+libs, yyjson, miniz = [pathlib.Path(s).resolve() for s in sys.argv[1:4]]
 desktop = pathlib.Path(os.environ["ProgramFiles"]) / "SimpleX" / "app" / "resources"
 
 
@@ -34,14 +35,15 @@ def require(path, expected):
         raise RuntimeError("Check installed Desktop or test dependency version")
 
 
-require(
-    desktop / "libsimplex.dll",
-    "AEBF3D15193FE1974C7F3A3265D01B4CB63E9D0F8FBCE32500AA601FFDF44092",
-)
-require(
-    desktop / "libcrypto-3-x64.dll",
-    "B4FF21EA42B217D201071C12594F832F9C3AD13CA1EF22BC0A993709F06372C3",
-)
+if not people:
+    require(
+        desktop / "libsimplex.dll",
+        "AEBF3D15193FE1974C7F3A3265D01B4CB63E9D0F8FBCE32500AA601FFDF44092",
+    )
+    require(
+        desktop / "libcrypto-3-x64.dll",
+        "B4FF21EA42B217D201071C12594F832F9C3AD13CA1EF22BC0A993709F06372C3",
+    )
 require(
     libs / "libsimplex.dll",
     "9D5D1C324828518D6C7AA9A750DB0C92AF527FC7F1BC36F5360BE727B8CC6789",
@@ -62,6 +64,8 @@ def build(root):
             (
                 "bridge.hpp",
                 "migration.hpp",
+                "people.hpp",
+                "people.blood",
                 "package.blood",
                 "session.blood",
                 "view.blood",
@@ -88,21 +92,49 @@ def build(root):
         "main.blood",
         code(live / "main.blood").split("pub fn main()")[0]
         + "\n"
-        + code(scripts / "driver.blood"),
+        + code(scripts / ("people.blood" if people else "driver.blood")),
     )
     cpp = code(base / "window.cpp")
     assert "headless=false;" in cpp
-    cpp = (
-        cpp.replace("headless=false;", "headless=true;")
-        .replace('420:arg(L"--compact")?950:1380', '345:arg(L"--compact")?950:850')
-        .replace("820:894;", "490:630;")
-    )
-    save("window.cpp", cpp + "\n" + code(scripts / "driver.hpp"))
+    cpp = cpp.replace("headless=false;", "headless=true;")
+    if not people:
+        cpp = cpp.replace('420:arg(L"--compact")?950:1380', '345:arg(L"--compact")?950:850')
+        cpp = cpp.replace("820:894;", "490:630;")
+    save("window.cpp", cpp + "\n" + code(scripts / "driver.hpp")
+         + ("\n" + code(scripts / "people.hpp") if people else ""))
     subprocess.run(
         ["blood", "build", "--release", "-o", str(fixture / "test.exe")],
         cwd=fixture,
         check=True,
     )
+
+
+def test_people(root):
+    fixture = root / "fixture"
+    cases = [("wide", []), ("small", ["--narrow", "--light"])]
+    if sys.argv[-1] == "--people-network":
+        cases.append(("network", ["--network"]))
+    for name, flags in cases:
+        lab = root / name
+        lab.mkdir()
+        shutil.copyfile(fixture / "test.exe", lab / "test.exe")
+        shutil.copytree(fixture / "core", lab / "core")
+        p = subprocess.run(
+            [str(lab / "test.exe"), *flags], cwd=lab, timeout=205,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        print("Members", name, p.returncode, flush=True)
+        if p.returncode:
+            raise RuntimeError("Members " + name + " failed")
+
+
+if people:
+    with tempfile.TemporaryDirectory(prefix="VenaMembers-") as workspace:
+        root = pathlib.Path(workspace)
+        build(root)
+        test_people(root)
+    raise SystemExit(0)
 
 
 dll = c.CDLL(str(desktop / "libsimplex.dll"), winmode=0x900)

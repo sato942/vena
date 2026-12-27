@@ -50,6 +50,16 @@ pub struct Desk {
     phase:i32=0
     rooms:Vec<Channel>
     posts:Vec<Letter>
+    people:Vec<Peer>
+    contacts:Vec<Peer>
+    panel:bool=false
+    rosterReady:bool=false
+    skipPeers:i32=0
+    power:i32=0
+    person:str=""
+    ticket:str=""
+    intent:str=""
+    choice:i32=0
     key:str=""
     loaded:str=""
     seen:str=""
@@ -61,10 +71,14 @@ pub struct Desk {
     // 10 new, 11 paste, 12 group name, 13 invitation, 14 chat search,
     // 15 delete, 16 message search, 17 group link, 18 migration guide
     // 19 link, 20 downloading, 21 check key, 22 confirm move, 23 unlock
+    // 24 find member, 25 invite contact, 26 member, 27 roles,
+    // 28 confirm group action, 29 grant ownership, 30 decline request
+    // 33 choose initial link role, 34 revoke link, 35 edit link role, 36 rename group
     box:i32=0
     transferText:str=""
     field:str=""
     link:str=""
+    linkRole:str=""
     target:str=""
     info:str=""
     waiting:i32=0
@@ -76,7 +90,7 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36}
 pub fn command(mut d:Desk,op:i32,key:str,text:str,item:str) -> bool needs { Chat } {
     if Chat.request(op,std.bytes.of_str(key),std.bytes.of_str(text),std.bytes.of_str(item))==0 {
         d.info="Busy. Try again in a moment."
@@ -97,6 +111,12 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.drawer=false
     d.field=""
     d.target=""
+    d.person=""
+    d.ticket=""
+    d.link=""
+    d.linkRole=""
+    d.intent=""
+    d.contacts.clear()
     let i=selected(d)
     if i<d.rooms.len() {put(d.rooms[i].draft)} else {put("")}
     Win.focus()
@@ -105,6 +125,10 @@ pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
     if key!=d.key {
         if !command(mut d,3,key,"","") {return}
         d.key=key.clone()
+        d.panel=false
+        d.rosterReady=false
+        d.people.clear()
+        d.skipPeers=0
         d.loaded=""
         d.posts.clear()
         d.seen=""
@@ -114,13 +138,18 @@ pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
     dismiss(mut d)
 }
 pub fn remember(mut d:Desk) needs { Win } {
-    if d.phase==1 || has_field(d.box) {d.field=input();return}
+    if d.phase==1 || has_field(d.box) {
+        let value=input()
+        if value!=d.field {d.choice=0}
+        d.field=move value
+        return
+    }
     let i=selected(d)
     if d.box==0 && !d.drawer && i<d.rooms.len() && d.rooms[i].access==0 && d.loaded==d.key {
         d.rooms[i].draft=input()
     }
 }
-priv fn read(mut b:Vec<u8>,i:i32) -> str needs { Chat } {
+pub fn read(mut b:Vec<u8>,i:i32) -> str needs { Chat } {
     let n=Chat.string(i,mut b)
     if n<0 {return "Message too long to display"}
     std.text.from_utf8_slice(b[0..n.to_u64()]) catch { std.Malformed => "�" }
@@ -176,7 +205,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
     d.posts.clear()
     let after=false
     let delta:i32=0
-    let w=content_width(Win.width())
+    let w=content_width(d,Win.width())
     let valid=d.rooms[k].reply.is_empty() && d.rooms[k].edit.is_empty()
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
@@ -206,6 +235,12 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
     if kind==6 {
+        if op==16 {
+            if d.key!=key || !d.panel {return}
+            d.people.clear()
+            d.rosterReady=true
+        }
+        if op>=17 && op<=20 && d.key!=key {return}
         d.info=msg.clone()
         if op==5 {
             let i=locate(d,key)
@@ -221,8 +256,12 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     }
     if kind==7 {
         d.submitted=""
-        d.box=13
+        if op!=2 && (key!=d.key || (d.box!=17 && d.box!=33 && d.box!=35)) {return}
+        d.box=if msg.is_empty() {33} else {13}
         d.link=msg.clone()
+        d.linkRole=read(mut d.buffer,2)
+        d.ticket=read(mut d.buffer,3)
+        d.info=""
         d.target=key.clone()
         return
     }
@@ -241,6 +280,11 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
         }
     }
     d.submitted=""
+    if (op>=18 && op<=20) || op==23 || op==24 {
+        if d.key!=key {return}
+        if d.intent=="leave" {d.panel=false;d.people.clear()}
+        dismiss(mut d)
+    }
     if op==4 || op==10 || op==15 {dismiss(mut d)}
     if op==10 {d.nextKey=key.clone()}
     d.info=msg.clone()
@@ -268,6 +312,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         } else if kind==2 {d.phase=1;put("")}
         else if kind==3 {list_update(mut d)}
         else if kind==4 {messages(mut d)}
+        else if kind==10 || kind==11 {directory_update(mut d,kind)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

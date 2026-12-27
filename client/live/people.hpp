@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Standalone worker only. Addresses and group member IDs stay on the worker.
+// Each visible action is tied to a particular snapshot, never a name or list index.
+struct Person {
+ string id,identity,name,role,status,ticket;
+ bool blocked=false;
+ bool same(const Person& other)const{
+    return id==other.id && identity==other.identity && name==other.name &&
+           role==other.role && status==other.status && blocked==other.blocked;
+ }
+};
+static int level(const string& role){
+ const char* roles[]={"observer","author","member","moderator","admin","owner"};
+ for(int i=0;i<6;i++)if(role==roles[i])return i+1;
+ return 0;
+}
+static bool active(const string& status){
+ return status=="creator"||status=="connected"||status=="complete";
+}
+static bool pending(const Person& p){
+ return p.status=="pending_approval"||p.status=="pending_review";
+}
+static Person person(J m){
+ return {number(m,"groupMemberId"),field(m,"memberId"),field(m,"localDisplayName"),
+         field(m,"memberRole"),field(m,"memberStatus"),"",flag(m,"blockedByAdmin")};
+}
+struct Directory {
+ string ref,name;
+ Person me;
+ std::vector<Person> people;
+ // Check the active account, group and current membership before every update.
+ bool fetch(const string& key){
+   if(key!=selected||!target(key)||key[0]!='#')return false;
+   Answer a("/_members "+key);
+   auto g=get(a.result,"group"),info=get(g,"groupInfo");
+   if(a.tag!="groupMembers"||number(get(a.result,"user"),"userId")!=user||
+      "#"+number(info,"groupId")!=key||!yyjson_is_arr(get(g,"members")))return false;
+   ref=key;name=field(info,"localDisplayName");me=person(get(info,"membership"));
+   if(!active(me.status)||!digits(me.id)||!level(me.role))return false;
+   people.push_back(me);
+   size_t i,n;J item;
+   yyjson_arr_foreach(get(g,"members"),i,n,item){
+     Person p=person(item);
+     if(!digits(p.id)||p.id==me.id||"#"+number(item,"groupId")!=key||
+        p.status=="removed"||p.status=="deleted"||p.status=="rejected"||
+        p.status=="left"||p.status=="unknown"||p.role=="relay")continue;
+     people.push_back(std::move(p));
+   }
+   return true;
+ }
+ // 0 view, 1 block, 2 manage, 3 invitation, 4 approve, 5 approve or decline, 6 self.
+ int access(const Person& p)const{
+   if(p.id==me.id)return 6;
+   const int mine=level(me.role),other=level(p.role);
+   if(mine<4||me.blocked||other==0)return 0;
+   if(pending(p))return mine>=5?5:4;
+   if(other>mine)return 0;
+   if(p.status=="invited")return mine>=5?3:0;
+   if(!active(p.status))return 0;
+   return mine>=5?2:1;
+ }
+};
+static Directory roster;
+static std::vector<Person> candidates;
+static unsigned long long serial=0;
+struct LinkSnapshot {string ref,id,role,ticket;};
+static LinkSnapshot lastLink;
+static void clearPeople(){roster={};candidates.clear();lastLink={};}
+static bool listPeople(const string& ref){
+ Directory fresh;
+ if(!fresh.fetch(ref)){
+    clearPeople();notice(6,"Members unavailable. Refresh this group.",16,ref);return false;
+ }
+ // Pending requests first. Keep the core's order within each role.
+ std::stable_sort(fresh.people.begin(),fresh.people.end(),[](const Person&a,const Person&b){
+    if(pending(a)!=pending(b))return pending(a);
+    return level(a.role)>level(b.role);
+ });
+ Event e{10};e.head.text[0]=ref;e.head.text[1]=fresh.name;
+ e.head.num[0]=level(fresh.me.role);
+ for(auto& p:fresh.people){
+    Row r;
+    p.ticket=to_string(++serial);
+    r.text[0]=p.ticket;r.text[1]=p.name;r.text[2]=p.role;
+    r.text[3]=pending(p)?"Request":p.status=="invited"?"Invited":
+        p.blocked?"Blocked":active(p.status)?"":"Connecting";
+    r.num[0]=fresh.access(p);r.num[1]=p.blocked;
+    e.rows.push_back(std::move(r));
+ }
+ roster=std::move(fresh);publish(std::move(e));return true;
+}
+static std::vector<Person> contacts(){
+ std::vector<Person> result;
+ Answer a("/_contacts "+user);
+ if(a.tag!="contactsList"||number(get(a.result,"user"),"userId")!=user)return result;
+ size_t i,n;J item;
+ yyjson_arr_foreach(get(a.result,"contacts"),i,n,item){
+    auto status=type(get(get(item,"activeConn"),"connStatus"));
+    auto id=number(item,"contactId");
+    if(digits(id)&&(status=="ready"||status=="sndReady")&&!flag(item,"contactDeleted"))
+       result.push_back({id,number(item,"contactProfileId"),field(item,"localDisplayName"),"member","contact",""});
+ }
+ return result;
+}
+static bool peopleAction(const Job& job){
+ const auto& ref=job.ref;const auto& action=job.body;
+ auto fail=[&](string why){notice(6,std::move(why),job.op,ref);return false;};
+ if(job.op==16&&ref.empty()){clearPeople();return false;}
+ if(ref!=selected||!target(ref)||ref[0]!='#')return fail("Reopen this group.");
+ if(job.op==16){listPeople(ref);return false;}
+ if(job.op==17){
+    candidates.clear();
+    Directory group;
+    if(!group.fetch(ref)||level(group.me.role)<5||group.me.blocked)return fail("Admin access required.");
+    candidates=contacts();
+    Event e{11};e.head.text[0]=ref;e.head.text[1]=group.name;
+    for(auto& p:candidates){
+       Row r;p.ticket=to_string(++serial);r.text[0]=p.ticket;r.text[1]=p.name;
+       e.rows.push_back(std::move(r));
+    }
+    publish(std::move(e));return false;
+ }
+ if(job.item.empty())return fail("Select a member again.");
+ Directory now;
+ if(!now.fetch(ref))return fail("Check your membership and try again.");
+ string cmd,tag,done;
+ if(job.op==18){
+    if(action!="invite"||level(now.me.role)<5||now.me.blocked)return fail("Admin access required.");
+    auto current=contacts();
+    for(const auto& p:candidates)if(p.ticket==job.item)
+       for(const auto& c:current)if(c.same(p))cmd="/_add "+ref+" "+p.id+" member";
+    if(cmd.empty())return fail("Contact changed. Choose again.");
+    tag="sentGroupInvitation";done="Invitation sent.";
+ }else{
+    auto stale=[&](){listPeople(ref);return fail("Membership changed. Select again.");};
+    if(roster.ref!=ref||roster.name!=now.name||!roster.me.same(now.me))return stale();
+    const Person* found=nullptr;
+    for(const auto& p:roster.people)if(p.ticket==job.item){found=&p;break;}
+    if(!found)return stale();
+    const auto& p=*found;
+    if(std::none_of(now.people.begin(),now.people.end(),[&](const Person& c){return c.same(p);}))return stale();
+    int access=now.access(p);
+    auto target=ref+" "+p.id;
+    if(action=="leave"&&access==6){
+       cmd="/_leave "+ref;tag="leftMemberUser";done="You left the group.";
+    }else if(action=="approve"&&(access==4||access==5)){
+       cmd="/_accept member "+target+" member";tag="memberAccepted";done="Request approved.";
+    }else if(action=="remove"&&(access==2||access==3||access==5)){
+       cmd="/_remove "+target;tag="userDeletedMembers";
+       done=access==5?"Request declined.":access==3?"Invitation withdrawn.":"Member removed.";
+    }else if((access==1||access==2)&&action==(p.blocked?"unblock":"block")){
+       cmd="/_block "+target+" blocked="+(p.blocked?"off":"on");
+       tag="membersBlockedForAllUser";done=p.blocked?"Member unblocked.":"Member blocked for everyone.";
+    }else if((access==2||access==3)&&level(action)>0&&level(action)<=level(now.me.role)&&action!=p.role){
+       cmd="/_member role "+target+" "+action;tag="membersRoleUser";done="Role changed.";
+    }else return fail("That action is unavailable.");
+ }
+ Answer result(cmd);
+ bool ok=result.tag==tag;
+ if(ok&&(tag=="membersRoleUser"||tag=="membersBlockedForAllUser"||tag=="userDeletedMembers"))
+    ok=yyjson_arr_size(get(result.result,"members"))==1;
+ if(!ok)return fail("Change unconfirmed. Refresh before trying again.");
+ if(job.op==18)candidates.clear();
+ if(action=="leave")clearPeople();
+ else if(roster.ref==ref)listPeople(ref);
+ notice(5,done,job.op,ref);return true;
+}
+static bool groupLinkAction(const Job& job){
+ const auto& ref=job.ref;
+ auto fail=[&](string why){notice(6,std::move(why),job.op,ref);return false;};
+ if(ref!=selected||!target(ref)||ref[0]!='#')return fail("Reopen the group.");
+ Answer old("/_get link "+ref);
+ bool missing=old.storeError=="groupLinkNotFound";
+ if(!missing&&old.tag!="groupLink")return fail("Could not check the link. Check your role.");
+ auto existing=get(old.result,"groupLink");
+ auto id=field(existing,"groupLinkId"),role=field(existing,"acceptMemberRole");
+ std::unique_ptr<Answer> update;
+ J result=existing;
+ if(job.op!=11){
+    if(lastLink.ref!=ref||job.item!=lastLink.ticket||lastLink.id!=id||lastLink.role!=role||
+       missing!=(job.op==21)||(!missing&&id.empty()))return fail("Link changed. Open Invite again.");
+    if(job.op==23){
+       Answer del("/_delete link "+ref);
+       if(del.tag!="groupLinkDeleted")return fail("Revocation unconfirmed. Check the link.");
+       lastLink={};
+       notice(5,"Group link revoked.",23,ref);return true;
+    }
+    if(job.body!="member"&&job.body!="observer"&&job.body!="author")return fail("Choose a link role.");
+    update.reset(new Answer((missing?"/_create link ":"/_set link role ")+ref+" "+job.body));
+    if(update->tag!=(missing?"groupLinkCreated":"groupLink"))return fail("Link change unconfirmed. Check your role.");
+    result=get(update->result,"groupLink");
+    if(field(result,"acceptMemberRole")!=job.body)return fail("Check the link role in SimpleX.");
+    missing=false;
+ }
+ auto inv=get(result,"connLinkContact");
+ auto address=field(inv,"connShortLink");if(address.empty())address=field(inv,"connFullLink");
+ if(!missing&&(address.empty()||field(result,"groupLinkId").empty()))return fail("Could not read the link.");
+ lastLink={ref,field(result,"groupLinkId"),field(result,"acceptMemberRole"),to_string(++serial)};
+ Event e{7};e.head.num[0]=job.op;e.head.text[0]=address;e.head.text[1]=ref;
+ e.head.text[2]=lastLink.role;e.head.text[3]=lastLink.ticket;
+ publish(std::move(e));return false;
+}
+static bool renameRoom(const Job& job){
+ const auto& ref=job.ref;
+ auto fail=[&](string why){notice(6,std::move(why),job.op,ref);return false;};
+ if(ref!=selected||ref!=roster.ref||job.item!=roster.name||roster.me.role!="owner")
+    return fail("Reopen Members to check your role.");
+ if(job.body.empty()||job.body.size()>120)return fail("Choose a short group name.");
+ Answer a("/_members "+ref);
+ auto info=get(get(a.result,"group"),"groupInfo");
+ auto profile=get(info,"groupProfile");
+ if(a.tag!="groupMembers"||number(get(a.result,"user"),"userId")!=user||"#"+number(info,"groupId")!=ref||
+    !roster.me.same(person(get(info,"membership")))||field(info,"localDisplayName")!=roster.name||
+    !yyjson_is_obj(profile))return fail("Group changed. Refresh before renaming.");
+ // Re-read just before saving so the name change preserves preferences and images.
+ auto doc=yyjson_mut_doc_new(nullptr);
+ auto copy=yyjson_val_mut_copy(doc,profile);
+ yyjson_mut_doc_set_root(doc,copy);
+ auto key=yyjson_mut_str(doc,"displayName"),value=yyjson_mut_str(doc,job.body.c_str());
+ auto raw=copy&&value&&yyjson_mut_obj_put(copy,key,value)?yyjson_mut_write(doc,0,nullptr):nullptr;
+ yyjson_mut_doc_free(doc);
+ if(!raw)return fail("Could not update the group.");
+ string cmd="/_group_profile "+ref+" "+raw;free(raw);
+ Answer result(cmd);
+ if(result.tag!="groupUpdated"||field(get(get(result.result,"toGroup"),"groupProfile"),"displayName")!=job.body)
+    return fail("Name change unconfirmed. Check the group.");
+ listPeople(ref);
+ notice(5,"Group renamed.",24,ref);return true;
+}

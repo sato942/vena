@@ -2,7 +2,9 @@
 namespace vena
 
 pub fn left(w:i32) -> i32 {if w>=765 {323} else {0}}
-pub fn content_width(w:i32) -> i32 {w-left(w)-96}
+pub fn floating(w:i32) -> bool {w<1080}
+pub fn room_edge(d:Desk,w:i32) -> i32 {if d.panel && !floating(w) {w-246} else {w}}
+pub fn content_width(d:Desk,w:i32) -> i32 {room_edge(d,w)-left(w)-96}
 pub fn member(key:str) -> bool {key.starts_with("#")}
 pub fn shown(r:Channel,category:i32) -> bool {
     category==0 || (category==2 && member(r.key)) || (category==1 && !member(r.key))
@@ -37,7 +39,7 @@ pub fn input_box(t:Paint,x:i32,y:i32,w:i32,cue:str,mode:i32,value:str) needs { W
     Win.cue(std.bytes.of_str(cue),t.soft)
     Win.field(x+14,y+12,w-28,t.field,t.ink,mode)
 }
-priv fn face(t:Paint,x:i32,y:i32,size:i32,name:str,group:bool) needs { Win } {
+pub fn face(t:Paint,x:i32,y:i32,size:i32,name:str,group:bool) needs { Win } {
     let k=if name.is_empty() {0} else {name.byte(0).to_i32()%4}
     let bg=match k {0=>0x774034,1=>0x5a4230,2=>0x485338,_=>0x5b4059}
     Win.rect(x,y,size,size,if group {10} else {size/2},bg)
@@ -104,6 +106,7 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
     icon(if d.light {204} else {304},98,82,17)
     label(122,80,130,14,t.soft,"Find a chat")
     label(254,81,51,13,t.dim,"Ctrl K")
+    Win.hit(85,72,224,36,6)
     label(95,130,160,112,t.dim,"RECENT")
     let count:i32=0
     let y:i32=155
@@ -200,20 +203,24 @@ pub fn limit(d:Desk,w:i32,view:i32,desired:i32) -> i32 needs { Win } {
     }
     larger(0,smaller(desired,total-view))
 }
-priv fn conversation(t:Paint,d:Desk,r:Channel,w:i32,h:i32,active:bool) needs { Win } {
-    let x=left(w)
-    let tw=content_width(w)
+priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs { Win } {
+    let x=left(width)
+    let w=room_edge(d,width)
+    let tw=content_width(d,width)
     let a=x+(if x==0 {54} else {21})
     if x==0 {button(t,10,13,15,13,false)}
     icon(t.pen+(if member(r.key) {0} else {10}),a,18,22)
-    let space=w-a-(if r.manage {149} else {85})
+    let people= !d.shared && member(r.key) && r.access<2 && d.loaded==d.key
+    let edge=if people {w-40} else {w}
+    let space=edge-a-(if r.manage {149} else {85})
     label(a+33,14,space,119,t.ink,r.name)
     let size=measure(119,r.name)
     if space-size>149 {label(a+size+54,20,space-size-27,14,t.soft,r.role)}
     if r.manage {
-        mid(w-112,19,62,114,t.accent,"Invite")
-        Win.hit(w-112,10,62,39,17)
+        mid(edge-112,19,62,114,t.accent,"Invite")
+        Win.hit(edge-112,10,62,39,17)
     }
+    if people {button(t,w-88,13,7,3,d.panel)}
     button(t,w-48,13,5,4,false)
     Win.rect(x,57,w-x,1,0,t.line)
     let b=bottom(r,h)
@@ -251,8 +258,11 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,w:i32,h:i32,active:bool) needs { W
     let bx=x+19
     let bw=w-x-38
     if !can {
-        if r.access==2 || r.access==3 {
-            action(t,bx,h-65,bw,18,if r.access==2 {"Join group"} else {"Accept contact"},true)
+        if r.access==3 {
+            action(t,bx,h-65,101,40,"Decline",false)
+            action(t,bx+111,h-65,bw-111,18,"Accept contact",true)
+        } else if r.access==2 {
+            action(t,bx,h-65,bw,18,"Join group",true)
         } else {mid(bx,h-57,bw,115,t.soft,if r.access==1 {"Read only"} else {"Loading…"})}
         return
     }
@@ -310,10 +320,11 @@ pub fn frame(d:Desk) needs { Win } {
     Win.begin(t.bg)
     if d.phase!=2 {intro(t,d,w,h);Win.end();return}
     let i=selected(d)
-    let active= !d.drawer && d.box==0
+    let active= !d.drawer && d.box==0 && !(d.panel && floating(w))
     if !has_field(d.box) && (!active || i==d.rooms.len() || d.rooms[i].access!=0 || d.loaded!=d.key) {Win.field(0,0,0,0,0,0)}
     if left(w)>0 {side(t,d,h)}
     if i<d.rooms.len() {conversation(t,d,d.rooms[i],w,h,active)} else {home(t,d,w,h)}
+    if d.panel && i<d.rooms.len() {member_panel(t,d,w,h)}
     if d.drawer && left(w)==0 {
         Win.shade()
         Win.hit(0,0,w,h,2)
@@ -321,6 +332,11 @@ pub fn frame(d:Desk) needs { Win } {
         side(t,d,h)
     }
     if d.box!=0 {sheet(t,d,w,h)}
+    else if Win.hover()==7 && !d.drawer {
+        let a=room_edge(d,w)-171
+        Win.rect(a,52,156,34,7,t.rail)
+        mid(a,59,156,114,t.ink,"Members    Ctrl U")
+    }
     else if Win.hover()>=100 && Win.hover()<=102 && (left(w)>0 || d.drawer) {
         let tip=match Win.hover() {100=>"All chats",101=>"Direct messages",_=>"Groups"}
         let y=larger(10,Win.y()-16)
@@ -329,9 +345,11 @@ pub fn frame(d:Desk) needs { Win } {
         mid(74,y+7,len,114,t.ink,tip)
     }
     if !d.info.is_empty() && d.box!=18 && (d.box==0 || !has_field(d.box)) {
-        let width=smaller(measure(114,d.info)+55,w-left(w)-22)
-        let x=(w+left(w)-width)/2
-        let y=if d.box==0 {73} else {h-65}
+        let edge=if d.box==0 {room_edge(d,w)} else {w}
+        let start=if d.box==0 {left(w)} else {0}
+        let width=smaller(measure(114,d.info)+55,edge-start-22)
+        let x=(edge+start-width)/2
+        let y=if d.box==0 {73} else {h-48}
         Win.rect(x,y,width,38,10,t.tint)
         label(x+12,y+9,width-43,114,t.accent,d.info)
         icon(t.hot+14,x+width-28,y+11,16)

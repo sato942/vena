@@ -30,7 +30,7 @@ foreach ($name in $expected.Keys) {
 foreach ($f in 'host.blood','paint.blood','window.cpp','art.png','app.png') {
     Copy-Item -LiteralPath (Join-Path $base $f) -Destination $work
 }
-foreach ($f in 'core.h','bridge.hpp','migration.hpp','package.blood','main.blood','menu.blood','session.blood','view.blood') {
+foreach ($f in 'core.h','bridge.hpp','migration.hpp','people.hpp','package.blood','main.blood','menu.blood','session.blood','people.blood','view.blood') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $work
 }
 Copy-Item -LiteralPath "$json\yyjson.c","$json\yyjson.h" -Destination $work

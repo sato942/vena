@@ -108,7 +108,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
 pub fn main() -> u8 {
     provide { Win,Chat,Lab } {
         if Win.open()==0 {return 1}
-        let d=Desk {rooms:[],posts:[],buffer:Vec.filled(16384,0)}
+        let d=Desk {rooms:[],posts:[],people:[],contacts:[],buffer:Vec.filled(16384,0)}
         Chat.start()
         let code=test_flow(mut d)
         Chat.finish()

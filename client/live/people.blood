@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct Peer {
+    ticket:str
+    name:str
+    role:str
+    state:str
+    access:i32
+    blocked:bool
+}
+pub fn peer_count(h:i32) -> i32 {larger(1,(h-81)/51)}
+pub fn toggle_people(mut d:Desk) needs { Win,Chat } {
+    let key=if d.panel {""} else {d.key.clone()}
+    if command(mut d,16,key,"","") {
+        d.panel= !d.panel
+        d.rosterReady=false
+        d.people.clear()
+        d.skipPeers=0
+        d.info=""
+        if !d.panel {Win.focus()}
+    }
+}
+pub fn directory_update(mut d:Desk,kind:i32) needs { Win,Chat } {
+    if kind==11 && d.waiting==17 {d.waiting=0}
+    if read(mut d.buffer,0)!=d.key {return}
+    if (kind==10 && !d.panel) || (kind==11 && d.box!=25) {return}
+    if kind==10 {d.power=Chat.number(0)}
+    let list:Vec<Peer>=[]
+    for j in 0..Chat.rows().to_u64() {
+        Chat.row(j.to_i32())
+        list.push(Peer {ticket:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),
+            state:read(mut d.buffer,3),access:Chat.number(0),blocked:Chat.number(1)==1})
+    }
+    if kind==11 {d.contacts=move list;return}
+    d.people=move list
+    d.rosterReady=true
+    d.skipPeers=smaller(d.skipPeers,larger(0,d.people.len().to_i32()-peer_count(Win.height())))
+}
+pub fn role_text(s:str) -> str {
+    if s=="owner" {return "Owner"}
+    if s=="admin" {return "Admin"}
+    if s=="moderator" {return "Moderator"}
+    if s=="member" {return "Member"}
+    if s=="observer" {return "Observer"}
+    if s=="author" {return "Author"}
+    s.clone()
+}
+priv fn role_key(n:i32) -> str {
+    match n {1=>"observer",2=>"author",3=>"member",4=>"moderator",5=>"admin",_=>"owner"}
+}
+priv fn peer_row(t:Paint,p:Peer,x:i32,y:i32,w:i32,id:i32,focus:bool) needs { Win } {
+    if Win.hover()==id || focus {Win.rect(x,y,w,47,8,t.select)}
+    face(t,x+9,y+6,35,p.name,false)
+    label(x+55,y+2,w-69,115,t.ink,p.name)
+    let role=role_text(p.role)
+    let state=p.state.clone()
+    let hint=if p.access==6 {"$role · You"} else if p.role.is_empty() {"Invite as member"}
+        else if !state.is_empty() {"$role · $state"} else {role.clone()}
+    label(x+55,y+24,w-61,13,if p.blocked || state=="Request" {t.accent} else {t.soft},hint)
+    if p.role=="owner" {icon(t.hot+17,x+w-27,y+6,15)}
+    Win.hit(x,y,w,47,id)
+}
+pub fn member_panel(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let x=w-246
+    if floating(w) {
+        Win.shade()
+        Win.hit(0,0,w,h,7)
+    }
+    Win.hit(x,0,246,h,99)
+    Win.rect(x,0,246,h,0,t.nav)
+    Win.rect(x,0,1,h,0,t.line)
+    Win.rect(x,57,246,1,0,t.line)
+    let count=d.people.len()
+    label(x+18,17,143,117,t.ink,if d.rosterReady {"Members  $count"} else {"Members"})
+    button(t,x+161,13,39,4,false)
+    button(t,x+201,13,7,14,false)
+    if count==0 {
+        mid(x,91,246,14,t.soft,if d.rosterReady {"Refresh to retry"} else {"Loading…"})
+        return
+    }
+    let start=smaller(d.skipPeers,larger(0,count.to_i32()-peer_count(h)))
+    let end=smaller(count.to_i32(),start+peer_count(h))
+    let y:i32=71
+    for n in start.to_u64()..end.to_u64() {
+        peer_row(t,d.people[n],x+10,y,226,2000000+n.to_i32(),false)
+        y+=51
+    }
+    if count.to_i32()>peer_count(h) {
+        let height=larger(18,(h-78)*peer_count(h)/count.to_i32())
+        let top=(h-78-height)*start/(count.to_i32()-peer_count(h))
+        Win.rect(w-6,70+top,3,height,2,t.dim)
+    }
+}
+priv fn find_peer(list:Vec<Peer>,ticket:str) -> u64 {
+    for i in 0..list.len() {if list[i].ticket==ticket {return i}}
+    list.len()
+}
+priv fn result_at(list:Vec<Peer>,term:str,index:i32) -> u64 {
+    let pos:i32=0
+    for i in 0..list.len() {
+        if fits(list[i].name,term) {
+            if pos==index {return i}
+            pos+=1
+        }
+    }
+    list.len()
+}
+priv fn open_peer(mut d:Desk,n:u64) needs { Win } {
+    if d.box==25 {
+        if n>=d.contacts.len() {return}
+        d.ticket=d.contacts[n].ticket.clone()
+        d.person=d.contacts[n].name.clone()
+        d.intent="invite"
+        popup(mut d,28)
+    } else {
+        if n>=d.people.len() {return}
+        d.ticket=d.people[n].ticket.clone()
+        d.person=d.people[n].name.clone()
+        popup(mut d,26)
+    }
+}
+pub fn people_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.waiting!=0 {return}
+    if d.box==0 {
+        if id==39 {d.choice=0;popup(mut d,24)}
+        else if id>=2000000 {open_peer(mut d,(id-2000000).to_u64())}
+        return
+    }
+    if d.box==24 || d.box==25 {
+        let pos=if id==3 {0} else if id>=600 && id<=604 {id-600} else {-1}
+        if id==4 || id==24 || id==25 {
+            let next=larger(0,d.choice+(if id==24 || (id==4 && Win.wheel()>0) {-1} else {1}))
+            if d.box==25 {
+                if result_at(d.contacts,d.field,next)<d.contacts.len() {d.choice=next}
+            } else if result_at(d.people,d.field,next)<d.people.len() {d.choice=next}
+        } else if pos>=0 {
+            let n=if d.box==25 {result_at(d.contacts,d.field,d.choice+pos)} else {result_at(d.people,d.field,d.choice+pos)}
+            open_peer(mut d,n)
+        }
+        return
+    }
+    if d.box==26 {
+        if id==49 {
+            let i=selected(d)
+            if i>=d.rooms.len() {return}
+            popup(mut d,36)
+            d.target=d.rooms[i].name.clone()
+            put(d.target)
+            return
+        }
+        if id==41 {popup(mut d,27);return}
+        let intent=match id {42=>"block",43=>"unblock",44=>"remove",45=>"approve",46=>"leave",_=>""}
+        if intent.is_empty() {return}
+        d.intent=intent.clone()
+        popup(mut d,28)
+    } else if d.box==27 && id>=51 && id<=56 {
+        d.intent=role_key(id-50)
+        popup(mut d,if id==56 {29} else {28})
+    } else if (d.box==33 || d.box==35) && id>=51 && id<=53 {
+        let key=d.key.clone()
+        let ticket=d.ticket.clone()
+        let op:i32=if d.box==33 {21} else {22}
+        submit(mut d,op,key,role_key(id-50),ticket)
+    } else if d.box==36 && (id==58 || id==3) {
+        let key=d.key.clone()
+        let old=d.target.clone()
+        let name=d.field.trim()
+        if name.is_empty() {d.info="Enter a group name.";return}
+        submit(mut d,24,key,name,old)
+    } else if id==58 {
+        let key=d.key.clone()
+        if d.box==34 {
+            let ticket=d.ticket.clone()
+            submit(mut d,23,key,"",ticket)
+            return
+        }
+        if d.box==30 {submit(mut d,20,key,"","");return}
+        if d.box!=28 && d.box!=29 {return}
+        if d.box==29 && d.field!="OWNER" {d.info="Type OWNER to confirm.";return}
+        let ticket=d.ticket.clone()
+        let intent=d.intent.clone()
+        let op:i32=if intent=="invite" {18} else {19}
+        submit(mut d,op,key,intent,ticket)
+    }
+}
+priv fn results(t:Paint,list:Vec<Peer>,d:Desk,x:i32,y:i32,w:i32) needs { Win } {
+    for j in 0..5 {
+        let n=result_at(list,d.field,d.choice+j.to_i32())
+        if n>=list.len() {
+            if j==0 {
+                let empty=if d.waiting==17 {"Loading…"} else if d.box==25 && list.is_empty() {"No connected contacts"} else {"No matches"}
+                mid(x,y+40,w,15,t.soft,empty)
+            }
+            break
+        }
+        peer_row(t,list[n],x,y+51*j.to_i32(),w,600+j.to_i32(),j==0)
+    }
+}
+priv fn member_options(t:Paint,p:Peer,x:i32,y:i32,w:i32) needs { Win } {
+    let a=p.access
+    let role=role_text(p.role)
+    let state=p.state.clone()
+    label(x,y,w,114,t.soft,if state.is_empty() {role.clone()} else {"$role · $state"})
+    if a==6 {
+        let top=y+48
+        if p.role=="owner" {action(t,x,top,w,49,"Rename group",false);top+=50}
+        action(t,x,top,w,46,"Leave group",false)
+    } else if a==4 || a==5 {
+        action(t,x,y+48,w,45,"Approve as member",true)
+        if a==5 {action(t,x,y+98,w,44,"Decline request",false)}
+    } else if a>0 {
+        let top=y+48
+        if a>=2 {action(t,x,top,w,41,"Change role",false);top+=50}
+        if a!=3 {
+            action(t,x,top,w,if p.blocked {43} else {42},if p.blocked {"Unblock for everyone"} else {"Block for everyone"},false)
+            top+=50
+        }
+        if a>=2 {action(t,x,top,w,44,if a==3 {"Withdraw invitation"} else {"Remove from group"},false)}
+    } else {action(t,x,y+48,w,2,"Close",false)}
+}
+priv fn confirm_label(d:Desk) -> str {
+    let k=d.intent.clone()
+    if k=="invite" {return "Send invitation"}
+    if k=="approve" {return "Approve as member"}
+    if k=="leave" {return "Leave group"}
+    if k=="block" {return "Block for everyone"}
+    if k=="unblock" {return "Unblock for everyone"}
+    if k=="remove" {
+        let idx=find_peer(d.people,d.ticket)
+        if idx<d.people.len() {
+            if d.people[idx].access==3 {return "Withdraw invitation"}
+            if d.people[idx].access==5 {return "Decline request"}
+        }
+        return "Remove from group"
+    }
+    let role=role_text(k)
+    "Make $role"
+}
+priv fn consequence(s:str) -> str {
+    if s=="leave" {return "You’ll stop receiving messages. You’ll need a new invitation to return."}
+    if s=="block" {return "Other members won’t see new messages from this person."}
+    if s=="unblock" {return "Other members can see new messages from this person again."}
+    if s=="invite" {return "This contact will receive an invitation to join as a member."}
+    if s=="remove" {return "This ends their access. Existing messages stay in the group."}
+    if s=="owner" {return "Owners have full control, including deleting the group."}
+    if s=="admin" {return "Admins can invite and remove people and change their roles."}
+    if s=="moderator" {return "Moderators can block members and moderate messages."}
+    if s=="observer" {return "Observers can read messages but can’t post."}
+    if s=="author" {return "Authors can post messages."}
+    "Members can read and post messages."
+}
+pub fn people_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let k=d.box
+    let i=selected(d)
+    if i>=d.rooms.len() {return}
+    let search=k==24 || k==25
+    let n=find_peer(d.people,d.ticket)
+    let bw=smaller(w-32,416)
+    let bh:i32=if search {421} else if k==33 || k==35 {320} else if k==27 {117+d.power*48} else if k==26 && n<d.people.len() {
+        match d.people[n].access {2=>318,3=>270,5=>270,6=>if d.people[n].role=="owner" {270} else {222},_=>222}
+    } else if k==29 {324} else {260}
+    let x=(w-bw)/2
+    let y=(h-bh)/2
+    let a=x+21
+    let len=bw-42
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(x,y,bw,bh,14,t.bg)
+    Win.hit(x,y,bw,bh,99)
+    let title=match k {24=>"Find a member",25=>"Invite a contact",26=>d.person.clone(),27=>"Change role",30=>"Decline request?",
+        33=>"Create group link",34=>"Revoke link?",35=>"Change link role",36=>"Rename group",_=>confirm_label(d)}
+    label(a,y+15,len-31,120,t.ink,title)
+    button(t,x+bw-48,y+13,2,14,false)
+    label(a,y+48,len,114,t.accent,d.rooms[i].name)
+    if k==33 || k==35 {
+        label(a,y+82,len,214,t.soft,if k==33 {"Choose a role to create a new invitation link."} else {"Only future joins using this link will change."})
+        for j in 1..4 {
+            let role=role_key(4-j.to_i32())
+            let name=role_text(role)
+            let top=y+133+54*(j.to_i32()-1)
+            if role==d.linkRole {mid(a,top+9,len,115,t.accent,"$name · Current")}
+            else {action(t,a,top,len,54-j.to_i32(),if d.waiting!=0 {"Please wait…"} else {name.clone()},false)}
+        }
+        return
+    }
+    if k==36 {
+        input_box(t,a,y+87,len,"Group name",36,d.field)
+        label(a,y+148,len,214,if d.info.is_empty() {t.soft} else {t.accent},if d.info.is_empty() {"Everyone in this group will see the new name."} else {d.info})
+        action(t,a,y+198,len,58,if d.waiting!=0 {"Saving…"} else {"Rename for everyone"},true)
+        return
+    }
+    if search {
+        input_box(t,a,y+82,len,if k==25 {"Contact name"} else {"Member name"},k,d.field)
+        if k==25 {results(t,d.contacts,d,a,y+146,len)} else {results(t,d.people,d,a,y+146,len)}
+        if !d.info.is_empty() {label(a,y+394,len,13,t.accent,d.info)}
+        return
+    }
+    if k==26 || k==27 {
+        if n>=d.people.len() {
+            label(a,y+102,len,215,t.soft,"Membership changed. Select this person again.")
+            return
+        }
+        if k==26 {member_options(t,d.people[n],a,y+80,len);return}
+        label(a,y+73,len,115,t.ink,d.person)
+        for j in 1..(d.power+1).to_u64() {
+            let role=role_key(j.to_i32())
+            let top=y+106+(j.to_i32()-1)*48
+            if role==d.people[n].role {
+                let name=role_text(role)
+                mid(a,top+10,len,115,t.accent,"$name  ·  Current")
+            } else {action(t,a,top,len,50+j.to_i32(),role_text(role),false)}
+        }
+        return
+    }
+    if k!=30 && k!=34 {label(a,y+78,len,117,t.ink,d.person)}
+    let explain=if k==30 {"SimpleX will dismiss this contact request without notifying the sender."}
+        else if k==34 {"The link will stop working. Current members will keep their access."} else {consequence(d.intent)}
+    label(a,y+109,len,215,t.body,explain)
+    if k==29 {
+        input_box(t,a,y+181,len,"Type OWNER to confirm",29,d.field)
+        if !d.info.is_empty() {label(a,y+231,len,13,t.accent,d.info)}
+    }
+    let caption=if d.waiting!=0 {"Please wait…"} else if k==30 {"Decline"} else if k==34 {"Revoke"} else {confirm_label(d)}
+    action(t,a,y+bh-60,78,2,"Cancel",false)
+    action(t,a+86,y+bh-60,len-86,58,caption,true)
+}

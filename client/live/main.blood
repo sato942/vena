@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 namespace vena
 
-priv fn popup(mut d:Desk,box:i32) needs { Win } {
+pub fn popup(mut d:Desk,box:i32) needs { Win } {
     d.drawer=false
     d.info=""
     d.box=box
@@ -24,7 +24,7 @@ priv fn search_pick(mut d:Desk,pos:i32) needs { Win,Chat } {
         let i=selected(d)
         if idx>=d.posts.len() || i>=d.rooms.len() {return}
         let total:i32=0
-        let w=content_width(Win.width())
+        let w=content_width(d,Win.width())
         for j in (idx+1)..d.posts.len() {total+=letter_height(d.posts[j],w)}
         d.rooms[i].offset=larger(0,total-Win.height()/3)
         dismiss(mut d)
@@ -69,21 +69,24 @@ priv fn scroll(mut d:Desk,i:u64) needs { Win,Chat } {
     let w=Win.width()
     let h=Win.height()
     let delta=Win.wheel()
-    if d.drawer || Win.x()<left(w) {
+    if d.panel && !d.drawer && (floating(w) || Win.x()>=w-246) {
+        let last=larger(0,d.people.len().to_i32()-peer_count(h))
+        d.skipPeers=smaller(last,larger(0,d.skipPeers+(if delta>0 {-2} else {2})))
+    } else if d.drawer || Win.x()<left(w) {
         let n:i32=0
         for j in 0..d.rooms.len() {if shown(d.rooms[j],d.category) {n+=1}}
         let max=larger(0,n-(h-225)/57)
         d.first=smaller(max,larger(0,d.first+(if delta>0 {-2} else {2})))
     } else if i<d.rooms.len() {
         let b=bottom(d.rooms[i],h)
-        let offset=limit(d,content_width(w),b-59,larger(0,d.rooms[i].offset+delta))
+        let offset=limit(d,content_width(d,w),b-59,larger(0,d.rooms[i].offset+delta))
         d.rooms[i].offset=offset
         if offset==0 && d.rooms[i].unread>0 {let _=command(mut d,9,"","","")}
     }
 }
 pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     // The native password control passes credentials directly to the worker.
-    if d.box<19 {remember(mut d)}
+    if d.phase!=1 || d.box<19 {remember(mut d)}
     if Win.width()>=765 {d.drawer=false}
     if id==60 {drain(mut d);return}
     if id==1 || id==99 {return}
@@ -119,9 +122,10 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.phase!=2 {return}
     let i=selected(d)
     let key=d.key.clone()
-    if id==25 {d.info="";return}
+    if id==25 && d.box!=24 && d.box!=25 {d.info="";return}
     if id==2 {
         if d.box!=0 || d.drawer {dismiss(mut d)}
+        else if d.panel {toggle_people(mut d)}
         else if i<d.rooms.len() {reset_edit(mut d.rooms[i])}
         d.info=""
         return
@@ -133,10 +137,19 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         let _=command(mut d,12,"",value,"")
         return
     }
+    if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
     if d.box!=0 {
-        if id==21 {popup(mut d,11)}
+        if d.box>=24 {people_input(mut d,id)}
+        else if id==21 {popup(mut d,11)}
         else if id==22 {popup(mut d,12)}
+        else if id==38 && d.box==17 && d.waiting==0 {
+            d.choice=0
+            popup(mut d,25)
+            submit(mut d,17,key,"","")
+        }
         else if id==20 {submit(mut d,2,"","","")}
+        else if id==47 && d.box==13 && !d.target.is_empty() {popup(mut d,35)}
+        else if id==48 && d.box==13 && !d.target.is_empty() {popup(mut d,34)}
         else if id==23 && d.box==13 {d.info=if Chat.copy_link()==1 {"Link copied"} else {"Could not copy link"}}
         else if d.box==14 || d.box==16 {
             if id==3 {search_pick(mut d,0)}
@@ -152,7 +165,9 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         }
         return
     }
-    if id==15 {d.drawer=true}
+    if id==7 && !d.shared && !d.drawer && i<d.rooms.len() && member(key) && d.loaded==key && d.rooms[i].access<2 {toggle_people(mut d)}
+    else if !d.drawer && d.panel && (id==39 || id>=2000000) {people_input(mut d,id)}
+    else if id==15 {d.drawer=true}
     else if id==10 && !d.shared {popup(mut d,10)}
     else if id==20 {submit(mut d,2,"","","")}
     else if id==21 {popup(mut d,11)}
@@ -172,6 +187,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         if id==11 {d.rooms[i].offset=0;let _=command(mut d,9,"","","")}
         else if id==17 && d.rooms[i].manage {popup(mut d,17)}
         else if id==18 && d.rooms[i].access>=2 {submit(mut d,6,key,"","")}
+        else if id==40 && d.rooms[i].access==3 {popup(mut d,30)}
         else if id==19 {reset_edit(mut d.rooms[i])}
         else if id==24 {let _=command(mut d,14,key,"","")}
         else if id>=10000 && id<50000 {interact(mut d,id,i)}
@@ -195,7 +211,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
 pub fn main() -> u8 {
     provide { Win,Chat } {
         if Win.open()==0 {return 1}
-        let d=Desk {rooms:[],posts:[],buffer:Vec.filled(16384,0)}
+        let d=Desk {rooms:[],posts:[],people:[],contacts:[],buffer:Vec.filled(16384,0)}
         frame(d)
         Chat.start()
         let id=Win.next()
