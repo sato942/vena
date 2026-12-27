@@ -714,6 +714,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=2 || d.profile!="Rowan" || !d.rooms.is_empty() {return 3}
     if Lab.step(3)==1 {dispatch(mut d,8)}
+    if Lab.sample(0,17)==1 {return history_flow(mut d)}
     let contact=Lab.sample(0,15)
     if contact!=0 {return member_contacts(mut d,contact==2)}
     dispatch(mut d,68)
@@ -1220,6 +1221,89 @@ priv fn profile_room(mut d:Desk) -> bool needs { Win,Chat,Lab } {
         if d.rooms.len()==1 && d.key==d.loaded && d.rooms[0].name=="Studio" {return true}
     }
     false
+}
+priv fn finish_page(mut d:Desk) -> bool needs { Win,Chat,Lab } {
+    if !d.paging {return false}
+    for i in 0..400 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if !d.paging {break}
+    }
+    frame(mut d)
+    !d.paging && d.info.is_empty() && d.posts.len()<=141
+}
+priv fn history_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    if !profile_room(mut d) {return 4}
+    // 770 actual local messages in a group with no other members.
+    for i in 1..771 {
+        put("Workshop entry $i")
+        dispatch(mut d,3)
+        for j in 0..200 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if d.waiting==0 {break}
+        }
+        if d.waiting!=0 || !d.rooms[0].draft.is_empty() {return 5}
+    }
+    for i in 0..300 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.posts.len()==70 && d.posts[69].body=="Workshop entry 770" {break}
+    }
+    if d.posts.len()!=70 || d.posts[69].body!="Workshop entry 770" || !d.older {return 6}
+    put("Unsent draft")
+    let count:i32=0
+    while d.older && count<14 {
+        d.rooms[0].offset=10000000
+        frame(mut d)
+        if Win.click(24,0)!=24 {return 7}
+        let n=rows_below(d,d.rooms[0].offset)
+        if n>=d.depths.len() {return 8}
+        let anchor=d.posts[d.posts.len()-1-n].id.clone()
+        let edge=history_bottom(d,d.rooms[0],Win.height())+d.rooms[0].offset-d.depths[n]
+        let _=Lab.sample(0,18)
+        dispatch(mut d,4)
+        if !finish_page(mut d) || !d.pinned {return 9}
+        let next:u64=0
+        while next<d.depths.len() && d.posts[d.posts.len()-1-next].id!=anchor {next+=1}
+        if next>=d.depths.len() {return 10}
+        if edge!=history_bottom(d,d.rooms[0],Win.height())+d.rooms[0].offset-d.depths[next] {return 11}
+        count+=1
+    }
+    if d.older || !d.newer || d.posts.is_empty() || d.posts[0].body!="Workshop entry 1" {return 12}
+    if input()!="Unsent draft" || d.rooms[0].draft!="Unsent draft" {return 13}
+    d.rooms[0].offset=10000000
+    frame(mut d)
+    let _=Lab.step(212)
+    d.rooms[0].offset=0
+    frame(mut d)
+    if Win.click(1139,0)!=1139 || Win.click(11,0)!=11 {return 14}
+    let _=Lab.step(213)
+    dispatch(mut d,1139)
+    if !finish_page(mut d) || !d.older || d.rooms[0].offset==0 {return 15}
+    count=0
+    while d.newer && count<15 {
+        d.rooms[0].offset=0
+        frame(mut d)
+        let _=Lab.sample(0,19)
+        dispatch(mut d,4)
+        if !finish_page(mut d) {return 16}
+        count+=1
+    }
+    if d.newer || d.posts[d.posts.len()-1].body!="Workshop entry 770" {return 17}
+    dispatch(mut d,11)
+    if !finish_page(mut d) || d.pinned || d.posts.len()!=70 || input()!="Unsent draft" {return 18}
+    dispatch(mut d,24)
+    if !finish_page(mut d) {return 19}
+    dispatch(mut d,24)
+    if !finish_page(mut d) || !d.newer {return 20}
+    dispatch(mut d,3)
+    for i in 0..300 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if !d.pinned && d.posts.len()==70 && d.posts[69].body=="Unsent draft" {return 0}
+    }
+    21
 }
 priv fn profile_flow(mut d:Desk,restarted:bool) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)

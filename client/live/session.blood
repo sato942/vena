@@ -100,6 +100,9 @@ pub struct Desk {
     seen:str=""
     nextKey:str=""
     older:bool=false
+    newer:bool=false
+    pinned:bool=false
+    paging:bool=false
     drawer:bool=false
     category:i32=0
     first:i32=0
@@ -192,6 +195,11 @@ pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
         d.depths.clear()
         d.seen=""
         d.older=false
+        d.newer=false
+        d.pinned=false
+        d.paging=false
+        let next=selected(d)
+        if next<d.rooms.len() {d.rooms[next].offset=0}
         d.info=""
     }
     dismiss(mut d)
@@ -290,16 +298,30 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
     d.rooms[k].manage=Chat.number(2)==1
     d.loaded=d.key.clone()
     d.older=Chat.number(3)==1
+    d.newer=Chat.number(5)==1
+    let motion=Chat.number(6)
+    let previous=history_bottom(d,d.rooms[k],Win.height())
+    d.pinned=Chat.number(7)==1
+    if motion!=0 {d.paging=false}
+    if motion==3 {d.rooms[k].offset=0}
     let unseen=read(mut d.buffer,3)
     if unseen.is_empty() {d.seen=""}
-    if !d.shared && d.rooms[k].access<2 && !unseen.is_empty() && d.seen!=unseen && Chat.active()==1 && d.box==0 && !d.drawer && d.rooms[k].offset==0 {
+    if !d.shared && !d.pinned && d.rooms[k].access<2 && !unseen.is_empty() && d.seen!=unseen && Chat.active()==1 && d.box==0 && !d.drawer && d.rooms[k].offset==0 {
         let key=d.key.clone()
         if command(mut d,13,key,unseen,"") {d.seen=unseen.clone()}
     }
     let fresh:Vec<Letter>=[]
     let anchor:u64=0
     let w=content_width(d,Win.width())
-    let valid=d.rooms[k].reply.is_empty() && d.rooms[k].edit.is_empty()
+    let page=motion==1 || motion==2
+    let below=rows_below(d,d.rooms[k].offset)
+    let pin=if page && below<d.posts.len() && below<d.depths.len() && d.wrapWidth==w {
+        d.posts[d.posts.len()-1-below].id.clone()
+    } else {""}
+    let top=if pin.is_empty() {0} else {previous+d.rooms[k].offset-d.depths[below]}
+    let keep:u64=0
+    // A reply or edit can refer to a post outside the current history window.
+    let valid=d.older || d.newer || (d.rooms[k].reply.is_empty() && d.rooms[k].edit.is_empty())
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
         let p=Letter {id:read(mut d.buffer,0),name:read(mut d.buffer,1),stamp:read(mut d.buffer,2),
@@ -309,16 +331,16 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
             side:Chat.number(0),edit:Chat.number(1)==1,remove:Chat.number(2)==1,hearts:Chat.number(3),reacted:Chat.number(4)==1}
         if p.card!=0 {p.link=p.body.clone();p.body=""}
         if p.id==old {anchor=j+1}
-        if p.side!=2 && (p.id==d.rooms[k].reply || p.id==d.rooms[k].edit) {valid=true}
+        if p.id==pin {keep=j+1}
+        if p.id==d.rooms[k].reply || p.id==d.rooms[k].edit {valid=p.side!=2}
         fresh.push(move p)
     }
-    if d.rooms[k].offset>0 && anchor>0 {
+    if !page && d.rooms[k].offset>0 && anchor>0 {
         let added=fresh.len()-anchor
         if d.wrapWidth==w && !d.depths.is_empty() {
             let measured=restore_depths(d,fresh,added)
             // Keep the visible row in place if an edit or a reaction below
             // the viewport changed its height while new messages arrived.
-            let below=rows_below(d,d.rooms[k].offset)
             if below<d.depths.len() && below+added<measured.len() &&
                 d.posts[d.posts.len()-1-below].id==fresh[anchor-1-below].id {
                 d.rooms[k].offset=larger(0,d.rooms[k].offset+measured[below+added]-d.depths[below])
@@ -332,6 +354,15 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
         d.depths.clear()
     }
     d.posts=move fresh
+    if page {
+        if keep>0 {
+            let count=d.posts.len()-keep+1
+            let depth=measure_history(mut d,w,count,1000000000)
+            d.rooms[k].offset=larger(0,depth+top-history_bottom(d,d.rooms[k],Win.height()))
+        } else {
+            d.rooms[k].offset=if motion==1 {0} else {1000000000}
+        }
+    }
     if d.box==53 || d.box==15 {recheck_menu(mut d)}
     if d.box==16 {filter_results(mut d)}
     if !valid {
@@ -350,6 +381,10 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op==14 {
+        if key==d.key {d.paging=false;d.info=msg.clone()}
+        return
+    }
     if op>=101 && op<=105 {
         if op==105 {
             if key==d.key {d.info=msg.clone()}
@@ -464,7 +499,7 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
             d.rooms[i].edit=""
             d.rooms[i].reply=""
             d.rooms[i].quote=""
-            d.rooms[i].offset=0
+            if op==5 || !d.pinned {d.rooms[i].offset=0}
         }
     }
     d.submitted=""

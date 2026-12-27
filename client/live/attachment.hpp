@@ -193,6 +193,7 @@ static bool postUpload(const Job& job){
     if(!sent.error.empty()||!sent.storeError.empty())DeleteFileW((managedFiles+L"\\"+name).c_str());
     return reject("Send unconfirmed. Check the chat.");
  }
+ history={};
  notice(5,"",81,job.ref);return true;
 }
 static bool tagDownload(const wstring& path){

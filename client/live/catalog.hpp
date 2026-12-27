@@ -175,7 +175,7 @@ static bool removeConversation(const Job& job,const ConversationData& reviewed){
     fail("Deletion unconfirmed. Refresh to check.");
     return true;
  }
- clearPeople();shareReview.clear();extraChat.clear();selected.clear();history=70;
+ clearPeople();shareReview.clear();extraChat.clear();selected.clear();history={};
  notice(5,std::move(message),96,job.ref);
  return true;
 }

@@ -34,6 +34,9 @@ FN int vena_sample(int count,int turn){
  static HANDLE networkFile=INVALID_HANDLE_VALUE;
  if(count==0&&turn==15)return arg(L"--outgoing")?1:arg(L"--incoming")?2:0;
  if(count==0&&turn==16)return arg(L"--profiles")?1:arg(L"--profiles-restart")?2:0;
+ if(count==0&&turn==17)return arg(L"--history")?1:0;
+ if(count==0&&turn==18){mouseX=W-80;mouseY=220;wheel=240;return 1;}
+ if(count==0&&turn==19){mouseX=W-80;mouseY=220;wheel=-240;return 1;}
  if(count==0&&turn==13){
     networkFile=CreateFileW((sx::folder+sx::netFile).c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
     return networkFile!=INVALID_HANDLE_VALUE;

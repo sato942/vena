@@ -95,7 +95,8 @@ To [back up a service](../../hosting/README.md#back-up-a-stopped-service), prepa
 - **Message details** shows previous versions and offers **Delete for me**. This only clears your copy. For eligible posts by other group members, **Moderate** uses your personal role.
 - **Delete message** asks SimpleX to remove your post for everyone. Check the preview and click **Delete for everyone** to confirm. Recipients may keep copies.
 - Use **Ctrl K** for recent chats, contacts and groups. **Ctrl F** searches loaded messages, filenames and card names. Type to filter, move with the arrow keys or wheel and press **Enter** to open. Search folds ASCII case. **Ctrl Up** and **Ctrl Down** switch chats. **Ctrl End** returns to the latest post.
-- Scroll to the top to load earlier history, 70 items at a time, up to 700 in this version. Switching conversations preserves drafts during the session. Closing the application discards unsent drafts.
+- Scroll up for earlier messages. Scroll down to continue or choose **Jump to latest**. Standalone Personal pages through locally available history, starting with 70 items and keeping up to 141 at a time. Opening another chat or sending a new post returns to recent messages. Shared windows retain the 700-item limit.
+- Switching conversations preserves drafts during the session. Closing the application discards unsent drafts.
 - **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.
 - Opening a conversation in the foreground at the latest message marks loaded items read. SimpleX settings can allow receipts. The view is read-only when your group role prevents posting.
 
@@ -153,6 +154,8 @@ The personal client is AGPL-3.0-only. The local build includes the Vena sources,
 From this directory, run `python -B lab/move.py PATH_TO_CORE PATH_TO_YYJSON PATH_TO_MINIZ --people` to build a separate, hidden test client. It uses a fresh disposable store and checks both themes, finding yourself, preserving a draft, renaming a group, refusing an outdated confirmation and leaving. Replace `--people` with `--people-network` to also exercise links, an invitation between two disposable profiles, role changes, blocking, unblocking and removal. That option makes real relay connections. Omitting the flag runs the separate [migration test](MIGRATION.md).
 
 Use `--profiles` for [profile switching](RESULTS.md#profiles), draft isolation, deletion and restart with disposable stores.
+
+Use `--history` for [history paging](RESULTS.md#history-paging) in a new group with no other members. The fixture writes 770 posts, moves in both directions and sends a draft from an older page.
 
 Use `--members-network` for [member contacts](RESULTS.md#member-contacts) in both directions, cross-group invitations and a change to the direct message policy. Each direction creates a fresh pair of profiles on real relays.
 

@@ -106,6 +106,15 @@ priv fn interact(mut d:Desk,id:i32,i:u64) needs { Win,Chat } {
         popup(mut d,15)
     }
 }
+priv fn history_page(mut d:Desk,moveTo:str) needs { Chat } {
+    if d.paging || d.loaded!=d.key || d.key.is_empty() {return}
+    if (moveTo=="older" && !d.older) || (moveTo=="newer" && !d.newer) {return}
+    let key=d.key.clone()
+    if command(mut d,14,key,moveTo,"") {
+        d.paging= !d.shared
+        d.info=""
+    }
+}
 priv fn scroll(mut d:Desk,i:u64) needs { Win,Chat } {
     let w=Win.width()
     let h=Win.height()
@@ -119,12 +128,14 @@ priv fn scroll(mut d:Desk,i:u64) needs { Win,Chat } {
         let max=larger(0,n-(h-225)/57)
         d.first=smaller(max,larger(0,d.first+(if delta>0 {-2} else {2})))
     } else if i<d.rooms.len() {
-        let b=bottom(d.rooms[i],h)
+        let b=history_bottom(d,d.rooms[i],h)
         let width=content_width(d,w)
         let desired=larger(0,d.rooms[i].offset+delta)
         let offset=limit(mut d,width,b-59,desired)
         d.rooms[i].offset=offset
-        if offset==0 && d.rooms[i].unread>0 {let _=command(mut d,9,"","","")}
+        if !d.shared && delta>0 && desired>offset && d.older {history_page(mut d,"older")}
+        else if delta<0 && offset==0 && d.pinned {history_page(mut d,if d.newer {"newer"} else {"latest"})}
+        else if !d.pinned && offset==0 && d.rooms[i].unread>0 {let _=command(mut d,9,"","","")}
     }
 }
 pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
@@ -271,7 +282,10 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         d.first=larger(0,next.to_i32()-3)
         choose(mut d,next)
     } else if i<d.rooms.len() && !d.drawer {
-        if id==11 {d.rooms[i].offset=0;let _=command(mut d,9,"","","")}
+        if id==11 {
+            if d.pinned {history_page(mut d,"latest")}
+            else {d.rooms[i].offset=0;let _=command(mut d,9,"","","")}
+        }
         else if id==17 && d.rooms[i].manage {popup(mut d,17)}
         else if id==18 && d.rooms[i].access==4 && !d.shared && d.loaded==key {
             let group=d.rooms[i].origin.clone()
@@ -280,7 +294,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         else if id==18 && (d.rooms[i].access==2 || d.rooms[i].access==3) {submit(mut d,6,key,"","")}
         else if id==40 && d.rooms[i].access==3 {popup(mut d,30)}
         else if id==19 {reset_edit(mut d.rooms[i])}
-        else if id==24 {let _=command(mut d,14,key,"","")}
+        else if id==24 {history_page(mut d,"older")}
+        else if id==1139 {history_page(mut d,"newer")}
         else if id>=10000 && id<80000 {interact(mut d,id,i)}
         else if id==985 && !d.shared && d.waiting==0 && key==d.loaded {
             let pos=d.posts.len()

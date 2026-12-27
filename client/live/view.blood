@@ -261,6 +261,9 @@ priv fn post_actions(t:Paint,p:Letter,i:i32,a:i32,top:i32,w:i32,can:bool,shared:
 pub fn bottom(r:Channel,h:i32) -> i32 {
     h-87-(if r.edit.is_empty() && r.reply.is_empty() {0} else {34})
 }
+pub fn history_bottom(d:Desk,r:Channel,h:i32) -> i32 {
+    bottom(r,h)-(if d.pinned {42} else {0})
+}
 priv fn depth(d:Desk,n:u64) -> i32 {
     if n==0 {0} else {d.depths[n-1]}
 }
@@ -320,7 +323,7 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     if people {button(t,w-88,13,7,3,d.panel)}
     button(t,w-48,13,5,4,false)
     Win.rect(x,57,w-x,1,0,t.line)
-    let b=bottom(r,h)
+    let b=history_bottom(d,r,h)
     let can=r.access==0 && d.loaded==d.key
     let offset=r.offset
     let skipped=rows_below(d,offset)
@@ -352,16 +355,28 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
         Win.rect(x+21,y-14,tw+54,1,0,t.line)
     }
     if d.posts.is_empty() {
-        let text=if r.access>=2 {"Invitation"} else if d.loaded!=d.key {"Opening…"} else if d.shared && !d.desktop {"Try sending a message from either window."} else {"No messages yet"}
+        let text=if r.access>=2 {"Invitation"} else if d.loaded!=d.key {"Opening…"} else if d.older || d.newer {"No messages on this page"} else if d.shared && !d.desktop {"Try sending a message from either window."} else {"No messages yet"}
         mid(x,larger(72,h/2-62),w-x,118,t.soft,text)
     }
     if n==0 && d.older && y>=81 {
-        mid(x,y-26,w-x,114,t.accent,"Load earlier messages")
-        Win.hit(x,y-26,w-x,24,24)
+        let top=if d.posts.is_empty() {80} else {y-26}
+        mid(x,top,w-x,114,t.accent,if d.paging {"Loading…"} else {"Load earlier messages"})
+        if !d.paging {Win.hit(x,top,w-x,24,24)}
     }
     if over<d.posts.len() {post_actions(t,d.posts[over],over.to_i32(),x+76,tools_y,tw,can,d.shared)}
     Win.unclip()
-    if offset>0 {
+    if d.pinned {
+        Win.rect(x+18,b+6,w-x-36,35,9,t.rail)
+        if d.paging {label(x+31,b+13,w-x-62,114,t.soft,"Loading…")}
+        else {
+            if d.newer {
+                label(x+31,b+13,w-x-175,114,t.ink,"Newer messages ↓")
+                Win.hit(x+18,b+6,w-x-170,35,1139)
+            } else {label(x+31,b+13,w-x-175,114,t.soft,"History")}
+            mid(w-152,b+13,134,114,t.accent,"Jump to latest")
+            Win.hit(w-152,b+6,134,35,11)
+        }
+    } else if offset>0 {
         Win.rect(w-153,b-43,135,33,16,t.rail)
         mid(w-153,b-37,135,114,t.ink,"Jump to latest")
         Win.hit(w-153,b-43,135,33,11)
@@ -444,7 +459,7 @@ pub fn frame(mut d:Desk) needs { Win } {
     if d.phase!=2 {intro(t,d,w,h);Win.end();return}
     let i=selected(d)
     if i<d.rooms.len() && d.loaded==d.key {
-        let available=bottom(d.rooms[i],h)-59
+        let available=history_bottom(d,d.rooms[i],h)-59
         let desired=d.rooms[i].offset
         let width=content_width(d,w)
         let bounded=limit(mut d,width,available,desired)

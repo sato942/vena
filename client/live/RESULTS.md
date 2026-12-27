@@ -92,6 +92,14 @@ The Windows `--guard-network` lab connected two disposable profiles using real S
 
 `test_room_access.py` also covers a temporary HTTPS server with a Python client, role changes, expiry, restricted routes, pagination and stale confirmations. Live removal uses a mocked moderator in that test. Remote Windows pairing and a real Live removal through the room inbox remain unverified.
 
+## History paging
+
+The Windows `--history` fixture sent 770 posts in a temporary, single-member group using core 7.1.7.0. The standalone client loaded the latest 70, reached the first post, returned to the newest post by moving forward, jumped to the end and sent the preserved draft from an older page. At each backward step the fixture checked the original row ID and its vertical position in pixels. Each loaded page contained at most 141 items. Both dark and light runs passed, including an extra run with a 345 × 490 light window.
+
+The worker uses `around` with one extra item on each end to detect more history. Events without a visible message still count toward the page. Reading earlier pages does not issue read acknowledgments. This fixture did not test received-message receipts, expiring posts or a second device. Shared Desktop still uses its approved bounded requests.
+
+The existing 1380 × 894 offscreen wheel test measured p95 of 1.4961 ms at 70 rows and 1.5093 ms at 700 synthetic rows after this change. The latter exercises a larger list than the standalone client now keeps. These timings exclude the core’s page fetch and presentation.
+
 ## Scrolling through older messages
 
 Windows x64, Blood 0.0.23 release, 1380 × 894 offscreen. The same synthetic conversations were rendered with `0bb38ce` and with cumulative row heights plus binary search. Each run measured 100 wheel events after one warm-up near the oldest loaded post. The timings include input dispatch, Blood layout and Direct2D drawing. They exclude initial history load, core work, visible presentation and screen refresh.

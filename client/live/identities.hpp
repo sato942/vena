@@ -63,7 +63,7 @@ static IdentityBook identities;
 // server authorization again and cannot resume an outstanding confirmation.
 static std::map<string,decltype(guardSessions)> parkedGuard;
 static void resetProfileState(const string& from,const string& to){
- selected.clear();extraChat.clear();history=70;
+ selected.clear();extraChat.clear();history={};
  clearPeople();inviteGroups.clear();account={};inspected={};conversation={};
  connection.clear();shareReview.clear();reviewedFile={};pendingFile={};
  if(!guardSessions.empty())parkedGuard[from]=std::move(guardSessions);

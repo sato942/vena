@@ -216,8 +216,12 @@ struct Answer {
  Answer(const Answer&)=delete;
 };
 static string user,selected;
+#ifdef VENA_SHARED
 static int history=70;
-#ifndef VENA_SHARED
+#else
+// Use raw item IDs, including events without a message row, to cross gaps.
+struct HistoryWindow {string center,first,last;};
+static HistoryWindow history;
 #include "people.hpp"
 #include "account.hpp"
 static bool membersChanged=false;
@@ -418,9 +422,18 @@ static bool messageRow(Row& r,J item,const string& contact){
  }
  return true;
 }
-static bool view(){
+// Motion: 0 refresh, 1 earlier, 2 newer, 3 jump to latest.
+static bool transcript(int motion=0){
  if(!target(selected))return true;
+#ifdef VENA_SHARED
  Answer a("/_get chat "+selected+" count="+to_string(history));
+#else
+ constexpr size_t page=70;
+ const auto center=motion==1?history.first:motion==2?history.last:motion==3?string{}:history.center;
+ if((motion==1||motion==2)&&!digits(center))return false;
+ // One extra item on each side tells us whether another page exists.
+ Answer a("/_get chat "+selected+(center.empty()?"":" around="+center)+" count="+to_string(page+1));
+#endif
  if(a.tag!="apiChat")return false;
 #ifndef VENA_SHARED
  if(number(get(a.result,"user"),"userId")!=user)return false;
@@ -430,10 +443,36 @@ static bool view(){
  if(out.head.text[0]!=selected)return false;
  size_t i,n;J item;
  auto items=get(chat,"chatItems");
+ if(!yyjson_is_arr(items))return false;
+#ifdef VENA_SHARED
  out.head.num[3]=yyjson_arr_size(items)>=(size_t)history && history<700;
+#else
+ const size_t size=yyjson_arr_size(items);
+ auto idAt=[&](size_t index){return number(get(yyjson_arr_get(items,index),"meta"),"itemId");};
+ size_t begin=0,end=size;
+ if(!center.empty()){
+    size_t pivot=0;
+    while(pivot<size&&idAt(pivot)!=center)++pivot;
+    if(pivot==size||size>2*page+3)return false;
+    begin=pivot>page?pivot-page:0;
+    end=std::min(size,pivot+page+1);
+ }else if(size>page)begin=size-page;
+ HistoryWindow window{center};
+ if(begin<end){
+    window.first=idAt(begin);window.last=idAt(end-1);
+    if(!digits(window.first)||!digits(window.last))return false;
+ }
+ out.head.num[3]=begin>0;
+ out.head.num[5]=end<size;
+ out.head.num[6]=motion;
+ out.head.num[7]=!center.empty();
+#endif
  MessageRun run;
  string unread;
  yyjson_arr_foreach(items,i,n,item){
+#ifndef VENA_SHARED
+   if(i<begin||i>=end)continue;
+#endif
    Row row;
    auto meta=get(item,"meta");
    if(type(get(meta,"itemStatus"))=="rcvNew"){
@@ -444,7 +483,21 @@ static bool view(){
    else run.author.clear();
  }
  out.head.text[3]=std::move(unread);
+#ifndef VENA_SHARED
+ history=std::move(window);
+#endif
  publish(std::move(out));return true;
+}
+static bool view(){
+ if(transcript())return true;
+#ifndef VENA_SHARED
+ // A timed or locally deleted anchor can disappear while the window is open.
+ if(!history.center.empty()&&transcript(3)){
+    notice(6,"History changed. Showing the latest messages.",14,selected);
+    return true;
+ }
+#endif
+ return false;
 }
 static bool startSession(){
  Answer who("/user");
@@ -532,15 +585,25 @@ static bool handle(const Job& job){
     bool request=ref.size()>1&&ref[0]=='?'&&digits(ref.substr(1));
     if(!ref.empty()&&!target(ref)&&!request)return reject("Select a chat.");
 #ifndef VENA_SHARED
-    if(ref!=selected){clearPeople();shareReview.clear();conversation={};}
+    if(ref!=selected){clearPeople();shareReview.clear();conversation={};history={};}
     if(ref!=extraChat)extraChat.clear();
-#endif
+#else
     if(ref!=selected)history=70;
+#endif
     selected=ref;
     if(!view())return reject("History unavailable. Refresh to retry.");
     return false;
  }
- if(op==14 && selected==ref){history=std::min(history+70,700);return true;}
+ if(op==14){
+    if(selected!=ref||!target(ref))return reject("Reopen the conversation.");
+#ifdef VENA_SHARED
+    history=std::min(history+70,700);return true;
+#else
+    int motion=body=="latest"?3:body=="newer"?2:1;
+    if(!transcript(motion))return reject("Couldn’t load this page. Refresh to try again.");
+    return false;
+#endif
+ }
  if(op==9)return true;
  if(op==2){
     Answer link("/_connect "+user+(body=="on"?" incognito=on":""));
@@ -577,6 +640,9 @@ static bool handle(const Job& job){
        if(!id.empty())msg+=",\"quotedItemId\":"+id;
        Answer send("/_send "+ref+" json ["+msg+"}]");
        if(send.tag!="newChatItems"||!yyjson_arr_size(get(send.result,"chatItems")))return reject("Send failed. Your draft is still here.");
+#ifndef VENA_SHARED
+       if(ref==selected)history={};
+#endif
     }else{
        if(id.empty())return reject("Select a message to edit.");
        Answer edit("/_update item "+ref+" "+id+" json "+msg+"}");
