@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Read a single item for the details sheet. The worker checks the chat and
 // version again before removing anything, even when a row has moved on screen.
-static const string symbols[]={"👍","👎","😀","😢","❤","🚀"};
 struct ItemCheck {
  string ref,id,shared,author,version,ticket;
  bool moderate=false,full=false;
@@ -22,6 +21,16 @@ static bool inspectItem(const Job& job){
  if(answer.tag!="chatItemInfo"||room.text[0]!=ref||number(meta,"itemId")!=job.item||
     number(get(answer.result,"user"),"userId")!=user||get(meta,"itemDeleted")||
     !get(get(item,"content"),"msgContent"))return fail("This message is no longer available.");
+ if(job.op==15){
+    Row current;
+    if(room.num[0]!=0||!messageRow(current,item,"")||!current.num[2]||
+       to_string(current.text[3].size())+":"+current.text[3]+current.text[7]!=job.body)
+       return fail("Message changed. Open it again.");
+    Answer removed("/_delete item "+ref+" "+job.item+" broadcast");
+    if(removed.tag!="chatItemsDeleted")return fail("Delete failed. Check this message.");
+    notice(5,"Deletion requested.",job.op,ref);
+    return true;
+ }
  ItemCheck check{ref,job.item,field(meta,"itemSharedMsgId"),field(author,"memberId"),field(meta,"updatedAt")};
  if(type(dir)=="groupRcv"&&!check.author.empty()&&room.num[0]==0){
     auto group=get(info,"groupInfo"),me=get(group,"membership");

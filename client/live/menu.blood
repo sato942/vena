@@ -78,6 +78,7 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     if k>=80 {attachment_sheet(t,d,w,h);return}
     if k>=70 {hosting_sheet(t,d,w,h);return}
     if k>=60 {guard_sheet(t,d,w,h);return}
+    if k==53 {message_menu(t,d,w,h);return}
     if k>=50 {item_sheet(t,d,w,h);return}
     if k>=40 {settings_sheet(t,d,w,h);return}
     if k>=24 {people_sheet(t,d,w,h);return}
@@ -134,7 +135,8 @@ pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         label(a,y+196,len,214,t.soft,"View or create a link and choose how people join.")
     } else if k==15 {
         let msg="Ask SimpleX to delete this message for everyone. Other people may still have copies."
-        label(a,y+61,len,216,t.body,msg)
-        action(t,a,y+163,len,3,"Delete for everyone",true)
+        label(a,y+51,len,115,t.ink,if d.popover.body.is_empty() {d.popover.tile} else {d.popover.body})
+        label(a,y+83,len,214,t.body,msg)
+        action(t,a,y+163,len,989,"Delete for everyone",true)
     }
 }

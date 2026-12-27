@@ -23,6 +23,34 @@ priv fn check_transcript() -> u8 needs { Win,Chat,Lab } {
     if d.rooms[0].reply!="9" {return 145}
     dispatch(mut d,2)
     frame(mut d)
+    put("Still typing")
+    let menu=Win.click(1000008,2)
+    if menu!=70008 {return 245}
+    dispatch(mut d,menu)
+    frame(mut d)
+    if d.box!=53 || d.target!="9" || Win.click(1111,1)!=1111 {return 246}
+    frame(mut d)
+    let _=Lab.step(180)
+    dispatch(mut d,1111)
+    if d.info!="Message copied" || d.box!=0 || input()!="Still typing" {return 247}
+    dispatch(mut d,985)
+    if d.choice!=0 || d.target!="10" {return 248}
+    dispatch(mut d,25)
+    if d.choice!=1 {return 249}
+    dispatch(mut d,24)
+    dispatch(mut d,3)
+    if d.rooms[0].reply!="10" || input()!="Still typing" {return 250}
+    dispatch(mut d,2)
+    dispatch(mut d,70008)
+    d.posts[8].id="11"
+    d.posts[9].id="9"
+    d.posts[9].body="Come in when you're ready."
+    recheck_menu(mut d)
+    if d.box!=53 || d.popover.index!=9 {return 135}
+    d.posts[9].body="Edited"
+    recheck_menu(mut d)
+    if d.box!=0 || d.info!="Message changed. Open it again." {return 251}
+    put("")
     0
 }
 priv fn bench_list(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
@@ -448,6 +476,14 @@ priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
                 dispatch(mut d,941)
                 if d.waiting!=0 {return 157}
                 dispatch(mut d,2)
+                // Only these two temporary accounts have this direct chat.
+                if i>=d.posts.len() || d.posts[i].card!=1 || !d.posts[i].remove {return 139}
+                dispatch(mut d,70000+i.to_i32())
+                if d.popover.keys.len()!=3 || d.popover.keys[2]!=4 {return 154}
+                dispatch(mut d,1112)
+                dispatch(mut d,989)
+                wait_update(mut d)
+                if d.box!=0 || d.info!="Deletion requested." {return 155}
                 let prefs=contact_preferences(mut d)
                 if prefs!=0 {return prefs}
                 return incognito_connection(mut d)
@@ -757,11 +793,26 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if !d.posts.is_empty() {break}
     }
     if d.posts.len()!=1 || !d.posts[0].edit {return 60}
-    dispatch(mut d,30000)
+    dispatch(mut d,70000)
+    frame(mut d)
+    let _=Lab.step(181)
+    dispatch(mut d,1114)
+    dispatch(mut d,3)
+    if d.box!=15 || d.waiting!=0 {return 252}
+    frame(mut d)
+    let _=Lab.step(183)
+    d.popover.body="Stale review"
+    dispatch(mut d,989)
+    wait_update(mut d)
+    if d.box!=0 || d.info!="Message changed. Open it again." {return 254}
+    dispatch(mut d,70000)
+    dispatch(mut d,1112)
+    if input()!="First version" {return 253}
     put("Second version")
     dispatch(mut d,3)
     wait_update(mut d)
-    dispatch(mut d,50000)
+    dispatch(mut d,70000)
+    dispatch(mut d,1113)
     wait_update(mut d)
     if d.box!=50 || d.detail.rows.len()!=8 || d.detail.rows[6].text!="Second version" {return 61}
     if d.detail.moderate {return 62}
@@ -782,6 +833,29 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.posts.is_empty() {break}
     }
     if !d.posts.is_empty() {return 66}
+    if Lab.peer(0)!=1 {
+        // Exercise broadcast only in the disposable group with no other members.
+        put("Sample · two")
+        dispatch(mut d,3)
+        wait_update(mut d)
+        for wait in 0..150 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if !d.posts.is_empty() {break}
+        }
+        if d.posts.len()!=1 || d.posts[0].body!="Sample · two" {return 136}
+        dispatch(mut d,70000)
+        dispatch(mut d,1114)
+        dispatch(mut d,989)
+        wait_update(mut d)
+        if d.box!=0 || d.info!="Deletion requested." {return 137}
+        for wait in 0..150 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if d.posts.is_empty() || d.posts[0].side==2 {break}
+        }
+        if !d.posts.is_empty() && d.posts[0].side!=2 {return 138}
+    }
     put("Save this draft")
     dispatch(mut d,7)
     for i in 0..350 {
@@ -919,7 +993,11 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         dispatch(mut d,50000)
         wait_update(mut d)
         if !d.detail.rows[0].mine || d.detail.rows[0].count!=1 {return 71}
-        dispatch(mut d,700)
+        dispatch(mut d,2)
+        dispatch(mut d,70000)
+        frame(mut d)
+        let _=Lab.step(182)
+        dispatch(mut d,1100)
         wait_update(mut d)
         dispatch(mut d,50000)
         wait_update(mut d)

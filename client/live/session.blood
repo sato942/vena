@@ -12,6 +12,7 @@ pub extern service Chat {
     fn string(i:i32,mut s:[u8]) -> i32 = "vena_string"
     fn active() -> i32 = "vena_active"
     fn copy_link() -> i32 = "vena_copy"
+    fn copy_message(value:[u8]) -> i32 = "vena_copy_message"
     fn transfer(op:i32) -> i32 = "vena_transfer"
     fn guard_pair(key:[u8]) -> i32 = "vena_guard_pair"
     fn copy_server() -> i32 = "vena_copy_server"
@@ -30,6 +31,7 @@ pub struct Letter {
     remove:bool
     hearts:i32
     reacted:bool
+    reactionsMine:i32=0
     tile:str=""
     subtitle:str=""
     card:i32=0
@@ -63,6 +65,7 @@ pub struct Desk {
     plan:LinkReview=LinkReview {}
     about:ChatProfile=ChatProfile {}
     network:Network=Network {}
+    popover:MessageMenu=MessageMenu {}
     book:Vec<Listing>=Vec.new<Listing>()
     bookTab:i32=0
     matches:Vec<u64>=Vec.new<u64>()
@@ -135,7 +138,7 @@ pub fn submit(mut d:Desk,op:i32,key:str,text:str,item:str) needs { Chat } {
     if d.waiting!=0 {return}
     if command(mut d,op,key,text,item) {
         d.waiting=op
-        d.submitted=text.clone()
+        d.submitted=if op==15 {""} else {text.clone()}
         d.info=""
     }
 }
@@ -158,6 +161,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.plan=LinkReview {}
     d.about=ChatProfile {}
     d.network=Network {}
+    d.popover=MessageMenu {}
     d.book.clear()
     d.matches.clear()
     d.bookTab=0
@@ -229,6 +233,7 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
     }
     d.rooms=move list
     d.indices=move indices
+    if d.box==53 || d.box==15 {recheck_menu(mut d)}
     if d.box==14 && d.bookTab==0 {filter_results(mut d)}
     let i=selected(d)
     if d.box>=60 && d.box<=68 && i<d.rooms.len() && (!with_guard(d,d.rooms[i]) || (d.box>=65 && !d.rooms[i].manage)) {dismiss(mut d)}
@@ -288,7 +293,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
         let p=Letter {id:read(mut d.buffer,0),name:read(mut d.buffer,1),stamp:read(mut d.buffer,2),
             body:read(mut d.buffer,3),quote:read(mut d.buffer,4),status:read(mut d.buffer,5),reactions:read(mut d.buffer,6),
             tile:read(mut d.buffer,7),subtitle:read(mut d.buffer,8),card:Chat.number(5),
-            date:read(mut d.buffer,9),run:Chat.number(6),
+            date:read(mut d.buffer,9),run:Chat.number(6),reactionsMine:Chat.number(7),
             side:Chat.number(0),edit:Chat.number(1)==1,remove:Chat.number(2)==1,hearts:Chat.number(3),reacted:Chat.number(4)==1}
         if p.card!=0 {p.link=p.body.clone();p.body=""}
         if p.id==old {anchor=j+1}
@@ -315,6 +320,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
         d.depths.clear()
     }
     d.posts=move fresh
+    if d.box==53 || d.box==15 {recheck_menu(mut d)}
     if d.box==16 {filter_results(mut d)}
     if !valid {
         d.rooms[k].reply=""
@@ -370,6 +376,8 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
         return
     }
     if kind==6 {
+        if op==15 && (key!=d.key || d.box!=15) {return}
+        if op==15 {dismiss(mut d)}
         if (op==80 || op==82) && d.box==80 {dismiss(mut d)}
         if op>=80 && op<=85 && key!=d.key {d.submitted="";return}
         if op==40 || op==41 {d.settings=Settings {}}
@@ -441,6 +449,7 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
         if d.intent=="leave" {d.panel=false;d.people.clear()}
         dismiss(mut d)
     }
+    if op==15 && (key!=d.key || d.box!=15) {return}
     if op==10 || op==15 {dismiss(mut d)}
     if op==10 {d.nextKey=key.clone()}
     d.info=msg.clone()

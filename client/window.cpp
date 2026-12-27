@@ -152,6 +152,7 @@ FN int vena_text(int x,int y,int w,int style,int c,const char *s,size_t n){
   }
   wchar_t str[16385];int len=wide(s,n,str,16385);
   require(dw->CreateTextLayout(str,len,face,w,65536,&a.text));
+  if(style>=600&&style<700)a.text->SetFontFamilyName(L"Segoe MDL2 Assets",{0,(UINT32)len});
   a.text->SetWordWrapping(wrap?DWRITE_WORD_WRAPPING_WRAP:DWRITE_WORD_WRAPPING_NO_WRAP);
   DWRITE_TEXT_METRICS mt; a.text->GetMetrics(&mt);a.h=mt.height;a.w=mt.widthIncludingTrailingWhitespace;
  }
@@ -230,6 +231,9 @@ FN void vena_end(){
 
 
 static int key(WPARAM c){
+#if defined(VENA_CONNECTED) && !defined(VENA_SHARED)
+ if(c==VK_F10 && GetKeyState(VK_SHIFT)<0)return 985;
+#endif
  if(c==VK_F1)return 10;
  if(c==VK_ESCAPE)return 2;
  if(c==VK_RETURN)return 3;
@@ -266,7 +270,7 @@ static LRESULT CALLBACK textProc(HWND h,UINT msg,WPARAM a,LPARAM b){
     DrawTextW(dc,cue,-1,&r,DT_SINGLELINE|DT_NOPREFIX|DT_END_ELLIPSIS);
     SelectObject(dc,old);ReleaseDC(h,dc);return result;
  }
- if(msg==WM_KEYDOWN){int act=key(a);if(act){queued=act;return 0;}}
+ if(msg==WM_KEYDOWN||(msg==WM_SYSKEYDOWN&&a==VK_F10)){int act=key(a);if(act){queued=act;return 0;}}
  if(msg==WM_CHAR&&(a==13||a==27||a==6||a==11||a==21||a==12))return 0;
  if(msg==WM_MOUSEWHEEL)return SendMessage(win,msg,a,b);
  return CallWindowProc(editBase,h,msg,a,b);
@@ -311,7 +315,17 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM a,LPARAM b){
    }
    return 0;
  case WM_CTLCOLOREDIT:SetBkColor((HDC)a,editPaper);SetTextColor((HDC)a,editInk);return (LRESULT)editBrush;
+ case WM_SYSKEYDOWN:if(a==VK_F10&&key(a)==985){queued=985;return 0;}break;
  case WM_KEYDOWN:queued=key(a);return 0;
+#if defined(VENA_CONNECTED) && !defined(VENA_SHARED)
+ case WM_RBUTTONDOWN:{
+   mouseX=(int)(GET_X_LPARAM(b)/scale);mouseY=(int)(GET_Y_LPARAM(b)/scale);
+   int id=at(mouseX,mouseY);
+   if((id>=1000000&&id<1010000)||(id>=10000&&id<80000)){
+      queued=70000+id%10000;hover=0;
+   }
+   return 0;}
+#endif
  case WM_MOUSEWHEEL:{
    POINT pt={GET_X_LPARAM(b),GET_Y_LPARAM(b)};ScreenToClient(h,&pt);
    mouseX=(int)(pt.x/scale);mouseY=(int)(pt.y/scale);
@@ -398,8 +412,8 @@ FN int vena_click(int id,int moveOnly){
  for(int i=nh-1;i>=0;i--)if(hits[i].id==id){
    Hit a=hits[i];auto pos=MAKELPARAM(px(a.x+a.w/2),px(a.y+5));
    SendMessageW(win,WM_MOUSEMOVE,0,pos);
-   if(moveOnly)return hover;
-   SendMessageW(win,WM_LBUTTONDOWN,0,pos);
+   if(moveOnly==1)return hover;
+   SendMessageW(win,moveOnly==2?WM_RBUTTONDOWN:WM_LBUTTONDOWN,0,pos);
    int command=queued;queued=0;return command;
  }
  return -1;

@@ -1,6 +1,137 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 namespace vena
 
+pub struct MessageMenu {
+    x:i32=0
+    y:i32=0
+    index:u64=0
+    body:str=""
+    tile:str=""
+    link:str=""
+    keys:Vec<i32>=Vec.new<i32>()
+    can:bool=false
+    edit:bool=false
+    remove:bool=false
+}
+pub fn open_message_menu(mut d:Desk,idx:u64,room:u64,keyboard:bool) needs { Win } {
+    if idx>=d.posts.len() || room>=d.rooms.len() || d.posts[idx].side==2 {return}
+    let p=d.posts[idx]
+    let can=d.rooms[room].access==0
+    let keys:Vec<i32>=[]
+    if can {keys.push(1)}
+    if !p.body.is_empty() {keys.push(9)}
+    if can && p.edit {keys.push(3)}
+    keys.push(5)
+    if can && p.remove {keys.push(4)}
+    d.target=p.id.clone()
+    d.popover=MessageMenu {x:if keyboard {left(Win.width())+70} else {Win.x()},
+        y:if keyboard {Win.height()-90} else {Win.y()},index:idx,body:p.body.clone(),tile:p.tile.clone(),
+        link:p.link.clone(),can:can,edit:p.edit,remove:p.remove,keys:move keys}
+    d.choice=if keyboard {0} else {-1}
+    popup(mut d,53)
+}
+// Incoming items can shift every row in a rolling history. A command continues
+// to refer to the reviewed item only while its content and permissions match.
+pub fn recheck_menu(mut d:Desk) needs { Win } {
+    let room=selected(d)
+    if room<d.rooms.len() {
+        for i in 0..d.posts.len() {
+            if d.posts[i].id!=d.target {continue}
+            let p=d.posts[i]
+            let writable=d.rooms[room].access==0
+            if p.side==2 || p.body!=d.popover.body || p.tile!=d.popover.tile || p.link!=d.popover.link {break}
+            if d.box==15 && (!writable || !p.remove) {break}
+            if d.box==53 && (d.popover.can!=writable || p.edit!=d.popover.edit || p.remove!=d.popover.remove) {break}
+            d.popover.index=i
+            return
+        }
+    }
+    dismiss(mut d)
+    d.info="Message changed. Open it again."
+}
+priv fn reaction_mark(n:i32) -> str {
+    match n {0=>"👍",1=>"👎",2=>"😀",3=>"😢",4=>"❤",_=>"🚀"}
+}
+priv fn reacted(mask:i32,n:i32) -> bool {
+    let bit:i32=match n {0=>1,1=>2,2=>4,3=>8,4=>16,_=>32}
+    mask/bit%2==1
+}
+pub fn menu_pick(mut d:Desk,id:i32) -> i32 needs { Win,Chat } {
+    let idx=d.popover.index
+    let room=selected(d)
+    if d.shared || d.waiting!=0 || room>=d.rooms.len() || d.key!=d.loaded || idx>=d.posts.len() || d.posts[idx].id!=d.target {return 0}
+    let n=d.popover.keys.len().to_i32()
+    if id==24 || id==25 {
+        if id==24 {d.choice=if d.choice<=0 {n-1} else {d.choice-1}}
+        else {d.choice=(d.choice+1)%n}
+        return 0
+    }
+    if id>=1100 && id<1106 && d.popover.can && d.rooms[room].access==0 {
+        let k=id-1100
+        let toggle=if reacted(d.posts[idx].reactionsMine,k) {"off:$k"} else {"on:$k"}
+        let item=d.target.clone()
+        let key=d.key.clone()
+        dismiss(mut d)
+        submit(mut d,8,key,toggle,item)
+        return 0
+    }
+    let pos=if id==3 {d.choice} else {id-1110}
+    if pos<0 || pos>=n {return 0}
+    let op=d.popover.keys[pos.to_u64()]
+    if op==9 {
+        let ok=Chat.copy_message(std.bytes.of_str(d.posts[idx].body))==1
+        dismiss(mut d)
+        d.info=if ok {"Message copied"} else {"Could not copy this message"}
+        return 0
+    }
+    dismiss(mut d)
+    op*10000+idx.to_i32()
+}
+pub fn message_menu(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let m=d.popover
+    if m.index>=d.posts.len() {return}
+    let size:i32=244
+    let count=m.keys.len().to_i32()
+    let height=16+count*37+(if m.can {49} else {0})+(if m.can && m.remove {9} else {0})
+    let x=larger(8,smaller(m.x,room_edge(d,w)-size-10))
+    let y=larger(9,smaller(h-height-9,if m.y+height<h-8 {m.y} else {m.y-height}))
+    Win.hit(0,0,w,h,2)
+    Win.rect(x-2,y+2,size+4,height+3,13,t.rail)
+    Win.rect(x-1,y-1,size+2,height+2,12,t.line)
+    Win.rect(x,y,size,height,11,t.nav)
+    Win.hit(x,y,size,height,99)
+    let top=y+8
+    let hover=Win.hover()
+    if m.can {
+        for i in 0..6 {
+            let k=i.to_i32()
+            let a=x+8+k*38
+            let on=reacted(d.posts[m.index].reactionsMine,k)
+            if on || hover==1100+k {Win.rect(a,top,36,36,8,if on {t.tint} else {t.select})}
+            mid(a,top+3,36,420,if on {t.accent} else {t.ink},reaction_mark(k))
+            Win.hit(a,top,36,36,1100+k)
+        }
+        Win.rect(x+9,top+41,size-18,1,0,t.line)
+        top+=49
+    }
+    for j in 0..m.keys.len() {
+        let op=m.keys[j]
+        let id=1110+j.to_i32()
+        if op==4 {Win.rect(x+9,top+3,size-18,1,0,t.line);top+=9}
+        let focus=hover==id || (d.choice==j.to_i32() && (hover<1100 || hover>=1115))
+        if focus {Win.rect(x+7,top,size-14,35,6,if op==4 {t.tint} else {t.select})}
+        let caption=match op {1=>"Reply",9=>"Copy text",3=>"Edit message",4=>"Delete message",_=>"Message details"}
+        label(x+16,top+6,size-61,115,if op==4 {t.accent} else {t.ink},caption)
+        if op==1 {icon(t.pen+15,x+size-36,top+8,19)}
+        else {
+            let glyph=match op {9=>"",3=>"",4=>"",_=>""}
+            mid(x+size-39,top+9,24,616,if op==4 {t.accent} else {t.soft},glyph)
+        }
+        Win.hit(x+7,top,size-14,35,id)
+        top+=37
+    }
+}
+
 pub struct ItemPart {
     text:str
     stamp:str

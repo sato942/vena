@@ -79,7 +79,7 @@ static string shortTime(const string& s,MessageTime* stamp=nullptr){
  return buf;
 }
 // The UI gets immutable snapshots, never pointers into the engine or its JSON.
-struct Row {string text[10];int num[7]={};};
+struct Row {string text[10];int num[8]={};};
 struct Event {int kind; Row head;std::vector<Row> rows;};
 struct Job {int op;string ref,body,item;wstring path;};
 static std::deque<Job> jobs;
@@ -317,6 +317,7 @@ static bool chats(){
 #ifndef VENA_SHARED
 #include "attachment.hpp"
 #include "share.hpp"
+static const string symbols[]={"👍","👎","😀","😢","❤","🚀"};
 #endif
 // Keep identity checks on the worker. Equal member names alone never combine rows.
 struct MessageRun {
@@ -388,6 +389,12 @@ static bool messageRow(Row& r,J item,const string& contact){
  size_t i,n;J reaction;
  yyjson_arr_foreach(get(item,"reactions"),i,n,reaction){
    auto symbol=field(get(reaction,"reaction"),"emoji");
+#ifndef VENA_SHARED
+   if(flag(reaction,"userReacted")){
+      if(symbol=="❤️")symbol="❤";
+      for(int j=0;j<6;j++)if(symbol==symbols[j])r.num[7]|=1<<j;
+   }
+#endif
    if(symbol=="\xe2\x9d\xa4"||symbol=="\xe2\x9d\xa4\xef\xb8\x8f"){
       r.num[3]=(int)yyjson_get_uint(get(reaction,"totalReacted"));
       r.num[4]=flag(reaction,"userReacted");
@@ -469,7 +476,7 @@ static bool handle(const Job& job){
 #else
  if(op>=16&&op<=19)return peopleAction(job);
  if(op>=40&&op<=51)return accountAction(job);
- if(op>=52&&op<=54)return inspectItem(job);
+ if(op==15||(op>=52&&op<=54))return inspectItem(job);
  if(op>=60&&op<=67)return guardRequest(job);
  if(op>=70&&op<=78)return hostingRequest(job);
  if(op>=80&&op<=86)return attachmentAction(job);
@@ -560,11 +567,6 @@ static bool handle(const Job& job){
     if(react.tag!="chatItemReaction")return reject("Reaction unavailable.");
     return success("");
  }
- if(op==15&&!id.empty()){
-    Answer removed("/_delete item "+ref+" "+id+" broadcast");
-    if(removed.tag!="chatItemsDeleted")return reject("Delete failed. Check this message.");
-    return success("");
- }
  return reject("Action unavailable.");
 }
 
@@ -633,7 +635,7 @@ static void run(){
        }
        if(job.op)refresh=handle(job)||refresh;
 #ifndef VENA_SHARED
-       if(job.op==4||job.op==61||job.op==86||job.op==89)eraseSecret(job.body);
+       if(job.op==4||job.op==15||job.op==61||job.op==86||job.op==89)eraseSecret(job.body);
        if((refreshPeople||job.op==9)&&!roster.ref.empty()&&!stopping)listPeople(selected);
 #endif
        if(refresh&&!stopping){
@@ -762,7 +764,7 @@ FN int vena_rows(){return (int)sx::current.rows.size();}
 FN void vena_row(int i){
  sx::cursor=i<0||i>=(int)sx::current.rows.size()?&sx::current.head:&sx::current.rows[i];
 }
-FN int vena_number(int k){return k<0||k>=7?0:sx::cursor->num[k];}
+FN int vena_number(int k){return k<0||k>=8?0:sx::cursor->num[k];}
 FN int vena_string(int k,char* dest,size_t len){
  if(k<0||k>=10)return 0;
  const auto& data=sx::cursor->text[k];
@@ -771,29 +773,51 @@ FN int vena_string(int k,char* dest,size_t len){
  return (int)data.size();
 }
 FN int vena_active(){return GetForegroundWindow()==win&&!IsIconic(win);}
+#ifndef VENA_SHARED
+static int copyPrivateText(const char* value,size_t length){
+ if(length==0||length>16384||memchr(value,0,length))return 0;
+ int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value,(int)length,nullptr,0);
+ if(n<1)return 0;
+#ifdef VENA_LAB
+ // Synthetic copy checks must leave the actual clipboard alone.
+ return std::string(value,length)=="Come in when you're ready.";
+#else
+ if(!vena_active())return 0;
+ UINT exclude=RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
+ if(!exclude||!OpenClipboard(win))return 0;
+ bool ok=false;
+ auto tag=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,sizeof(DWORD));
+ auto text=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,(n+1)*sizeof(wchar_t));
+ if(tag&&text){
+    if(auto out=(wchar_t*)GlobalLock(text)){
+       bool copied=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value,(int)length,out,n)==n;
+       GlobalUnlock(text);
+       if(copied&&EmptyClipboard()&&SetClipboardData(exclude,tag)){
+          tag=nullptr;
+          if(SetClipboardData(CF_UNICODETEXT,text)){text=nullptr;ok=true;}
+       }
+    }
+ }
+ if(tag)GlobalFree(tag);
+ if(text)GlobalFree(text);
+ CloseClipboard();return ok;
+#endif
+}
+#endif
+FN int vena_copy_message(const char* value,size_t length){
+#ifdef VENA_SHARED
+ return 0;
+#else
+ return copyPrivateText(value,length);
+#endif
+}
 FN int vena_copy_server(){
 #if defined(VENA_SHARED) || defined(VENA_LAB)
  return 0;
 #else
  if(sx::current.kind!=15||sx::current.head.num[0]!=77||!vena_active())return 0;
  auto& secret=sx::current.head.text[6];
- UINT exclude=RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
- if(!exclude||secret.empty()||!OpenClipboard(win))return 0;
- bool ok=false;
- auto tag=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,sizeof(DWORD));
- auto text=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,(secret.size()+1)*sizeof(wchar_t));
- if(tag&&text&&EmptyClipboard()&&SetClipboardData(exclude,tag)){
-    tag=nullptr;
-    auto out=(wchar_t*)GlobalLock(text);
-    if(out){
-       std::copy(secret.begin(),secret.end(),out);
-       GlobalUnlock(text);
-       if(SetClipboardData(CF_UNICODETEXT,text)){text=nullptr;ok=true;}
-    }
- }
- if(tag)GlobalFree(tag);
- if(text)GlobalFree(text);
- CloseClipboard();
+ int ok=copyPrivateText(secret.data(),secret.size());
  sx::eraseSecret(secret);
  return ok;
 #endif

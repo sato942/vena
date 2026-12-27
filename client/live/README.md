@@ -77,8 +77,10 @@ To [back up a service](../../hosting/README.md#back-up-a-stopped-service), prepa
 
 - Press **Enter** to send. A message can be queued before the recipient is reachable. The status beside your name comes from the SimpleX engine. A receipt is not proof someone read the text.
 - Nearby messages from the same sender share a header. Hover over a grouped message to see its time and actions. Date dividers use your local time.
-- Hover over a message to reply or toggle a heart. Open **…** to browse available versions, choose another reaction or **Delete for me**. Local deletion leaves everyone else's history alone.
-- Your own eligible messages also show **Edit** and **Delete**. Deleting asks SimpleX to remove the post for everyone. Recipients may keep copies. For eligible posts by other group members, **… → Moderate** uses your personal role. The confirmation explains whether members may still see the original.
+- Hover to reply, toggle a heart or edit your own text. Right-click a message or choose **…** to react, copy text or open **Message details**. A highlighted reaction is yours. Select it again to remove it.
+- **Shift F10** opens the menu for the latest available message. Use the arrow keys and **Enter** for the menu actions. **Esc** closes it and keeps your draft.
+- **Message details** shows previous versions and offers **Delete for me**. This only clears your copy. For eligible posts by other group members, **Moderate** uses your personal role.
+- **Delete message** asks SimpleX to remove your post for everyone. Check the preview and click **Delete for everyone** to confirm. Recipients may keep copies.
 - Use **Ctrl K** for recent chats, contacts and groups. **Ctrl F** searches loaded messages, filenames and card names. Type to filter, move with the arrow keys or wheel and press **Enter** to open. Search folds ASCII case. **Ctrl Up** and **Ctrl Down** switch chats. **Ctrl End** returns to the latest post.
 - Scroll to the top to load earlier history, 70 items at a time, up to 700 in this version. Switching conversations preserves drafts during the session. Closing the application discards unsent drafts.
 - **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.

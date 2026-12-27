@@ -61,6 +61,10 @@ priv fn interact(mut d:Desk,id:i32,i:u64) needs { Win,Chat } {
     let op=id/10000
     let key=d.key.clone()
     let msg=d.posts[idx].id.clone()
+    if op==7 && !d.shared && d.posts[idx].side!=2 {
+        open_message_menu(mut d,idx,i,false)
+        return
+    }
     if op==6 && !d.shared && !d.posts[idx].tile.is_empty() {
         if d.posts[idx].card!=0 {
             popup(mut d,11)
@@ -97,6 +101,7 @@ priv fn interact(mut d:Desk,id:i32,i:u64) needs { Win,Chat } {
         d.rooms[i].draft=d.posts[idx].body.clone()
         put(d.rooms[i].draft)
     } else if op==4 && d.posts[idx].remove {
+        d.popover=MessageMenu {index:idx,body:d.posts[idx].body.clone(),tile:d.posts[idx].tile.clone(),link:d.posts[idx].link.clone()}
         d.target=msg.clone()
         popup(mut d,15)
     }
@@ -160,7 +165,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.phase!=2 {return}
     let i=selected(d)
     let key=d.key.clone()
-    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=84 && d.box!=85 && d.box!=105 &&
+    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=53 && d.box!=84 && d.box!=85 && d.box!=105 &&
         (d.box<60 || d.box>68) {d.info="";return}
     if d.box>=40 && d.box<50 && (id==2 || id==69) {
         if d.box==40 || id==2 {dismiss(mut d);d.info=""}
@@ -191,6 +196,10 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         else if d.box>=80 {attachment_input(mut d,id)}
         else if d.box>=70 {hosting_input(mut d,id)}
         else if d.box>=60 {guard_input(mut d,id)}
+        else if d.box==53 {
+            let action=menu_pick(mut d,id)
+            if action>=10000 && i<d.rooms.len() {interact(mut d,action,i)}
+        }
         else if d.box>=50 {item_input(mut d,id)}
         else if d.box>=40 {settings_input(mut d,id)}
         else if d.box>=24 {people_input(mut d,id)}
@@ -214,14 +223,17 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
             if id==3 {search_pick(mut d,d.choice)}
             else if id>=500 && id<505 {search_pick(mut d,larger(0,d.choice-4)+id-500)}
             else {book_input(mut d,id)}
+        } else if d.box==15 && id==989 && d.waiting==0 {
+            let message=d.target.clone()
+            let body=if d.popover.link.is_empty() {d.popover.body.clone()} else {d.popover.link.clone()}
+            let tile=d.popover.tile.clone()
+            let n=std.bytes.of_str(body).len()
+            submit(mut d,15,key,"$n:$body$tile",message)
         } else if id==3 && d.waiting==0 {
             let text=d.field.trim()
             if d.box==11 {preview_link(mut d)}
             else if d.box==12 {submit(mut d,10,"",text,"")}
-            else if d.box==15 {
-                let message=d.target.clone()
-                submit(mut d,15,key,"",message)
-            } else if d.box==17 {submit(mut d,11,key,"","")}
+            else if d.box==17 {submit(mut d,11,key,"","")}
         }
         return
     }
@@ -262,7 +274,14 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         else if id==40 && d.rooms[i].access==3 {popup(mut d,30)}
         else if id==19 {reset_edit(mut d.rooms[i])}
         else if id==24 {let _=command(mut d,14,key,"","")}
-        else if id>=10000 && id<70000 {interact(mut d,id,i)}
+        else if id>=10000 && id<80000 {interact(mut d,id,i)}
+        else if id==985 && !d.shared && d.waiting==0 && key==d.loaded {
+            let pos=d.posts.len()
+            while pos>0 {
+                pos-=1
+                if d.posts[pos].side!=2 {open_message_menu(mut d,pos,i,true);break}
+            }
+        }
         else if id==78 {pick_upload(mut d)}
         else if id==79 {composer_menu(mut d)}
         else if id==3 && d.rooms[i].access==0 && d.loaded==key && d.waiting==0 {

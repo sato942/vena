@@ -26,6 +26,14 @@ Remaining checks include connecting to an existing contact via an address, busin
 
 ## Conversation layout
 
+The standalone message menu was checked in wide dark and narrow light windows, including 345 × 490. The fixture right-clicked a grouped post, chose Copy text, preserved a draft, used the keyboard dispatch to reply and checked that a shifted row kept its target. A changed post closed the menu. Copy verified the expected UTF-8 text without touching the Windows clipboard. Physical keyboard input and clipboard history were not tested.
+
+In a disposable group, Enter left the delete confirmation open. The worker rejected a mismatched preview, then the lab edited a post and inspected both versions before removing the local copy. A separate post containing a non-ASCII character was deleted in a group with no peers. The two-profile relay run added a thumbs-up in Message details and removed it from the menu. Both states were read back from the core.
+
+The recipient also confirmed receipt of an address card. Its sender's menu offered no Copy text action, kept the link out of the confirmation and obtained a successful deletion response from the core. Removal on the recipient's device was not checked.
+
+With the menu changes, `--scroll-bench` measured 0.8658 ms median and 1.0285 ms p95 for 700 items under the [offscreen workload](#scrolling-through-older-messages). This measures scrolling with the menu closed.
+
 The `--people` fixture renders ten fictional messages through the native projection and Blood view before opening a temporary store. The checks cover local date changes, separate headers for two members with the same name, a three-message run, and replying to its middle message using the hover bar. Layouts were inspected in both themes at widths from 345 to 1380 pixels. The relay test also found a sent card by its profile name.
 
 Only adjacent plain posts from the same sender less than five minutes apart share a header. A run has at most six posts. Group messages require matching member IDs. The restricted Desktop view omits incoming member IDs and keeps those posts separate. The timing comparison below predates message grouping.

@@ -156,7 +156,7 @@ pub fn letter_height(p:Letter,w:i32) -> i32 needs { Win } {
 }
 priv fn over_post(i:i32) -> bool needs { Win } {
     let id=Win.hover()
-    id==1000000+i || (id>=10000 && id<70000 && id%10000==i)
+    id==1000000+i || (id>=10000 && id<80000 && id%10000==i)
 }
 priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,shared:bool) needs { Win } {
     let base=y
@@ -225,27 +225,36 @@ priv fn post_actions(t:Paint,p:Letter,i:i32,a:i32,top:i32,w:i32,can:bool,shared:
             button(t,a+w-34,top+1,10000+i,15,false)
             return
         }
-        let width:i32=if can {102+(if p.edit {52} else {0})+(if p.remove {65} else {0})} else {34}
+        let width:i32=if can {102+(if p.edit {34} else {0})} else {34}
         let bx=a+w-width
         let status=if (p.run==1 || p.run==3) && !p.status.is_empty() && w>width+92 {measure(12,p.status)+19} else {0}
         Win.rect(bx-5-status,top-1,width+10+status,36,8,t.line)
         Win.rect(bx-4-status,top,width+8+status,34,7,t.nav)
         Win.hit(bx-4-status,top,width+8+status,34,1000000+i)
         if status>0 {label(bx+5-status,top+9,status-8,12,t.soft,p.status)}
-        mid(a+w-34,top+2,34,119,if id==50000+i {t.accent} else {t.ink},"…")
-        Win.hit(a+w-34,top,34,34,50000+i)
+        if id==70000+i {Win.rect(a+w-34,top+1,32,32,7,t.select)}
+        mid(a+w-34,top+2,32,119,if id==70000+i {t.accent} else {t.ink},"…")
+        Win.hit(a+w-34,top,34,34,70000+i)
+        if id==10000+i || id==20000+i || id==30000+i || id==70000+i {
+            let tip=match id/10000 {
+                1=>"Reply",2=>if p.reacted {"Remove heart"} else {"Add heart"},
+                3=>"Edit message",_=>"More actions"
+            }
+            let len=measure(114,tip)+24
+            let center=match id/10000 {1=>bx+16,2=>bx+50,3=>bx+84,_=>a+w-17}
+            let tx=smaller(a+w+4-len,center-len/2)
+            let ty=if top>=98 {top-38} else {top+40}
+            Win.rect(tx,ty,len,32,7,t.rail)
+            mid(tx,ty+6,len,114,t.ink,tip)
+        }
         if !can {return}
         button(t,bx,top+1,10000+i,15,false)
         button(t,bx+34,top+1,20000+i,18,p.reacted)
         bx+=68
         if p.edit {
-            mid(bx,top+7,52,114,if id==30000+i {t.accent} else {t.ink},"Edit")
-            Win.hit(bx,top,52,34,30000+i)
-            bx+=52
-        }
-        if p.remove {
-            mid(bx,top+7,65,114,t.accent,"Delete")
-            Win.hit(bx,top,65,34,40000+i)
+            if id==30000+i {Win.rect(bx,top+1,32,32,7,t.select)}
+            mid(bx,top+9,32,617,t.body,"")
+            Win.hit(bx,top,34,34,30000+i)
         }
     }
 }
