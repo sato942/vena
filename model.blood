@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct Post {
+    by: i32
+    time: str
+    body: str
+    quote: str = ""
+    art: bool = false
+    hearts: i32 = 0
+    mine: bool = false
+    saved: bool = false
+}
+
+pub struct Room {
+    name: str
+    server: i32
+    kind: i32 = 0 // 0 chat, 1 announcements, 2 invitation, 3 private chat
+    person: i32 = 0
+    posts: Vec<Post>
+    unread: i32 = 0
+    draft: str = ""
+    reply: str = ""
+    skip: u64 = 0 // full rows below the viewport
+    cut: i32 = 0  // pixels of the last visible row below the edge
+}
+pub struct State {
+    rooms: Vec<Room>
+    room: u64 = 0
+    last: Vec<u64>
+    light: bool = false
+    members: bool = true
+    browse: bool = false
+    sheet: i32 = 0 // 5 find, 6 quick switch, 9 saved, 10 help, 14 reactions, 20 attachment
+    query: str = ""
+    results: Vec<u64>
+    selection: u64 = 0
+    highlight: i32 = -1
+    generated: u64 = 0
+    stress: bool = false
+    burst: bool = false
+    first_room: i32 = 0
+}
+pub fn author(p:i32) -> str {
+    match p {
+        0 => "Noor", 1 => "Tess", 2 => "Leo", 3 => "Malik", 4 => "Mia",
+        5 => "Ren", 6 => "Lina", 7 => "Jules", 8 => "Alex Morgan", _ => "Sam"
+    }
+}
+pub fn community(id:i32) -> str {
+    match id { 0 => "Field Notes", 1 => "Print Club", 2 => "Listening Room", _ => "Direct messages" }
+}
+pub fn title(i:u64) -> str {
+    match i {
+        0 => "general", 1 => "announcements", 2 => "introductions", 3 => "photo-walks",
+        4 => "gear", 5 => "print-swap", 6 => "off-topic", 7 => "general", 8 => "workshop",
+        9 => "resources", 10 => "general", 11 => "listening-party", 12 => "recommendations",
+        _ => if i < 21 { author((i - 13).to_i32()) } else { "studio-${i - 20}" }
+    }
+}
+pub fn new_state(stress:bool) -> State {
+    let rooms:Vec<Room> = []
+    let count:u64 = if stress {100} else {21}
+    for i in 0..count {
+        let server:i32 = if i < 7 || i >= 21 {0} else if i < 10 {1} else if i < 13 {2} else {3}
+        let kind:i32 = if i==1 && !stress {1} else if i==5 && !stress {2} else if server==3 {3} else {0}
+        let person = if server==3 {(i-13).to_i32()} else {0}
+        let posts:Vec<Post> = []
+        if stress {
+            for j in 0..1000 {
+                let body = if j%17==0 { "Frame $j · Testing variable-height text during the weekend walk. Lines wrap naturally as we change the size of the window. The reply and the original stay in the same room." } else { "Photo walk message $j. Let's meet at the market by the clock tower." }
+                posts.push(Post {by:(j%8).to_i32(),time:"8:15 AM",body:move body})
+            }
+        } else if i==0 {
+            posts.push(Post {by:1,time:"8:41 AM",body:"Any ideas for our first autumn walk?"})
+            posts.push(Post {by:2,time:"8:45 AM",body:"I’d vote for the lake. The leaves are just starting to turn."})
+            posts.push(Post {by:0,time:"8:52 AM",body:"Found our spot for Saturday. This was the north trail at sunrise.",art:true,hearts:6,saved:true})
+            posts.push(Post {by:1,time:"8:54 AM",body:"Those layers! What time did you get there?",quote:"Noor   Found our spot for Saturday."})
+            posts.push(Post {by:0,time:"8:56 AM",body:"Just before six. We can meet at the boathouse and walk up together."})
+            posts.push(Post {by:3,time:"9:02 AM",body:"I’m in. I’ll bring coffee for the early birds.",hearts:2})
+        } else if kind==3 {
+            posts.push(Post {by:person,time:"9:11 AM",body:"Are you coming on the photo walk this weekend?"})
+            posts.push(Post {by:8,time:"9:12 AM",body:"Yes! I’ll see you at the boathouse."})
+        } else if kind!=2 {
+            let body = match i {
+                1 => "Saturday · Sunrise walk\nMeet at 5:50 am by the boathouse. Bring warm layers and your camera.",
+                2 => "Welcome to Field Notes. What do you shoot with?",
+                3 => "Meet at the boathouse at 5:50. The trail is easy, but the rocks get slippery.",
+                4 => "Does anyone have a spare light meter for Saturday?",
+                6 => "What have you been reading lately?",
+                7 => "The studio has an opening on Thursday. Can we book it?",
+                8 => "Two tables are ready for binding the zines.",
+                9 => "Leave a little extra paper around each print for trimming.",
+                10 => "What's on repeat this week?",
+                11 => "Listening party starts Friday at eight.",
+                _ => "What would you put on a sunrise playlist?"
+            }
+            posts.push(Post {by:0,time:"9:00 AM",body:move body,saved:true})
+            if i==4 {posts.push(Post {by:2,time:"9:02 AM",body:"I do! I’ll put it in my bag."})}
+        }
+        let unread:i32=if i==3 {3} else if i==1 || i==14 {1} else {0}
+        rooms.push(Room {name:title(i),server:server,kind:kind,person:person,posts:move posts,unread:unread})
+    }
+    State {rooms:move rooms,last:[0,7,10,13],stress:stress,results:[]}
+}
+pub fn change_room(mut s:State, idx:u64) {
+    if idx>=s.rooms.len() { return }
+    let server = s.rooms[idx].server.to_u64()
+    if s.rooms[s.room].server.to_u64()!=server { s.first_room=0 }
+    s.last[server]=idx
+    s.room=idx
+    s.rooms[idx].unread=0
+    s.browse=false
+    s.sheet=0
+    s.highlight=-1
+}
+pub fn send(mut r:Room, move text:str, art:bool) {
+    if r.kind==1 || r.kind==2 || (text.is_empty() && !art) {return}
+    let reply=r.reply.clone()
+    r.posts.push(Post {by:8,time:"Just now",body:move text,quote:move reply,art:art})
+    r.reply=""
+    r.draft=""
+    r.cut=0
+    r.skip=0
+}
+pub fn arrival(mut s:State) {
+    let i=s.generated%8
+    let to=if s.rooms[s.room].kind==2 {0} else {s.room}
+    s.generated+=1
+    let n=s.generated
+    if s.rooms[to].skip>0 || s.rooms[to].cut>0 {s.rooms[to].skip+=1}
+    s.rooms[to].posts.push(Post {by:i.to_i32(),time:"Just now",body:"Local burst · Message $n"})
+    if to!=s.room {s.rooms[to].unread+=1}
+}
+test "drafts and access are per room" {
+    let s=new_state(false)
+    s.rooms[0].draft="draft"
+    change_room(mut s,1)
+    send(mut s.rooms[1],"no",false)
+    assert s.rooms[1].posts.len()==1
+    assert s.rooms[1].unread==0
+    change_room(mut s,0)
+    assert s.rooms[0].draft=="draft"
+    assert s.rooms[0].posts.len()==6
+}
+test "burst preserves the reading position" {
+    let s=new_state(false)
+    s.rooms[0].skip=2
+    arrival(mut s)
+    assert s.rooms[0].skip==3
+}

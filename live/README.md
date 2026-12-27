@@ -1,0 +1,65 @@
+# Vena Personal 0.2.2 · Windows x64
+
+This experimental Blood client sends and receives **real SimpleX text messages**. The offline prototype and the Rook moderation app are independent.
+
+**Upgrading?** Quit the older Vena Personal window and open the new build from its own folder. Keep the new `core` folder beside the executable. Existing Vena profiles reopen normally.
+
+## Move your chats to Vena
+
+**Choose one setup.** To use both windows together, keep the separate **SimpleX and Vena** launcher. Migration makes Vena Personal the only active client for the transferred profile. [SimpleX warns that running both copies can break message decryption](https://simplex.chat/docs/guide/managing-data.html#migrate-to-another-device).
+
+This is a private preview. Use it only for a single visible personal profile, with a compatible database version and direct network access. Existing Vena profiles cannot be replaced or merged. The archive limit is 512 MiB compressed and 1 GiB expanded. Support for reading attachments, calls and moving back to SimpleX from Vena is still missing. Keep a current protected export before moving. A stale backup can disrupt active conversations.
+
+1. On **Welcome to Vena**, choose **Migrate from SimpleX** or press **Ctrl M**. Leave the display name empty.
+2. In SimpleX, open **Settings → Migrate to another device**. Set or confirm your database passphrase and choose **Archive and upload**. Keep chat stopped there.
+3. Paste your private link in Vena and select **Download archive**. Enter your database passphrase locally and choose **Check profile**. You need it each time you reopen Vena. Keep it safe.
+4. Check the profile name and conversation count. **Cancel** discards the staged transfer before activation. If you cancel at this point, follow SimpleX’s cancellation flow before returning to the original client.
+5. Choose **Start in Vena** only when ready to switch. From this point, leave the original chat stopped. Check old conversations and new delivery in Vena before finalizing the migration in SimpleX. Vena never deletes the source. If anything fails after activation, keep both stores intact and the source stopped.
+
+Never share the link or passphrase. Clear the link from clipboard history. If you use a proxy or require Tor, stay with SimpleX. Vena uses direct connections and rejects unsupported network settings.
+
+## Get started
+
+1. Extract the entire ZIP into a folder. Leave `core` beside `Vena.exe`. Open **Vena.exe**.
+2. For a new identity, choose a display name and select **Create profile**. To keep an existing identity, follow the migration instructions above instead.
+3. Choose **Create invitation**, then **Copy link**. Send it privately to one person using a channel you trust. To talk to your own phone, open the link there in SimpleX. The conversation appears when the connection completes.
+4. Already have an invitation, address or group link? Choose **Use a link**, paste it and select **Connect**. Connecting shares the name you chose. Some groups require approval.
+
+Use **+** for another conversation or to create a group. A group invitation received through a contact appears as a separate chat. Select it and choose **Join group**. Administrators can use **Invite** to get a group link. Share it carefully. People with the link may be able to join without approval.
+
+## Conversations
+
+- Press **Enter** to send. A message can be queued before the recipient is reachable. The status beside your name comes from the SimpleX engine. A receipt is not proof someone read the text.
+- Hover over a message to reply or toggle a heart. Your own eligible messages also show **Edit** and **Delete**. Deleting asks SimpleX to remove it for everyone. Recipients may keep copies.
+- Use **Ctrl K** to find a chat and **Ctrl F** to search loaded messages. Type to narrow the results and press Enter for the first match. Search folds ASCII case. **Ctrl Up** and **Ctrl Down** switch chats. **Ctrl End** returns to the latest post.
+- Scroll to the top to load earlier history, 70 items at a time, up to 700 in this version. Switching conversations preserves drafts during the session. Closing the application discards unsent drafts.
+- **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.
+- Opening a conversation in the foreground at the latest message marks loaded items read. SimpleX settings can allow receipts. The view is read-only when your group role prevents posting.
+
+## Profile and privacy
+
+New profiles use a random database key protected by the current Windows account through [Windows Data Protection](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Imported databases keep their original passphrase. Vena checks it before each launch. Neither mode locks automatically after opening. Protect your Windows session.
+
+Storage is in `%LOCALAPPDATA%\VenaPersonal`. A successful transfer installs the database pair and supported files together in `Migrated`. The transfer worker uses a fresh temporary folder and requests no schema upgrades or downgrades. Treat any leftover `Move-` folders after a crash as sensitive. Files in the archive may include readable attachments. Do not rename, copy or remove individual database or key files.
+
+Only one Vena instance can open this profile. The client uses the bundled SimpleX engine and its relay defaults. Closing the window shuts down the worker and the store. Allow it to finish before reopening. Use only your own personal transfer link. Vena never needs a path to Desktop or Guard.
+
+## Current scope
+
+This unsigned local preview supports one Windows identity and text messaging. There is no phone linking, backup wizard, file transfer in chats, calling, OS notification service, complete group administration or bot integration. Media and some system messages are omitted or reduced to labels. Check [migration tests and limits](MIGRATION.md) and the [earlier measurements](RESULTS.md).
+
+## Build from source
+
+Use Windows x64 with Blood 0.0.23, LLVM Clang 21.1.1, the MSVC x64 build tools and Windows SDK. Running the app requires the Visual C++ x64 runtime. The [build script](build.ps1) checks its dependency hashes and assembles only the personal target in a new temporary directory. It does not access user profiles.
+
+- [SimpleX core 7.1.7.0](https://github.com/simplex-chat/simplex-chat-libs/releases/tag/core-7.1.7.0) for Windows x86_64, SQLite. Use the two DLLs in the `libs` folder of `simplex-chat-libs-windows-x86_64.zip`. The pinned archive SHA-256 is `1ca28b1a10e92e744494fc1cfe0e5228ff80880c692103dbdfa78181f0b61452`.
+- [yyjson 0.12.0](https://github.com/ibireme/yyjson/releases/tag/0.12.0) with `src/yyjson.c`, `src/yyjson.h` and its MIT `LICENSE` in one directory.
+- [miniz 3.1.2](https://github.com/richgel999/miniz/releases/tag/3.1.2) from the packaged `miniz-3.1.2.zip`. Keep `miniz.c`, `miniz.h` and `LICENSE` in one directory.
+- Run the following from the extracted build with Blood and Clang available on PATH.
+
+```powershell
+$env:BLOOD_CC = (Get-Command clang.exe).Source
+.\source\live\build.ps1 -CoreDirectory .\core -JsonDirectory .\source\yyjson -ArchiveDirectory .\source\miniz -OutputDirectory .\rebuilt
+```
+
+The personal client is AGPL-3.0-only. The local build includes the Vena sources, SimpleX core binaries, yyjson, miniz and their notices. This is a private evaluation build. Review corresponding upstream source and redistribution requirements before any public release.

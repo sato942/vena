@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+// Allow only the small local Windows adapter named in package.blood.
+pub extern service Win {
+    fn open() -> i32 = "vena_open"
+    fn mode() -> i32 = "vena_mode"
+    fn begin(bg:i32) = "vena_begin"
+    fn shade() = "vena_shade"
+    fn end() = "vena_end"
+    fn close() -> i32 = "vena_close"
+    fn next() -> i32 = "vena_next"
+    fn click(id:i32,move_only:i32) -> i32 = "vena_click"
+    fn keypress(code:i32) -> i32 = "vena_keypress"
+    fn hover() -> i32 = "vena_hover"
+    fn width() -> i32 = "vena_width"
+    fn height() -> i32 = "vena_height"
+    fn x() -> i32 = "vena_x"
+    fn y() -> i32 = "vena_y"
+    fn wheel() -> i32 = "vena_wheel"
+    fn stream(enabled:i32) = "vena_stream"
+    fn title(light:i32) = "vena_title"
+    fn get(mut s:[u8]) -> i32 = "vena_get"
+    fn put(s:[u8]) = "vena_put"
+    fn cue(s:[u8], color:i32) = "vena_cue"
+    fn focus() = "vena_focus"
+    fn field(x:i32, y:i32, w:i32, paper:i32, ink:i32, mode:i32) = "vena_field"
+    fn hit(x:i32, y:i32, w:i32, h:i32, command:i32) = "vena_hit"
+    fn text(x:i32, y:i32, w:i32, font:i32, color:i32, data:[u8]) -> i32 = "vena_text"
+    fn pic(id:i32, x:i32, y:i32, w:i32, h:i32, r:i32) = "vena_pic"
+    fn rect(x:i32, y:i32, w:i32, h:i32, r:i32, color:i32) = "vena_rect"
+    fn clip(x:i32, y:i32, w:i32, h:i32) = "vena_clip"
+    fn unclip() = "vena_unclip"
+}
+
+pub fn input() -> str needs { Win } {
+    let buf: Vec<u8> = Vec.filled(16384, 0)
+    let size = Win.get(mut buf).to_u64()
+    std.text.from_utf8_slice(buf[0..size]) catch { std.Malformed => "�" }
+}
+pub fn put(s:str) needs { Win } { Win.put(std.bytes.of_str(s)) }

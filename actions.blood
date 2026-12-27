@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+priv fn fold(c:u8) -> u8 {if c>=65 && c<=90 {c+32} else {c}}
+priv fn contains(text:str,query:str) -> bool {
+    if query.is_empty() {return true}
+    if query.len()>text.len() {return false}
+    let first=fold(query.byte(0))
+    for i in 0..(1+text.len()-query.len()) {
+        if fold(text.byte(i))!=first {continue}
+        let j:u64=1
+        while j<query.len() && fold(text.byte(i+j))==fold(query.byte(j)) {j+=1}
+        if j==query.len() {return true}
+    }
+    false
+}
+pub fn find(mut s:State) {
+    s.results.clear()
+    s.selection=0
+    let term=s.query.trim()
+    if s.sheet==6 {
+        for i in 0..s.rooms.len() {
+            if contains(s.rooms[i].name,term) || contains(community(s.rooms[i].server),term) {s.results.push(i)}
+        }
+    } else {
+        let i=s.rooms[s.room].posts.len()
+        while i>0 {
+            i-=1
+            if s.sheet==9 {
+                if s.rooms[s.room].posts[i].saved {s.results.push(i)}
+            } else if contains(s.rooms[s.room].posts[i].body,term) {s.results.push(i)}
+        }
+    }
+}
+priv fn dismiss(mut s:State) needs { Win } {
+    s.sheet=0
+    s.browse=false
+    put(s.rooms[s.room].draft)
+    Win.focus()
+}
+priv fn show(mut s:State,k:i32) needs { Win } {
+    if s.sheet==k {dismiss(mut s);return}
+    s.browse=false
+    s.sheet=k
+    s.query=""
+    if searching(k) {put("")}
+    if searching(k) || k==9 {find(mut s)}
+}
+priv fn activate(mut s:State,n:u64) needs { Win } {
+    if n>=s.rooms.len() {return}
+    change_room(mut s,n)
+    // Reveal a room selected from search even when it is outside the sidebar.
+    let server=s.rooms[n].server
+    let index:i32=0
+    for i in 0..n {if s.rooms[i].server==server {index+=1}}
+    let headings:i32=if server==0 && n>=21 {88} else if server==0 && n>=3 {44} else {0}
+    let visible=larger(1,(Win.height()-225-headings)/40)
+    if index<s.first_room {s.first_room=index}
+    else if index>=s.first_room+visible {s.first_room=index-visible+1}
+    dismiss(mut s)
+}
+priv fn pick(mut s:State,n:u64) needs { Win } {
+    if n>=s.results.len() {return}
+    let target=s.results[n]
+    if s.sheet==6 {activate(mut s,target);return}
+    dismiss(mut s)
+    s.highlight=target.to_i32()
+    let skip=s.rooms[s.room].posts.len()-1-target
+    s.rooms[s.room].skip=skip
+    s.rooms[s.room].cut=0
+    let w=Win.width()
+    let col=right(w,s)-left(w)-96
+    let view=edge(s.rooms[s.room],Win.height())-56
+    scroll(mut s.rooms[s.room],col,view,-view/3)
+}
+priv fn message_action(mut r:Room,id:i32) needs { Win } {
+    let i=(id%100000).to_u64()
+    if i>=r.posts.len() {return}
+    let action=id/100000
+    if action==1 && can_post(r) {
+        let name=author(r.posts[i].by)
+        let body=r.posts[i].body.clone()
+        r.reply="$name   $body"
+        Win.focus()
+    } else if action==2 {r.posts[i].saved= !r.posts[i].saved}
+    else if action==3 {
+        if r.posts[i].mine {r.posts[i].hearts-=1} else {r.posts[i].hearts+=1}
+        r.posts[i].mine= !r.posts[i].mine
+    }
+}
+priv fn move_list(mut s:State,up:bool) {
+    if up && s.selection>0 {s.selection-=1}
+    if !up && s.selection+1<s.results.len() {s.selection+=1}
+}
+priv fn wheel(mut s:State,w:i32,h:i32) needs { Win } {
+    let delta=Win.wheel()
+    if Win.x()<left(w) || s.browse {
+        let server=s.rooms[s.room].server
+        let count:i32=0
+        for i in 0..s.rooms.len() {if s.rooms[i].server==server {count+=1}}
+        let sections:i32=if server==0 {if s.stress {88} else {44}} else {0}
+        let limit=larger(0,count-larger(1,(h-225-sections)/40))
+        s.first_room=smaller(limit,larger(0,s.first_room+(if delta>0 {-2} else {2})))
+    } else if Win.x()<right(w,s) {
+        let col=right(w,s)-left(w)-96
+        let view=edge(s.rooms[s.room],h)-56
+        s.highlight= -1
+        scroll(mut s.rooms[s.room],col,view,delta)
+    }
+}
+pub fn dispatch(mut s:State,id:i32) needs { Win } {
+    let w=Win.width()
+    let h=Win.height()
+    let room=s.room
+    if w>=790 {s.browse=false}
+    if searching(s.sheet) {
+        let field=input()
+        if field!=s.query {s.query=move field;find(mut s)}
+    } else if s.sheet==0 && !s.browse && can_post(s.rooms[room]) {
+        s.rooms[room].draft=input()
+    }
+    if id==1 || id==99 {return}
+    if id==21 {
+        if s.generated<10000 {arrival(mut s)}
+        if s.generated>=10000 {s.burst=false;Win.stream(0)}
+        return
+    }
+    if id==2 {
+        if s.sheet!=0 || s.browse {dismiss(mut s)}
+        else {s.rooms[room].reply="";s.highlight= -1;Win.focus()}
+        return
+    }
+    if id==8 {
+        s.light= !s.light
+        Win.title(if s.light {1} else {0})
+    } else if id==5 || id==6 || id==16 || id==9 || id==10 || id==14 || id==19 {
+        show(mut s,if id==16 {6} else {id})
+    } else if id==7 && s.rooms[room].server!=3 {
+        if w<1090 {show(mut s,7)} else {s.members= !s.members}
+    } else if id==22 {
+        s.burst= !s.burst
+        Win.stream(if s.burst {1} else {0})
+        dismiss(mut s)
+    } else if id>=100 && id<=103 {
+        let idx=s.last[(id-100).to_u64()]
+        activate(mut s,idx)
+    } else if id>=500 && id<508 {activate(mut s,(id-500+13).to_u64())}
+    else if id>=1000 && id<1100 {activate(mut s,(id-1000).to_u64())}
+    else if id==12 || id==13 {
+        let n=s.rooms.len()
+        let dest=if id==13 {(room+1)%n} else {(room+n-1)%n}
+        activate(mut s,dest)
+    } else if searching(s.sheet) || s.sheet==9 {
+        if id==3 {let pos=s.selection;pick(mut s,pos)}
+        else if id==24 || id==25 || id==4 {move_list(mut s,id==24 || (id==4 && Win.wheel()>0))}
+        else if id>=2000 {pick(mut s,(id-2000).to_u64())}
+    } else if id>=40 && id<46 && s.sheet==14 {
+        let e=emoji((id-40).to_u64())
+        let d=s.rooms[room].draft.clone()
+        s.rooms[room].draft="$d$e"
+        dismiss(mut s)
+    } else if id==23 && s.sheet==19 {
+        let d=s.rooms[room].draft.clone()
+        send(mut s.rooms[room],move d,true)
+        dismiss(mut s)
+    } else if s.sheet==0 {
+        if id==4 {wheel(mut s,w,h)}
+        else if id==15 {s.browse=true}
+        else if id==11 {
+            s.rooms[room].skip=0
+            s.rooms[room].cut=0
+            s.highlight= -1
+        } else if id==17 {s.rooms[room].reply=""}
+        else if id==18 && s.rooms[room].kind==2 {s.rooms[room].kind=0;Win.focus()}
+        else if id==3 && !s.browse {
+            let d=s.rooms[room].draft.trim()
+            send(mut s.rooms[room],move d,false)
+            s.highlight= -1
+            put(s.rooms[room].draft)
+            Win.focus()
+        } else if id>=400000 && id<500000 {show(mut s,20)}
+        else if id>=100000 && id<400000 {message_action(mut s.rooms[room],id)}
+    }
+}
+test "search selects chat or message" {
+    let s=new_state(false)
+    s.sheet=6
+    s.query="WALKS"
+    find(mut s)
+    assert s.results.len()==1 && s.results[0]==3
+    s.sheet=5
+    s.query="coffee"
+    find(mut s)
+    assert s.results.len()==1 && s.results[0]==5
+    s.sheet=9
+    find(mut s)
+    assert s.results.len()==1 && s.results[0]==2
+}

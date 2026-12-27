@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#ifndef VENA_LAB
+#error "Disposable build only"
+#endif
+FN int vena_fixture(int mode){
+ if(mode==0){Sleep(20);return 0;}
+ if(mode==1){
+   if(!SendMessageW(edit,EM_GETPASSWORDCHAR,0,0))return 0;
+   char line[4097]={};if(!fgets(line,4097,stdin))return 0;
+   vena_put(line,strcspn(line,"\r\n"));SecureZeroMemory(line,sizeof line);
+   return 1;
+ }
+ if(mode==2)return arg(L"--cancel")?1:0;
+ if(mode==3)return arg(L"--light")?1:0;
+ if(mode==4)return arg(L"--resume")?1:0;
+ if(mode>10){
+   wchar_t out[32];swprintf_s(out,L"test-%d.png",mode);
+   screenshot(out);return 1;
+ }
+ return 0;
+}

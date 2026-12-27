@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+@derive(Copy)
+pub struct Paint {
+    rail:i32=0x141313
+    nav:i32=0x1c1b1b
+    bg:i32=0x232222
+    line:i32=0x373535
+    hover:i32=0x2b2929
+    field:i32=0x343232
+    select:i32=0x403b39
+    ink:i32=0xf8f5f2
+    body:i32=0xe1ddda
+    soft:i32=0xb9b4b1
+    dim:i32=0xa59e9b
+    accent:i32=0xff8772
+    tint:i32=0x4b302c
+    pen:i32=100
+    hot:i32=400
+}
+pub fn palette(light:bool) -> Paint {
+    if light {
+        return Paint {rail:0xe6dfda,nav:0xf6f3f0,bg:0xfffefd,line:0xe5ded9,hover:0xf8f5f2,
+            field:0xf2eeeb,select:0xe8e1da,ink:0x231f1d,body:0x322e2a,soft:0x574f4a,
+            dim:0x706964,accent:0xaf321f,tint:0xffe6df,pen:200,hot:500}
+    }
+    Paint {}
+}
+pub fn smaller(a:i32,b:i32) -> i32 { if a<b {a} else {b} }
+pub fn larger(a:i32,b:i32) -> i32 { if a>b {a} else {b} }
+pub fn measure(font:i32,value:str) -> i32 needs { Win } {
+    Win.text(0,0,4000,font,-1,std.bytes.of_str(value))
+}
+pub fn label(x:i32,y:i32,w:i32,font:i32,color:i32,value:str) needs { Win } {
+    let _=Win.text(x,y,w,font,color,std.bytes.of_str(value))
+}
+pub fn mid(x:i32,y:i32,w:i32,font:i32,color:i32,value:str) needs { Win } {
+    label(x+larger(0,(w-measure(font,value))/2),y,w,font,color,value)
+}
+pub fn icon(id:i32,x:i32,y:i32,size:i32) needs { Win } {
+    Win.pic(id,x,y,size,size,0)
+}
+pub fn button(t:Paint,x:i32,y:i32,id:i32,symbol:i32,on:bool) needs { Win } {
+    let over=Win.hover()==id
+    if over {Win.rect(x,y,32,32,7,t.select)}
+    let pen=if on {t.hot} else if over || t.pen==200 {t.pen} else {300}
+    icon(pen+symbol,x+6,y+6,20)
+    Win.hit(x,y,32,32,id)
+}
+pub fn badge(x:i32,y:i32,n:i32) needs { Win } {
+    Win.rect(x,y,20,18,9,0xce402c)
+    let val=if n<100 {"$n"} else {"+"}
+    mid(x,y-1,20,113,0xffffff,val)
+}
+pub fn author_color(t:Paint,n:i32) -> i32 {
+    if t.pen==200 {
+        return match n {0=>0xad371e,1=>0x835092,2=>0x496727,3=>0x966016,_=>t.ink}
+    }
+    match n {0=>0xff977a,1=>0xdbb2e8,2=>0xb6d491,3=>0xf2c07a,_=>t.ink}
+}

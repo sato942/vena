@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+priv fn popup(mut d:Desk,box:i32) needs { Win } {
+    d.drawer=false
+    d.info=""
+    d.box=box
+    d.field=""
+    if has_field(box) {put("")}
+}
+priv fn choose(mut d:Desk,idx:u64) needs { Win,Chat } {
+    if idx>=d.rooms.len() {return}
+    let key=d.rooms[idx].key.clone()
+    activate(mut d,key)
+}
+priv fn search_pick(mut d:Desk,pos:i32) needs { Win,Chat } {
+    let idx=lookup(d,pos)
+    if d.box==14 {
+        if idx>=d.rooms.len() {return}
+        d.category=0
+        d.first=larger(0,idx.to_i32()-3)
+        choose(mut d,idx)
+    } else {
+        let i=selected(d)
+        if idx>=d.posts.len() || i>=d.rooms.len() {return}
+        let total:i32=0
+        let w=content_width(Win.width())
+        for j in (idx+1)..d.posts.len() {total+=letter_height(d.posts[j],w)}
+        d.rooms[i].offset=larger(0,total-Win.height()/3)
+        dismiss(mut d)
+    }
+}
+priv fn reset_edit(mut r:Channel) needs { Win } {
+    if !r.edit.is_empty() {r.draft=r.prior.clone();put(r.draft)}
+    r.prior=""
+    r.reply=""
+    r.quote=""
+    r.edit=""
+    Win.focus()
+}
+priv fn interact(mut d:Desk,id:i32,i:u64) needs { Win,Chat } {
+    let idx=(id%10000).to_u64()
+    if idx>=d.posts.len() || d.waiting!=0 || d.loaded!=d.key || d.rooms[i].access!=0 {return}
+    let op=id/10000
+    let key=d.key.clone()
+    let msg=d.posts[idx].id.clone()
+    if op==1 {
+        reset_edit(mut d.rooms[i])
+        let name=d.posts[idx].name.clone()
+        let body=d.posts[idx].body.clone()
+        d.rooms[i].reply=msg.clone()
+        d.rooms[i].quote="$name    $body"
+    } else if op==2 {
+        let toggle=if d.posts[idx].reacted {"off"} else {"on"}
+        submit(mut d,8,key,toggle,msg)
+    } else if op==3 && d.posts[idx].edit {
+        reset_edit(mut d.rooms[i])
+        let prior=d.rooms[i].draft.clone()
+        d.rooms[i].prior=move prior
+        d.rooms[i].edit=msg.clone()
+        d.rooms[i].draft=d.posts[idx].body.clone()
+        put(d.rooms[i].draft)
+    } else if op==4 && d.posts[idx].remove {
+        d.target=msg.clone()
+        popup(mut d,15)
+    }
+}
+priv fn scroll(mut d:Desk,i:u64) needs { Win,Chat } {
+    let w=Win.width()
+    let h=Win.height()
+    let delta=Win.wheel()
+    if d.drawer || Win.x()<left(w) {
+        let n:i32=0
+        for j in 0..d.rooms.len() {if shown(d.rooms[j],d.category) {n+=1}}
+        let max=larger(0,n-(h-225)/57)
+        d.first=smaller(max,larger(0,d.first+(if delta>0 {-2} else {2})))
+    } else if i<d.rooms.len() {
+        let b=bottom(d.rooms[i],h)
+        let offset=limit(d,content_width(w),b-59,larger(0,d.rooms[i].offset+delta))
+        d.rooms[i].offset=offset
+        if offset==0 && d.rooms[i].unread>0 {let _=command(mut d,9,"","","")}
+    }
+}
+pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
+    // The native password control passes credentials directly to the worker.
+    if d.box<19 {remember(mut d)}
+    if Win.width()>=765 {d.drawer=false}
+    if id==60 {drain(mut d);return}
+    if id==1 || id==99 {return}
+    if d.phase==1 && d.box>=19 {
+        if d.waiting!=0 && d.waiting!=30 {return}
+        let cancel=id==2 && d.box!=23
+        let op:i32=if cancel {33} else if d.box==22 && id==27 {32}
+            else if id==3 && d.box==19 {30}
+            else if id==3 && (d.box==21 || d.box==23) {31} else {0}
+        if op!=0 && Chat.transfer(op)==1 {
+            d.waiting=op
+            if op==30 {d.box=20}
+        }
+        return
+    }
+    // The guide is local help. Keep any typed display name and consume Enter.
+    if d.box==18 {
+        if id==2 || id==3 || id==26 {d.box=0}
+        return
+    }
+    if id==26 && d.box==0 && !d.drawer && d.waiting==0 && (d.phase==1 ||
+        (d.phase==2 && (!d.shared || d.desktop) && d.key.is_empty())) {
+        d.box=if d.phase==1 {19} else {18}
+        d.transferText=""
+        return
+    }
+    if d.phase==1 && id==3 && d.waiting==0 {
+        let name=d.field.trim()
+        if name.is_empty() {d.info="Enter a display name.";return}
+        submit(mut d,1,"",name,"")
+        return
+    }
+    if d.phase!=2 {return}
+    let i=selected(d)
+    let key=d.key.clone()
+    if id==25 {d.info="";return}
+    if id==2 {
+        if d.box!=0 || d.drawer {dismiss(mut d)}
+        else if i<d.rooms.len() {reset_edit(mut d.rooms[i])}
+        d.info=""
+        return
+    }
+    if id==8 {
+        d.light= !d.light
+        Win.title(if d.light {1} else {0})
+        let value=if d.light {"1"} else {"0"}
+        let _=command(mut d,12,"",value,"")
+        return
+    }
+    if d.box!=0 {
+        if id==21 {popup(mut d,11)}
+        else if id==22 {popup(mut d,12)}
+        else if id==20 {submit(mut d,2,"","","")}
+        else if id==23 && d.box==13 {d.info=if Chat.copy_link()==1 {"Link copied"} else {"Could not copy link"}}
+        else if d.box==14 || d.box==16 {
+            if id==3 {search_pick(mut d,0)}
+            else if id>=500 && id<505 {search_pick(mut d,id-500)}
+        } else if id==3 && d.waiting==0 {
+            let text=d.field.trim()
+            if d.box==11 {submit(mut d,4,"",text,"")}
+            else if d.box==12 {submit(mut d,10,"",text,"")}
+            else if d.box==15 {
+                let message=d.target.clone()
+                submit(mut d,15,key,"",message)
+            } else if d.box==17 {submit(mut d,11,key,"","")}
+        }
+        return
+    }
+    if id==15 {d.drawer=true}
+    else if id==10 && !d.shared {popup(mut d,10)}
+    else if id==20 {submit(mut d,2,"","","")}
+    else if id==21 {popup(mut d,11)}
+    else if id==6 {popup(mut d,14)}
+    else if id==5 && i<d.rooms.len() {popup(mut d,16)}
+    else if id==9 {let _=command(mut d,9,"","","");d.info=""}
+    else if id==4 {scroll(mut d,i)}
+    else if id>=100 && id<=102 {d.category=id-100;d.first=0}
+    else if id>=1000 && id<10000 {choose(mut d,(id-1000).to_u64())}
+    else if (id==12 || id==13) && !d.rooms.is_empty() {
+        let n=d.rooms.len()
+        let next=if i>=n {0} else if id==13 {(i+1)%n} else {(i+n-1)%n}
+        d.category=0
+        d.first=larger(0,next.to_i32()-3)
+        choose(mut d,next)
+    } else if i<d.rooms.len() && !d.drawer {
+        if id==11 {d.rooms[i].offset=0;let _=command(mut d,9,"","","")}
+        else if id==17 && d.rooms[i].manage {popup(mut d,17)}
+        else if id==18 && d.rooms[i].access>=2 {submit(mut d,6,key,"","")}
+        else if id==19 {reset_edit(mut d.rooms[i])}
+        else if id==24 {let _=command(mut d,14,key,"","")}
+        else if id>=10000 && id<50000 {interact(mut d,id,i)}
+        else if id==3 && d.rooms[i].access==0 && d.loaded==key && d.waiting==0 {
+            let text=d.rooms[i].draft.trim()
+            if text.is_empty() {return}
+            let edit=d.rooms[i].edit.clone()
+            let reply=d.rooms[i].reply.clone()
+            if edit.is_empty() {
+                submit(mut d,5,key,text,reply)
+                // Keep the exact submitted text separately while the next draft is typed.
+                if d.waiting==5 {
+                    d.rooms[i].draft=""
+                    put("")
+                    Win.focus()
+                }
+            } else {submit(mut d,7,key,text,edit)}
+        }
+    }
+}
+pub fn main() -> u8 {
+    provide { Win,Chat } {
+        if Win.open()==0 {return 1}
+        let d=Desk {rooms:[],posts:[],buffer:Vec.filled(16384,0)}
+        frame(d)
+        Chat.start()
+        let id=Win.next()
+        while id!=0 {
+            dispatch(mut d,id)
+            frame(d)
+            id=Win.next()
+        }
+        Chat.finish()
+        Win.close().to_u8()
+    }
+}

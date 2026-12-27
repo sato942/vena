@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub extern service Chat {
+    fn start() = "vena_start"
+    fn finish() = "vena_finish"
+    fn request(op:i32,key:[u8],body:[u8],item:[u8]) -> i32 = "vena_request"
+    fn pop() -> i32 = "vena_pop"
+    fn rows() -> i32 = "vena_rows"
+    fn row(i:i32) = "vena_row"
+    fn number(i:i32) -> i32 = "vena_number"
+    fn string(i:i32,mut s:[u8]) -> i32 = "vena_string"
+    fn active() -> i32 = "vena_active"
+    fn copy_link() -> i32 = "vena_copy"
+    fn transfer(op:i32) -> i32 = "vena_transfer"
+}
+pub struct Letter {
+    id:str
+    name:str
+    stamp:str
+    body:str
+    quote:str
+    status:str
+    side:i32
+    edit:bool
+    remove:bool
+    hearts:i32
+    reacted:bool
+}
+pub struct Channel {
+    key:str
+    name:str
+    role:str
+    access:i32
+    unread:i32
+    manage:bool
+    draft:str=""
+    reply:str=""
+    quote:str=""
+    edit:str=""
+    prior:str=""
+    offset:i32=0
+}
+pub struct Desk {
+    profile:str=""
+    shared:bool=false
+    desktop:bool=false
+    light:bool=false
+    // 0 opening, 1 choose name, 2 ready, 3 failed
+    phase:i32=0
+    rooms:Vec<Channel>
+    posts:Vec<Letter>
+    key:str=""
+    loaded:str=""
+    seen:str=""
+    nextKey:str=""
+    older:bool=false
+    drawer:bool=false
+    category:i32=0
+    first:i32=0
+    // 10 new, 11 paste, 12 group name, 13 invitation, 14 chat search,
+    // 15 delete, 16 message search, 17 group link, 18 migration guide
+    // 19 link, 20 downloading, 21 check key, 22 confirm move, 23 unlock
+    box:i32=0
+    transferText:str=""
+    field:str=""
+    link:str=""
+    target:str=""
+    info:str=""
+    waiting:i32=0
+    submitted:str=""
+    buffer:Vec<u8>
+}
+pub fn locate(d:Desk,key:str) -> u64 {
+    for i in 0..d.rooms.len() {if key==d.rooms[i].key {return i}}
+    d.rooms.len()
+}
+pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16}
+pub fn command(mut d:Desk,op:i32,key:str,text:str,item:str) -> bool needs { Chat } {
+    if Chat.request(op,std.bytes.of_str(key),std.bytes.of_str(text),std.bytes.of_str(item))==0 {
+        d.info="Busy. Try again in a moment."
+        return false
+    }
+    true
+}
+pub fn submit(mut d:Desk,op:i32,key:str,text:str,item:str) needs { Chat } {
+    if d.waiting!=0 {return}
+    if command(mut d,op,key,text,item) {
+        d.waiting=op
+        d.submitted=text.clone()
+        d.info=""
+    }
+}
+pub fn dismiss(mut d:Desk) needs { Win } {
+    d.box=0
+    d.drawer=false
+    d.field=""
+    d.target=""
+    let i=selected(d)
+    if i<d.rooms.len() {put(d.rooms[i].draft)} else {put("")}
+    Win.focus()
+}
+pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
+    if key!=d.key {
+        if !command(mut d,3,key,"","") {return}
+        d.key=key.clone()
+        d.loaded=""
+        d.posts.clear()
+        d.seen=""
+        d.older=false
+        d.info=""
+    }
+    dismiss(mut d)
+}
+pub fn remember(mut d:Desk) needs { Win } {
+    if d.phase==1 || has_field(d.box) {d.field=input();return}
+    let i=selected(d)
+    if d.box==0 && !d.drawer && i<d.rooms.len() && d.rooms[i].access==0 && d.loaded==d.key {
+        d.rooms[i].draft=input()
+    }
+}
+priv fn read(mut b:Vec<u8>,i:i32) -> str needs { Chat } {
+    let n=Chat.string(i,mut b)
+    if n<0 {return "Message too long to display"}
+    std.text.from_utf8_slice(b[0..n.to_u64()]) catch { std.Malformed => "�" }
+}
+priv fn list_update(mut d:Desk) needs { Win,Chat } {
+    let list:Vec<Channel>=[]
+    for j in 0..Chat.rows().to_u64() {
+        Chat.row(j.to_i32())
+        let r=Channel {key:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),
+            access:Chat.number(0),unread:Chat.number(1),manage:Chat.number(2)==1}
+        let old=locate(d,r.key)
+        if old<d.rooms.len() {
+            r.draft=d.rooms[old].draft.clone()
+            r.reply=d.rooms[old].reply.clone()
+            r.quote=d.rooms[old].quote.clone()
+            r.edit=d.rooms[old].edit.clone()
+            r.prior=d.rooms[old].prior.clone()
+            r.offset=d.rooms[old].offset
+        }
+        list.push(move r)
+    }
+    if d.shared && !d.desktop && d.rooms.is_empty() && d.key.is_empty() {
+        for i in 0..list.len() {
+            if member(list[i].key) && list[i].name=="Shared room" {d.nextKey=list[i].key.clone();break}
+        }
+    }
+    d.rooms=move list
+    if !d.key.is_empty() && selected(d)>=d.rooms.len() {activate(mut d,"")}
+    if !d.nextKey.is_empty() && locate(d,d.nextKey)<d.rooms.len() {
+        let key=d.nextKey.clone()
+        d.nextKey=""
+        d.category=0
+        activate(mut d,key)
+    }
+}
+priv fn messages(mut d:Desk) needs { Chat,Win } {
+    if read(mut d.buffer,0)!=d.key {return}
+    let k=selected(d)
+    if k>=d.rooms.len() {return}
+    let old=if d.posts.is_empty() {""} else {d.posts[d.posts.len()-1].id.clone()}
+    let restore=d.loaded!=d.key || d.rooms[k].access!=Chat.number(0)
+    d.rooms[k].access=Chat.number(0)
+    d.rooms[k].role=read(mut d.buffer,2)
+    d.rooms[k].manage=Chat.number(2)==1
+    d.loaded=d.key.clone()
+    d.older=Chat.number(3)==1
+    let unseen=read(mut d.buffer,3)
+    if unseen.is_empty() {d.seen=""}
+    if !d.shared && !unseen.is_empty() && d.seen!=unseen && Chat.active()==1 && d.box==0 && !d.drawer && d.rooms[k].offset==0 {
+        let key=d.key.clone()
+        if command(mut d,13,key,unseen,"") {d.seen=unseen.clone()}
+    }
+    d.posts.clear()
+    let after=false
+    let delta:i32=0
+    let w=content_width(Win.width())
+    let valid=d.rooms[k].reply.is_empty() && d.rooms[k].edit.is_empty()
+    for j in 0..Chat.rows().to_u64() {
+        Chat.row(j.to_i32())
+        let p=Letter {id:read(mut d.buffer,0),name:read(mut d.buffer,1),stamp:read(mut d.buffer,2),
+            body:read(mut d.buffer,3),quote:read(mut d.buffer,4),status:read(mut d.buffer,5),
+            side:Chat.number(0),edit:Chat.number(1)==1,remove:Chat.number(2)==1,hearts:Chat.number(3),reacted:Chat.number(4)==1}
+        if d.rooms[k].offset>0 && after {delta+=letter_height(p,w)}
+        if p.id==old {after=true}
+        if p.side!=2 && (p.id==d.rooms[k].reply || p.id==d.rooms[k].edit) {valid=true}
+        d.posts.push(move p)
+    }
+    d.rooms[k].offset+=delta
+    if !valid {
+        d.rooms[k].reply=""
+        d.rooms[k].quote=""
+        if !d.rooms[k].edit.is_empty() {
+            d.rooms[k].draft=d.rooms[k].prior.clone()
+            d.rooms[k].edit=""
+            if d.box==0 {put(d.rooms[k].draft)}
+        }
+    }
+    if restore && d.box==0 {put(d.rooms[k].draft)}
+}
+priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
+    let op=Chat.number(0)
+    let msg=read(mut d.buffer,0)
+    let key=read(mut d.buffer,1)
+    if op!=0 && op==d.waiting {d.waiting=0}
+    if kind==6 {
+        d.info=msg.clone()
+        if op==5 {
+            let i=locate(d,key)
+            if i<d.rooms.len() {
+                let failed=d.submitted.clone()
+                let fresh=d.rooms[i].draft.clone()
+                d.rooms[i].draft=if fresh.is_empty() {failed.clone()} else {"$failed  $fresh"}
+                if d.key==key && d.box==0 {put(d.rooms[i].draft)}
+            }
+        }
+        if op!=0 {d.submitted=""}
+        return
+    }
+    if kind==7 {
+        d.submitted=""
+        d.box=13
+        d.link=msg.clone()
+        d.target=key.clone()
+        return
+    }
+    if op==5 || op==7 {
+        let i=locate(d,key)
+        if i<d.rooms.len() {
+            if op==7 && d.rooms[i].draft.trim()==d.submitted {
+                d.rooms[i].draft=d.rooms[i].prior.clone()
+                if d.key==key && d.box==0 {put(d.rooms[i].draft)}
+            }
+            d.rooms[i].prior=""
+            d.rooms[i].edit=""
+            d.rooms[i].reply=""
+            d.rooms[i].quote=""
+            d.rooms[i].offset=0
+        }
+    }
+    d.submitted=""
+    if op==4 || op==10 || op==15 {dismiss(mut d)}
+    if op==10 {d.nextKey=key.clone()}
+    d.info=msg.clone()
+}
+pub fn drain(mut d:Desk) needs { Win,Chat } {
+    let kind=Chat.pop()
+    while kind!=0 {
+        if kind==1 {
+            d.phase=2
+            d.shared=Chat.number(0)>=2
+            d.desktop=Chat.number(0)>=3
+            d.profile=read(mut d.buffer,0)
+            d.light=Chat.number(0)==1 || Chat.number(0)==4
+            Win.title(if d.light {1} else {0})
+            d.waiting=0
+            d.info=""
+            dismiss(mut d)
+        } else if kind==9 {
+            d.phase=1
+            d.waiting=0
+            d.box=Chat.number(0)
+            d.transferText=read(mut d.buffer,0)
+            Win.field(0,0,0,0,0,0)
+            if d.box==0 {put(d.field)}
+        } else if kind==2 {d.phase=1;put("")}
+        else if kind==3 {list_update(mut d)}
+        else if kind==4 {messages(mut d)}
+        else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
+        else {answer(mut d,kind)}
+        kind=Chat.pop()
+    }
+}

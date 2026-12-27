@@ -1,0 +1,12 @@
+Package {
+    name: "vena"
+    version: "0.1.0"
+    entry: "vena.main"
+    ffi: .Some { value: Ffi {
+        symbols: ["vena_*"]
+        windows: Link {
+            c_sources: ["window.cpp"]
+            libs: ["d2d1", "dwrite", "dwmapi", "user32", "gdi32", "ole32", "windowscodecs", "shell32", "comctl32"]
+        }
+    } }
+}

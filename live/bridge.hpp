@@ -1,0 +1,624 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// One controller, one serialized command worker and one blocking event reader.
+// No SDK calls, disk access or JSON parsing in the window procedure.
+#include "yyjson.h"
+#include <string>
+#include <vector>
+#include <deque>
+#include <mutex>
+#include <thread>
+#include <condition_variable>
+#include <atomic>
+#include <algorithm>
+#include <chrono>
+#include <memory>
+#include <shlobj.h>
+#include <bcrypt.h>
+#include <wincrypt.h>
+#ifndef VENA_SHARED
+#include "miniz.h"
+#endif
+
+namespace sx {
+using std::string;
+using std::wstring;
+using std::to_string;
+using J=yyjson_val*;
+static J get(J value,const char*key){return yyjson_obj_get(value,key);}
+static string str(J v){
+ const char* s=yyjson_get_str(v);
+ return s?string(s,yyjson_get_len(v)):"";
+}
+static string field(J v,const char*key){return str(get(v,key));}
+static string type(J v){return field(v,"type");}
+static string number(J v,const char*key){return to_string(yyjson_get_uint(get(v,key)));}
+static bool flag(J v,const char*key){return yyjson_get_bool(get(v,key));}
+static string json(const string& s){
+ yyjson_mut_doc* d=yyjson_mut_doc_new(nullptr);
+ yyjson_mut_doc_set_root(d,yyjson_mut_strn(d,s.data(),s.size()));
+ char* p=yyjson_mut_write(d,0,nullptr);
+ string result=p?p:"null";free(p);yyjson_mut_doc_free(d);return result;
+}
+static bool digits(const string& n){return !n.empty() && n.size()<=19 && n[0]!='0' && n.find_first_not_of("0123456789")==string::npos;}
+static bool target(const string& n){return n.size()>1 && (n[0]=='@'||n[0]=='#') && digits(n.substr(1));}
+static string utf(const wstring& s){
+ int len=WideCharToMultiByte(CP_UTF8,0,s.c_str(),-1,nullptr,0,nullptr,nullptr);
+ if(!len)return "";
+ string out(len,0);
+ WideCharToMultiByte(CP_UTF8,0,s.c_str(),-1,&out[0],len,nullptr,nullptr);
+ out.pop_back();return out;
+}
+static string shortTime(const string& s){
+ SYSTEMTIME utc={},local={};
+ int y,m,d,h,n,sec;
+ if(sscanf(s.c_str(),"%d-%d-%dT%d:%d:%d",&y,&m,&d,&h,&n,&sec)!=6)return "";
+ utc.wYear=y;utc.wMonth=m;utc.wDay=d;utc.wHour=h;utc.wMinute=n;utc.wSecond=sec;
+ if(!SystemTimeToTzSpecificLocalTime(nullptr,&utc,&local))return "";
+ SYSTEMTIME today;GetLocalTime(&today);
+ char buf[48];
+ if(today.wYear==local.wYear && today.wMonth==local.wMonth && today.wDay==local.wDay)
+   sprintf_s(buf,"%02u:%02u",local.wHour,local.wMinute);
+ else sprintf_s(buf,"%04u-%02u-%02u  %02u:%02u",local.wYear,local.wMonth,local.wDay,local.wHour,local.wMinute);
+ return buf;
+}
+// The UI gets immutable snapshots, never pointers into the engine or its JSON.
+struct Row {string text[7];int num[5]={};};
+struct Event {int kind; Row head;std::vector<Row> rows;};
+struct Job {int op;string ref,body,item;};
+static std::deque<Job> jobs;
+static std::deque<Event> updates;
+static std::mutex lock;
+static std::condition_variable cv;
+static std::thread engine;
+static std::atomic<bool> stopping{false};
+static bool changed=false;
+static void publish(Event e){
+ bool wake;
+ {
+   std::lock_guard<std::mutex> l(lock);
+   wake=updates.empty();
+   updates.push_back(std::move(e));
+ }
+ if(wake)PostMessageW(win,WM_APP+64,0,0);
+}
+static void notice(int kind,string text="",int op=0,string ref=""){
+ Event e{kind};e.head.text[0]=std::move(text);e.head.text[1]=std::move(ref);
+ e.head.num[0]=op;publish(std::move(e));
+}
+#ifdef VENA_SHARED
+#include "pipes.hpp"
+#else
+static wstring folder;
+static HANDLE exclusive=INVALID_HANDLE_VALUE;
+static bool openFolder(){
+#ifdef VENA_LAB
+ wchar_t path[1024]={};if(!GetModuleFileNameW(nullptr,path,1024))return false;
+ folder=wstring(path);folder.resize(folder.find_last_of(L'\\'));folder+=L"\\Disposable";
+#else
+ PWSTR local=nullptr;
+ if(FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&local)))return false;
+ folder=wstring(local)+L"\\VenaPersonal";CoTaskMemFree(local);
+#endif
+ if(!CreateDirectoryW(folder.c_str(),nullptr)&&GetLastError()!=ERROR_ALREADY_EXISTS)return false;
+ DWORD attrs=GetFileAttributesW(folder.c_str());
+ if(attrs==INVALID_FILE_ATTRIBUTES||attrs&FILE_ATTRIBUTE_REPARSE_POINT)return false;
+ exclusive=CreateFileW((folder+L"\\instance.lock").c_str(),GENERIC_READ|GENERIC_WRITE,0,nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+ return exclusive!=INVALID_HANDLE_VALUE;
+}
+static bool exists(const wchar_t*name){return GetFileAttributesW((folder+name).c_str())!=INVALID_FILE_ATTRIBUTES;}
+static bool databaseKey(char (&secret)[65]){
+ BYTE key[32]={};
+ const wstring file=folder+L"\\profile.key";
+ if(exists(L"\\profile.key")){
+   HANDLE h=CreateFileW(file.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
+   if(h==INVALID_HANDLE_VALUE)return false;
+   BYTE buf[4096];DWORD n=0;
+   bool ok=ReadFile(h,buf,sizeof buf,&n,nullptr)!=0;CloseHandle(h);
+   DATA_BLOB from{n,buf},to{};
+   if(!ok||!CryptUnprotectData(&from,nullptr,nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&to))return false;
+   ok=to.cbData==sizeof key;
+   if(ok)memcpy(key,to.pbData,sizeof key);
+   SecureZeroMemory(to.pbData,to.cbData);LocalFree(to.pbData);
+   if(!ok)return false;
+ }else{
+   if(exists(L"\\personal_chat.db")||exists(L"\\personal_agent.db"))return false;
+   if(BCryptGenRandom(nullptr,key,sizeof key,BCRYPT_USE_SYSTEM_PREFERRED_RNG))return false;
+   DATA_BLOB from{sizeof key,key},to{};
+   if(!CryptProtectData(&from,L"Vena Personal",nullptr,nullptr,nullptr,CRYPTPROTECT_UI_FORBIDDEN,&to))return false;
+   HANDLE h=CreateFileW(file.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+   DWORD n=0;
+   bool ok=h!=INVALID_HANDLE_VALUE && WriteFile(h,to.pbData,to.cbData,&n,nullptr) && n==to.cbData && FlushFileBuffers(h);
+   if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);
+   LocalFree(to.pbData);
+   if(!ok)return false;
+ }
+ for(unsigned i=0;i<sizeof key;i++)sprintf_s(secret+i*2,3,"%02x",key[i]);
+ SecureZeroMemory(key,sizeof key);return true;
+}
+static void (*releaseResult)(void*);
+static char* (*command)(void*,const char*);
+static char* (*receive)(void*,int);
+static char* (*closeStore)(void*);
+static void* controller;
+static char* (*openStore)(const char*,const char*,const char*,void**);
+static bool migrated=false;
+static bool init(){
+ wchar_t path[1024]={};
+ if(!GetModuleFileNameW(nullptr,path,1000))return false;
+ wstring file=wstring(path);file.resize(file.find_last_of(L'\\'));file+=L"\\core\\libsimplex.dll";
+ auto dll=LoadLibraryExW(file.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+ if(!dll)return false;
+ auto boot=(void(*)(int*,char***))GetProcAddress(dll,"hs_init_with_rtsopts");
+ openStore=(decltype(openStore))GetProcAddress(dll,"chat_migrate_init");
+ command=(decltype(command))GetProcAddress(dll,"chat_send_cmd");
+ receive=(decltype(receive))GetProcAddress(dll,"chat_recv_msg_wait");
+ closeStore=(decltype(closeStore))GetProcAddress(dll,"chat_close_store");
+ releaseResult=(void(*)(void*))GetProcAddress(GetModuleHandleW(L"ucrtbase.dll"),"free");
+ if(!boot||!openStore||!command||!receive||!closeStore||!releaseResult)return false;
+ char a[]="vena",b[]="+RTS",c[]="-A4m",d[]="-H16m",e[]="--install-signal-handlers=no";
+ char* args[]={a,b,c,d,e,nullptr},**argv=args;int argc=5;
+ boot(&argc,&argv);
+ if(exists(L"\\Migrated")){migrated=true;return true;}
+ char key[65]={};
+ if(exists(L"\\personal_chat.db")!=exists(L"\\personal_agent.db")||!databaseKey(key))return false;
+ char* raw=openStore(utf(folder+L"\\personal").c_str(),key,"yesUp",&controller);
+ SecureZeroMemory(key,sizeof key);
+ if(!raw)return false;
+ auto doc=yyjson_read(raw,strlen(raw),0);releaseResult(raw);
+ bool ok=doc && type(yyjson_doc_get_root(doc))=="ok" && controller;
+ yyjson_doc_free(doc);return ok;
+}
+#endif
+struct Answer {
+ yyjson_doc* doc=nullptr;
+ J result=nullptr;
+ string tag,error;
+ explicit Answer(const string& cmd){
+#ifdef VENA_SHARED
+    auto text=request(cmd);
+    doc=yyjson_read(text.data(),text.size(),0);
+#else
+    char* text=command(controller,cmd.c_str());if(!text)return;
+    doc=yyjson_read(text,strlen(text),0);releaseResult(text);
+#endif
+    if(doc){
+      auto root=yyjson_doc_get_root(doc);
+      result=get(root,"result");tag=type(result);error=type(get(get(root,"error"),"errorType"));
+    }
+ }
+ ~Answer(){yyjson_doc_free(doc);}
+ Answer(const Answer&)=delete;
+};
+static string user,selected;
+static int history=70;
+#ifndef VENA_SHARED
+#include "migration.hpp"
+static void pump(){
+ while(!stopping){
+    char* reply=receive(controller,350000);
+    if(!reply){notice(6,"Message reader stopped. Restart Vena.");return;}
+    bool refresh=false;
+    if(reply[0]){
+       auto doc=yyjson_read(reply,strlen(reply),0);
+       auto ev=doc?get(yyjson_doc_get_root(doc),"event"):nullptr;
+       if(doc&&!ev)ev=get(yyjson_doc_get_root(doc),"result");
+       auto tag=type(ev);
+       refresh=tag!="hostConnected" && tag!="hostDisconnected" && tag!="connectionsDiff" && tag!="serverConnected" && tag!="serverDisconnected";
+       yyjson_doc_free(doc);
+    }
+    releaseResult(reply);
+    if(refresh){
+      std::lock_guard<std::mutex> guard(lock);changed=true;cv.notify_one();
+    }
+ }
+}
+
+#endif
+// Reference prefixes come from the native protocol. Never address a message by name.
+static Row describe(J info){
+ Row r;
+ string kind=type(info);
+ if(kind=="group"&&!get(info,"groupChatScope")){
+   auto group=get(info,"groupInfo"),me=get(group,"membership");
+   r.text[0]="#"+number(group,"groupId");r.text[1]=field(group,"localDisplayName");
+   string role=field(me,"memberRole"),status=field(me,"memberStatus");
+   bool member=status=="creator"||status=="connected"||status=="complete";
+   bool writer=role=="owner"||role=="admin"||role=="moderator"||role=="member"||role=="author";
+   r.text[2]=member?role:(status=="invited"?"Invitation":(status.find("pending")==0?"Awaiting approval":status));
+   r.num[0]=status=="invited"?2:member&&writer?0:1;
+   r.num[2]=member&&(role=="admin"||role=="owner");
+ }else if(kind=="direct"){
+   auto c=get(info,"contact"),conn=get(c,"activeConn");
+   if(!conn)return r; // Includes the suggested service contact on a fresh profile.
+   string status=type(get(conn,"connStatus"));
+   r.text[0]="@"+number(c,"contactId");r.text[1]=field(c,"localDisplayName");
+   r.num[0]=status=="ready"||status=="sndReady"?0:1;
+   r.text[2]=r.num[0]?"Connecting":"Direct message";
+ }else if(kind=="contactRequest"){
+   auto c=get(info,"contactRequest");
+   r.text[0]="?"+number(c,"contactRequestId");r.text[1]=field(c,"localDisplayName");
+   r.text[2]="Contact request";r.num[0]=3;
+ }
+#ifdef VENA_SHARED
+ // Desktop handles requests, read status, and managing membership.
+ if(r.num[0]>=2)return Row{};
+ r.num[2]=0;
+#endif
+ return r;
+}
+static bool chats(){
+ Answer r("/_get chats "+user+" {\"type\":\"filters\",\"favorite\":false,\"unread\":false}");
+ if(r.tag!="apiChats")return false;
+ Event out{3};
+ J entry;size_t i,n;
+ yyjson_arr_foreach(get(r.result,"chats"),i,n,entry){
+   auto row=describe(get(entry,"chatInfo"));
+   if(row.text[0].empty())continue;
+   row.num[1]=(int)yyjson_get_uint(get(get(entry,"chatStats"),"unreadCount"));
+   out.rows.push_back(std::move(row));
+ }
+ publish(std::move(out));return true;
+}
+static bool messageRow(Row& r,J item,const string& contact){
+ auto meta=get(item,"meta"),dir=get(item,"chatDir"),content=get(item,"content");
+ auto k=type(dir);
+ bool mine=k=="directSnd"||k=="groupSnd";
+ r.text[0]=number(meta,"itemId");
+ r.text[1]=mine?"You":k=="groupRcv"?field(get(dir,"groupMember"),"localDisplayName"):contact;
+ r.text[2]=shortTime(field(meta,"itemTs"));
+ r.num[0]=mine?1:0;
+ if(get(meta,"itemDeleted")||type(content)=="sndDeleted"||type(content)=="rcvDeleted"){
+   r.text[3]="Message deleted";r.num[0]=2;return true;
+ }
+ auto msg=get(content,"msgContent");
+ if(!msg){
+    if(type(content)=="sndGroupInvitation"||type(content)=="rcvGroupInvitation"){
+       r.text[3]="Group invitation";r.num[0]=2;return true;
+    }
+    return false;
+ }
+ r.text[3]=field(msg,"text");
+ if(type(msg)!="text")r.text[3]="["+type(msg)+"] "+r.text[3];
+ if(r.text[3].empty())r.text[3]="Unsupported message";
+ if(get(item,"quotedItem"))r.text[4]=field(get(get(item,"quotedItem"),"content"),"text");
+ if(flag(meta,"itemEdited"))r.text[2]+="  ·  edited";
+ auto status=type(get(meta,"itemStatus"));
+ if(mine){
+   if(status=="sndNew")r.text[5]="Sending";
+   else if(status=="sndErrorAuth"||status=="sndError")r.text[5]="Failed";
+   else if(status=="sndWarning")r.text[5]="Delayed";
+   else if(status=="sndRcvd")r.text[5]="Received";
+   else if(status=="sndSent")r.text[5]="Sent";
+ }
+ r.num[1]=mine&&flag(meta,"editable")&&type(msg)=="text"&&r.text[3].size()<4000;
+ r.num[2]=mine&&flag(meta,"deletable");
+ size_t i,n;J reaction;
+ yyjson_arr_foreach(get(item,"reactions"),i,n,reaction){
+   auto symbol=field(get(reaction,"reaction"),"emoji");
+   if(symbol=="\xe2\x9d\xa4"||symbol=="\xe2\x9d\xa4\xef\xb8\x8f"){
+      r.num[3]=(int)yyjson_get_uint(get(reaction,"totalReacted"));
+      r.num[4]=flag(reaction,"userReacted");
+   }
+ }
+ return true;
+}
+static bool view(){
+ if(!target(selected))return true;
+ Answer a("/_get chat "+selected+" count="+to_string(history));
+ if(a.tag!="apiChat")return false;
+ auto chat=get(a.result,"chat");
+ Event out{4};out.head=describe(get(chat,"chatInfo"));
+ if(out.head.text[0]!=selected)return false;
+ size_t i,n;J item;
+ auto items=get(chat,"chatItems");
+ out.head.num[3]=yyjson_arr_size(items)>=(size_t)history && history<700;
+ string unread;
+ yyjson_arr_foreach(items,i,n,item){
+   Row row;
+   auto meta=get(item,"meta");
+   if(type(get(meta,"itemStatus"))=="rcvNew"){
+      auto id=number(meta,"itemId");
+      if(digits(id)){if(!unread.empty())unread+=",";unread+=id;}
+   }
+   if(messageRow(row,item,out.head.text[1]))out.rows.push_back(std::move(row));
+ }
+ out.head.text[3]=std::move(unread);
+ publish(std::move(out));return true;
+}
+static bool startSession(){
+ Answer who("/user");
+ if(who.tag!="activeUser")return false;
+ auto me=get(who.result,"user");
+ user=number(me,"userId");
+ if(!digits(user))return false;
+#ifdef VENA_DESKTOP
+ notice(1,field(me,"localDisplayName"),flag(me,"light")?4:3);
+#elif defined(VENA_SHARED)
+ notice(1,field(me,"localDisplayName"),2);
+#else
+ Answer start("/_start main=on snd_files=off");
+ if(start.tag!="chatStarted"&&start.tag!="chatRunning")return false;
+ notice(1,field(me,"localDisplayName"),exists(L"\\light")?1:0);
+#endif
+ if(!chats())notice(6,"Could not load chats. Refresh to retry.");
+#ifdef VENA_DESKTOP
+ else SetPropW(win,L"VenaDesktopReady",(HANDLE)1);
+#endif
+ return true;
+}
+static bool validLink(const string& link){
+ if(link.empty()||link.size()>4095||link.find_first_of(" \r\n\t")!=string::npos)return false;
+ return link.find("simplex:/")==0||link.find("https://simplex.chat/")==0||link.find("https://smp")==0;
+}
+static bool handle(const Job& job){
+ int op=job.op;
+ const auto& ref=job.ref;const auto& body=job.body;const auto& id=job.item;
+ auto reject=[&](string why){notice(6,std::move(why),op,ref);return false;};
+ auto success=[&](string message){notice(5,std::move(message),op,ref);return true;};
+#ifdef VENA_SHARED
+ if(op==12)return false;
+ if(op!=3&&op!=5&&op!=9&&op!=14)return reject("Use SimpleX Desktop for this action.");
+#else
+ if(op==12){
+    const wstring path=folder+L"\\light";
+    if(body=="1"){
+      HANDLE f=CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_ALWAYS,0,nullptr);
+      if(f!=INVALID_HANDLE_VALUE)CloseHandle(f);
+    }else DeleteFileW(path.c_str());
+    return false;
+ }
+#endif
+ if(op==3){
+    if(!ref.empty()&&!target(ref))return reject("Select a chat.");
+    if(ref!=selected)history=70;
+    selected=ref;
+    if(!view())return reject("History unavailable. Refresh to retry.");
+    return false;
+ }
+ if(op==14 && selected==ref){history=std::min(history+70,700);return true;}
+ if(op==9)return true;
+ if(op==2){
+    Answer link("/_connect "+user);
+    J inv=get(link.result,"connLinkInvitation");
+    string address=field(inv,"connShortLink");if(address.empty())address=field(inv,"connFullLink");
+    if(link.tag!="invitation"||address.empty())return reject("Cannot create a link. Check your connection.");
+    notice(7,address,op);return true;
+ }
+ if(op==4){
+    if(body.find("/file#")!=string::npos)return reject("Use migration on a fresh Vena profile.");
+    if(!validLink(body))return reject("Paste a SimpleX invitation, address or group link.");
+    Answer join("/connect "+body);
+    if(join.tag=="contactAlreadyExists")return success("Already connected.");
+    if(join.tag.empty())return reject("Could not connect. Check the link and try again.");
+    return success("Request sent. Waiting for the other side.");
+ }
+ if(op==10){
+    if(body.empty()||body.size()>120)return reject("Choose a short group name.");
+    Answer create("/_group "+user+" {\"displayName\":"+json(body)+",\"fullName\":\"\"}");
+    if(create.tag!="groupCreated")return reject("Choose another group name.");
+    notice(5,"Group created.",op,"#"+number(get(create.result,"groupInfo"),"groupId"));return true;
+ }
+ if(op==6){
+    bool request=ref.size()>1&&ref[0]=='?'&&digits(ref.substr(1));
+    if(!request&&(!target(ref)||ref[0]!='#'))return reject("This invitation is no longer available.");
+    Answer join(request?"/_accept "+ref.substr(1):"/_join "+ref);
+    if(join.tag.empty())return reject("Could not accept. Refresh this chat.");
+    return success("Accepted. Connecting…");
+ }
+ if(!target(ref))return reject("Chat unavailable.");
+ if(op==13){
+    if(ref!=selected||body.empty()||body.find_first_not_of("0123456789,")!=string::npos)return false;
+    Answer read("/_read chat items "+ref+" "+body);
+    if(read.tag=="itemsReadForChat")chats();
+    return false;
+ }
+ if(op==11&&ref[0]=='#'){
+    Answer old("/_get link "+ref);
+    std::unique_ptr<Answer> created;
+    J obj=old.result;
+    if(old.tag!="groupLink"){
+       created.reset(new Answer("/_create link "+ref+" member"));obj=created->result;
+    }
+    J inv=get(get(obj,"groupLink"),"connLinkContact");
+    auto addr=field(inv,"connShortLink");if(addr.empty())addr=field(inv,"connFullLink");
+    if(addr.empty())return reject("Group link unavailable. Check your role.");
+    notice(7,addr,op,ref);return true;
+ }
+ if(!id.empty()&&!digits(id))return reject("Message unavailable.");
+ if(op==5||op==7){
+    if(body.empty()||body.size()>12000)return reject("Shorten the message.");
+    string msg="{\"msgContent\":{\"type\":\"text\",\"text\":"+json(body)+"},\"mentions\":{}";
+    if(op==5){
+       if(!id.empty())msg+=",\"quotedItemId\":"+id;
+       Answer send("/_send "+ref+" json ["+msg+"}]");
+       if(send.tag!="newChatItems"||!yyjson_arr_size(get(send.result,"chatItems")))return reject("Send failed. Your draft is still here.");
+    }else{
+       if(id.empty())return reject("Select a message to edit.");
+       Answer edit("/_update item "+ref+" "+id+" json "+msg+"}");
+       if(edit.tag!="chatItemUpdated")return reject("Edit failed. Check this message.");
+    }
+    return success("");
+ }
+ if(op==8&&!id.empty()){
+    Answer react("/_reaction "+ref+" "+id+(body=="on"?" on ":" off ")+"{\"type\":\"emoji\",\"emoji\":\"\xe2\x9d\xa4\"}");
+    if(react.tag!="chatItemReaction")return reject("Reaction unavailable.");
+    return success("");
+ }
+ if(op==15&&!id.empty()){
+    Answer removed("/_delete item "+ref+" "+id+" broadcast");
+    if(removed.tag!="chatItemsDeleted")return reject("Delete failed. Check this message.");
+    return success("");
+ }
+ return reject("Action unavailable.");
+}
+
+static void run(){
+#ifdef VENA_SHARED
+ if(!attach()){notice(8,"Open the launcher beside the runtime folder.");return;}
+ std::thread reader(pump);
+ bool ready=startSession();
+ if(!ready&&!stopping&&!disconnected)notice(8,"Shared session unavailable.");
+#else
+ if(!openFolder()){notice(8,"Vena is already open or this profile is unavailable.");return;}
+ if(!init()){notice(8,"Cannot open the core or unlock this profile. Keep the profile folder intact.");return;}
+ bool ready=false;
+ {
+   Transfer transfer;
+   if(!migrated && Answer("/user").tag=="activeUser")ready=startSession();
+   else if(migrated || (Answer("/user").error=="noActiveUser" && noProfiles())){
+      if(migrated)notice(9,"",23);
+      else notice(2);
+      while(!stopping){
+         Job job;
+         {std::unique_lock<std::mutex> l(lock);cv.wait(l,[]{return stopping||!jobs.empty();});
+          if(stopping)break;job=std::move(jobs.front());jobs.pop_front();}
+         if(job.op>=30 && job.op<=33){
+            auto outcome=transfer.step(job);
+            eraseSecret(job.body);
+            if(outcome==Transfer::Done){
+               ready=startSession();
+               if(ready&&transfer.activated)notice(5,"Check your chats before finalizing in SimpleX.");
+               break;
+            }
+            if(outcome==Transfer::Failed)break;
+            continue;
+         }
+         if(job.op!=1||migrated||transfer.inProgress())continue;
+         if(job.body.empty()||job.body.size()>96){notice(6,"Use a shorter display name.",1);continue;}
+         Answer create("/_create user {\"profile\":{\"displayName\":"+json(job.body)+",\"fullName\":\"\"},\"pastTimestamp\":false,\"userChatRelay\":false,\"clientService\":false}");
+         if(create.tag!="activeUser"){notice(6,"Try a different display name.",1);continue;}
+         ready=startSession();break;
+      }
+   }
+ }
+#endif
+ if(ready){
+#ifndef VENA_SHARED
+    std::thread reader(pump);
+    constexpr int interval=80;
+#else
+    constexpr int interval=24;
+#endif
+    auto last=GetTickCount64();
+    for(;;){
+       Job job{};bool refresh=false;
+       {
+          std::unique_lock<std::mutex> l(lock);
+          cv.wait(l,[]{return stopping||changed||!jobs.empty();});
+          if(stopping&&jobs.empty())break;
+          auto elapsed=GetTickCount64()-last;
+          if(jobs.empty()&&changed&&elapsed<interval)
+            cv.wait_for(l,std::chrono::milliseconds(interval-elapsed),[]{return stopping||!jobs.empty();});
+          if(!jobs.empty()){job=std::move(jobs.front());jobs.pop_front();}
+          refresh=changed;changed=false;
+       }
+       if(job.op)refresh=handle(job)||refresh;
+       if(refresh&&!stopping){
+          bool ok=view();ok=chats()&&ok;
+          if(!ok)notice(6,"Refresh failed. Check this conversation.");
+          last=GetTickCount64();
+       }
+    }
+#ifdef VENA_SHARED
+ }
+ disconnected=true;
+ CloseHandle(outputPipe);
+ CancelSynchronousIo(reader.native_handle());
+ reader.join();
+#else
+    reader.join();
+    Answer stop("/_stop");
+ }else if(!stopping)notice(8,"Startup failed. Reopen Vena to try again.");
+ if(controller){
+    auto msg=closeStore(controller);
+    if(!msg||msg[0])MessageBoxW(nullptr,L"Could not confirm that Vena closed the profile cleanly. Keep its files in place.",L"Vena",MB_OK|MB_ICONWARNING);
+    if(msg)releaseResult(msg);
+    controller=nullptr;
+ }
+#endif
+}
+static Event current{};
+static Row* cursor=nullptr;
+static string link;
+} // namespace sx
+
+FN void vena_start(){sx::engine=std::thread(sx::run);}
+FN void vena_finish(){
+ sx::stopping=true;
+#ifdef VENA_SHARED
+ sx::replyReady.notify_all();
+#endif
+ {std::lock_guard<std::mutex> l(sx::lock);sx::cv.notify_all();}
+ if(sx::engine.joinable())sx::engine.join();
+ for(auto& j:sx::jobs)if(j.op>=30 && !j.body.empty())SecureZeroMemory(&j.body[0],j.body.size());
+#ifndef VENA_SHARED
+ if(sx::exclusive!=INVALID_HANDLE_VALUE)CloseHandle(sx::exclusive);
+#endif
+}
+FN int vena_transfer(int op){
+#ifdef VENA_SHARED
+ return 0;
+#else
+ if(op<30||op>33)return 0;
+ std::lock_guard<std::mutex> guard(sx::lock);
+ if((!sx::jobs.empty()&&op!=33)||sx::stopping)return 0;
+ if(op==30||op==33)sx::cancelTransfer=op==33;
+ sx::jobs.emplace_back();
+ auto& j=sx::jobs.back();j.op=op;
+ if(op==30||op==31){
+   wchar_t raw[4098]={};
+   int n=GetWindowTextW(edit,raw,4098);
+   int size=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,raw,n,nullptr,0,nullptr,nullptr);
+   if(size>0&&n<VENA_LIMIT){
+     j.body.resize(size);
+     WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,raw,n,&j.body[0],size,nullptr,nullptr);
+   }
+   SecureZeroMemory(raw,sizeof raw);
+   SetWindowTextW(edit,L"");
+   SendMessageW(edit,EM_EMPTYUNDOBUFFER,0,0);
+ }
+ sx::cv.notify_one();return 1;
+#endif
+}
+FN int vena_request(int op,const char*ref,size_t rl,const char*body,size_t bl,const char*item,size_t il){
+ std::lock_guard<std::mutex> l(sx::lock);
+ if(sx::jobs.size()>=32||sx::stopping)return 0;
+ if(op==3&&!sx::jobs.empty()&&sx::jobs.back().op==3)sx::jobs.pop_back();
+ sx::jobs.push_back({op,std::string(ref,rl),std::string(body,bl),std::string(item,il)});
+ sx::cv.notify_one();return 1;
+}
+FN int vena_pop(){
+ std::lock_guard<std::mutex> l(sx::lock);
+ if(sx::updates.empty())return 0;
+ sx::current=std::move(sx::updates.front());sx::updates.pop_front();
+ sx::cursor=&sx::current.head;
+ if(sx::current.kind==7)sx::link=sx::cursor->text[0];
+ return sx::current.kind;
+}
+FN int vena_rows(){return (int)sx::current.rows.size();}
+FN void vena_row(int i){
+ sx::cursor=i<0||i>=(int)sx::current.rows.size()?&sx::current.head:&sx::current.rows[i];
+}
+FN int vena_number(int k){return k<0||k>=5?0:sx::cursor->num[k];}
+FN int vena_string(int k,char* dest,size_t len){
+ if(k<0||k>=7)return 0;
+ const auto& data=sx::cursor->text[k];
+ if(data.size()>len)return -1;
+ if(!data.empty())memcpy(dest,data.data(),data.size());
+ return (int)data.size();
+}
+FN int vena_active(){return GetForegroundWindow()==win&&!IsIconic(win);}
+FN int vena_copy(){
+ if(sx::link.empty()||!OpenClipboard(win))return 0;
+ wchar_t str[8192];int len=wide(sx::link.data(),sx::link.size(),str,8192);
+ size_t bytes=(len+1)*sizeof(wchar_t);
+ auto block=GlobalAlloc(GMEM_MOVEABLE,bytes);bool ok=false;
+ if(block){
+    if(auto p=GlobalLock(block)){
+       memcpy(p,str,bytes);GlobalUnlock(block);
+       if(EmptyClipboard()&&SetClipboardData(CF_UNICODETEXT,block))ok=true;
+    }
+    if(!ok)GlobalFree(block);
+ }
+ CloseClipboard();return ok;
+}

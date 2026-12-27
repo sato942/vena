@@ -1,0 +1,32 @@
+# Vena Personal 0.2.0 verification
+
+These measurements cover the earlier standalone build. See [the 0.2.1 upgrade and linked-mode tests](LINKED.md) for the newer core. The performance measurements below have not been repeated on 0.2.1.
+
+**27 December 2026** · [Using Vena](README.md) · Windows 11 x64 · Ryzen 9 9950X3D · Blood 0.0.23 · SQLite SimpleX core 7.1.3.0
+
+## What ran
+
+The local release build passed Blood checking and lint. Its 751,616-byte executable uses the separate `core` directory. The installer-free ZIP also includes the source and notices. The release window opened at first-run setup. Windows reported a responsive process and creation of the two stores and protected key file under VenaPersonal. No display name was chosen for the user.
+
+The network checks used a lab compilation of the same controls and worker. Its profile path pointed at a new disposable directory and the window was hidden. A separate test peer ran the same core from a Python test harness. Neither part used a bot identity. No outside participants were involved. Only generated sample conversations and aggregate measurements belong in the verification bundle.
+
+| Check | Observed result |
+| --- | --- |
+| Invitation and direct messaging | The peer opened a one-time invitation generated in Vena and delivered a message. It received Vena's reply with the original quote and saw the heart reaction. |
+| Group invitation | An existing test contact invited Vena to a private group. Vena accepted with the Join button and exchanged posts in both directions. |
+| Edits and deletion | The peer saw the edited body and the edit flag. After deletion its history no longer showed that item as an undeleted message. |
+| Recovery | An unsent draft survived switching between chats. The app reopened the encrypted store, restored the light theme and both conversations, and received a message sent while closed. |
+| Group link and role | A second pair used a short group link. The observer had no Send control. Granting Member access enabled posting without restarting. |
+| Layout | The checks exercised desktop, compact and 420-pixel layouts including the narrow chat drawer. The images come from the app's own render target. |
+| Isolation | The test controller used unique directories. The production app takes no user-specified database path. The separate offline target still passed its three model tests. |
+
+## Responsiveness
+
+- **3.16 ms** p95 and **7.66 ms** maximum across 208 synthetic character dispatches in the 950 × 894 test. The second peer sent 20 messages in a batch while typing was underway. Vena retained all 208 characters and all 22 expected posts in the group. The measurements cover dispatch through offscreen redraw. Display presentation, physical input and network delivery time are excluded.
+- **58.11 MiB median** private memory after the first five seconds and **58.66 MiB peak** in the quiet run. Peak working set was 106.66 MiB. CPU time increased by 0.5312 seconds in 299.91 seconds, or about **0.18% of one core**.
+- The quiet check ran in a hidden development build with the engine started on a previously connected test profile. No user interaction was required. It did not prove uninterrupted relay reachability. The final UI and draft refinements were verified separately. The test peer was never a required helper process.
+- The archive's `measurements/typing.csv` columns are test phase, elapsed work in ms and completion time in ms from adapter startup. `measurements/idle.csv` records elapsed seconds, private MiB, working set MiB and process CPU seconds. These are small-profile measurements on one high-end machine. The 100,000-post benchmark belongs to the earlier offline prototype.
+
+## Further verification
+
+Use fresh test profiles and consenting participants for further network checks. Repeat on an official mobile client, including a revoked link, delayed approval, role demotion while composing, reconnection on a poor network, disappearing messages, mixed-direction text and sustained delivery on lower-end hardware. Verify real input-to-display latency before making broader speed claims. No public release, compatibility promise or independent security audit is implied.

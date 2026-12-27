@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+pub fn lookup(d:Desk,pos:i32) -> u64 {
+    let chats=d.box==14
+    let max=if chats {d.rooms.len()} else {d.posts.len()}
+    let n:i32=0
+    for i in 0..max {
+        let idx=if chats {i} else {max-1-i}
+        if (chats && fits(d.rooms[idx].name,d.field)) || (!chats && fits(d.posts[idx].body,d.field)) {
+            if n==pos {return idx}
+            n+=1
+        }
+    }
+    max
+}
+priv fn migration_guide(t:Paint,desktop:bool,w:i32,h:i32) needs { Win } {
+    let bw=smaller(444,w-32)
+    let len=bw-44
+    let x=(w-bw)/2
+    let a=x+22
+    let local=if desktop {"You’re already sharing this profile. Keep SimpleX Desktop running."} else {"Use “SimpleX and Vena” to share your Desktop profile. Keep SimpleX running."}
+    let move_help="In SimpleX, open Settings → Migrate to another device → Archive and upload. This stops chat on the old device."
+    let finish="Open a fresh Vena Personal setup and choose Migrate from SimpleX. Existing profiles can’t be replaced."
+    let first=Win.text(0,0,len,215,-1,std.bytes.of_str(local))
+    let second=Win.text(0,0,len,215,-1,std.bytes.of_str(move_help))
+    let last=Win.text(0,0,len,215,-1,std.bytes.of_str(finish))
+    let bh=first+second+last+230
+    let y=(h-bh)/2
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(x,y,bw,bh,15,t.bg)
+    Win.hit(x,y,bw,bh,99)
+    label(a,y+17,len-32,120,t.ink,"SimpleX migration")
+    button(t,x+bw-49,y+14,2,14,false)
+    label(a,y+64,len,115,t.ink,"On this PC")
+    label(a,y+90,len,215,t.body,local)
+    label(a,y+110+first,len,115,t.ink,"Moving to another device")
+    label(a,y+136+first,len,215,t.body,move_help)
+    label(a,y+148+first+second,len,215,t.body,finish)
+    action(t,a,y+bh-62,len,2,"Got it",true)
+}
+pub fn transfer_page(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let k=d.box
+    let width=smaller(405,w-48)
+    let x=(w-width)/2
+    let y=h/2-(if k==20 {94} else {185})
+    let busy=d.waiting!=0
+    let title=match k {19=>"Migrate from SimpleX",20=>"Downloading chats…",21=>"Check your archive",22=>"Ready to move?",_=>"Unlock Vena"}
+    let help=match k {
+        19=>"In SimpleX, choose Settings → Migrate to another device → Archive and upload. Paste your own link below.",
+        20=>"Keep chat stopped in SimpleX. Your profile will stay offline while Vena checks it.",
+        21=>"Enter the database passphrase you used in SimpleX. Vena checks your chats offline.",
+        22=>"Keep chat stopped in SimpleX. Starting Vena here means you must never restart the old copy.",
+        _=>"Enter your SimpleX database passphrase. It stays on this PC for this session only."}
+    mid(x,y,width,124,t.ink,title)
+    label(x,y+53,width,215,t.body,help)
+    if k==20 || k==22 {
+        Win.field(0,0,0,0,0,0)
+        if k==20 {
+            action(t,x,y+148,width,2,if d.waiting==33 {"Cancelling…"} else {"Cancel"},false)
+            return
+        }
+        Win.rect(x,y+152,width,50,9,t.field)
+        mid(x+12,y+166,width-24,116,t.ink,d.transferText)
+        label(x,y+215,width,214,t.body,"Check your history in Vena before you finalize the move in SimpleX.")
+        action(t,x,y+280,width,27,if busy {"Opening…"} else {"Start in Vena"},true)
+    } else {
+        let link=k==19
+        label(x,y+150,width,114,t.ink,if link {"Migration link"} else {"Database passphrase"})
+        input_box(t,x,y+178,width,"",if link {31} else {32},"")
+        let hint=if link {"Vena downloads directly, without a proxy."} else {"You’ll need this each time you open Vena."}
+        let error= !d.transferText.is_empty()
+        label(x,y+234,width,214,if error {t.accent} else {t.soft},if error {d.transferText} else {hint})
+        let caption=if busy {"Please wait…"} else if link {"Download archive"} else if k==21 {"Check profile"} else {"Unlock"}
+        action(t,x,y+280,width,3,caption,true)
+    }
+    if k!=23 {action(t,x,y+331,width,2,"Cancel",false)}
+}
+pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let k=d.box
+    if k==18 {migration_guide(t,d.desktop,w,h);return}
+    let bw=smaller(445,w-32)
+    let bh:i32=match k {10=>257,13=>249,14=>412,16=>412,_=>225}
+    let x=(w-bw)/2
+    let y=(h-bh)/2
+    let a=x+22
+    let len=bw-44
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(x,y,bw,bh,15,t.bg)
+    Win.hit(x,y,bw,bh,99)
+    let title=match k {
+        10=>"New chat",11=>"Use a SimpleX link",12=>"Create a group",
+        13=>if d.target.is_empty() {"One-time invitation"} else {"Group link"},
+        14=>"Find a chat",15=>"Delete message?",16=>"Find a message",_=>"Invite to this group"}
+    label(a,y+17,len-29,120,t.ink,title)
+    button(t,x+bw-49,y+14,2,14,false)
+    if k==10 {
+        action(t,a,y+72,len,20,if d.waiting==2 {"Creating…"} else {"Create invitation"},true)
+        action(t,a,y+128,len,21,"Use a link",false)
+        action(t,a,y+184,len,22,"Create group",false)
+    } else if k==11 || k==12 {
+        let link=k==11
+        let cue=if link {"Paste an invitation or group link"} else {"Group name"}
+        input_box(t,a,y+67,len,cue,k,d.field)
+        let help=if link {"Connecting shares your profile name."} else {"You’ll be the group owner."}
+        label(a,y+124,len,13,if d.info.is_empty() {t.soft} else {t.accent},if d.info.is_empty() {help} else {d.info})
+        action(t,a,y+163,len,3,if d.waiting!=0 {"Please wait…"} else if link {"Connect"} else {"Create group"},true)
+    } else if k==13 {
+        let help=if d.target.is_empty() {"Share privately with one person. Their chat will appear here when they connect."} else {"Anyone with this link can request to join. Share it privately."}
+        label(a,y+60,len,215,t.soft,help)
+        Win.rect(a,y+136,len,38,7,t.field)
+        label(a+12,y+145,len-24,14,t.body,d.link)
+        action(t,a,y+188,len,23,"Copy link",true)
+    } else if k==15 || k==17 {
+        let msg=if k==15 {"Ask SimpleX to delete this message for everyone. Other people may still have copies."} else {"Get the existing group link or create a new one that allows people to join as members."}
+        label(a,y+61,len,216,t.body,msg)
+        action(t,a,y+163,len,3,if k==15 {"Delete for everyone"} else {"Get group link"},true)
+    } else if k==14 || k==16 {
+        input_box(t,a,y+62,len,if k==14 {"Chat name"} else {"Search loaded messages"},k,d.field)
+        for i in 0..5 {
+            let idx=lookup(d,i.to_i32())
+            let count=if k==14 {d.rooms.len()} else {d.posts.len()}
+            if idx>=count {
+                if i==0 {mid(a,y+163,len,15,t.soft,"No matches")}
+                break
+            }
+            let by=y+123+i.to_i32()*54
+            let id=500+i.to_i32()
+            if i==0 || id==Win.hover() {Win.rect(a-5,by,len+10,50,7,t.field)}
+            if k==14 {
+                label(a+7,by+3,len-14,116,t.ink,d.rooms[idx].name)
+                label(a+7,by+26,len-14,13,t.soft,d.rooms[idx].role)
+            } else {
+                label(a+7,by+3,len-14,115,t.accent,d.posts[idx].name)
+                label(a+7,by+26,len-14,14,t.body,d.posts[idx].body)
+            }
+            Win.hit(a-5,by,len+10,50,id)
+        }
+    }
+}

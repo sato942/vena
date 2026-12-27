@@ -1,0 +1,51 @@
+# Vena
+
+Vena is an experimental Windows client for [SimpleX Chat](https://simplex.chat/). It uses Blood for the interface, a native Windows adapter for drawing and text input, and the SimpleX core for messaging.
+
+**Private preview · Windows x64 · Vena Personal 0.2.2**
+
+## Choose how to use Vena
+
+| Goal | Start here |
+| --- | --- |
+| Use Vena and SimpleX Desktop at the same time | [SimpleX and Vena](desktop/README.md) shares the running Desktop engine. Desktop 7.1.10 must stay open. |
+| Use Vena on its own | [Vena Personal](live/README.md) runs its own engine. Create a new identity or move a compatible profile into a fresh setup. |
+| Try the interface without a profile | [Offline demo](OFFLINE.md) uses fictional chats. |
+| Test the shared engine without personal data | [Two-window lab](shared/README.md) creates a disposable profile. |
+
+**Moving your existing chats?** [Read the migration guide](live/README.md#move-your-chats-to-vena) before you start. Once Vena takes over, keep the old copy stopped. [SimpleX warns that running both copies can break message decryption](https://simplex.chat/docs/guide/managing-data.html#migrate-to-another-device). This preview has no built-in transfer back.
+
+Vena Personal supports direct and group text messages. Calls, media handling and complete group administration are still missing. [Rook](https://github.com/sato942/rook) is the separate group moderation project.
+
+## Build from this checkout
+
+Use Windows x64, [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23), Clang 21, the MSVC x64 build tools and Windows SDK. Put the pinned [dependencies](live/README.md#build-from-source) under `deps/`. The scripts check their hashes before compiling. The repository contains source and artwork only.
+
+| Directory | Contents |
+| --- | --- |
+| `deps/core` | `libsimplex.dll` and `libcrypto-3-x64.dll` from the Windows SQLite core 7.1.7.0 |
+| `deps/yyjson` | yyjson 0.12.0 source, header and license |
+| `deps/miniz` | miniz 3.1.2 amalgamated source, header and license |
+
+Build the standalone client from the repository root using PowerShell.
+
+```powershell
+$env:BLOOD_CC = (Get-Command clang.exe).Source
+.\live\build.ps1 -CoreDirectory .\deps\core -JsonDirectory .\deps\yyjson -ArchiveDirectory .\deps\miniz -OutputDirectory .\dist\Personal
+```
+
+Open `dist\Personal\Vena.exe` and keep the `core` folder beside it. A plain `blood build` at the repository root builds the **offline demo**.
+
+The [Desktop connector](desktop/README.md#build-from-the-repository-root) and [shared lab](shared/README.md#build-and-verify) also need SimpleX Desktop 7.1.10 and JDK 25. Each uses its own launcher.
+
+## Verification
+
+- [Standalone messaging](live/RESULTS.md) and [migration tests](live/MIGRATION.md) cover disposable accounts and real relay traffic.
+- [Shared engine tests](shared/RESULTS.md) cover both windows, delivery and disconnect.
+- [Offline measurements](RESULTS.md) cover the sample interface only.
+
+Use disposable profiles for testing. Keep transfer links, profiles and private chat data out of issues, logs and commits.
+
+## License
+
+Vena is licensed under [AGPL-3.0-only](LICENSE). External dependencies retain their own licenses.

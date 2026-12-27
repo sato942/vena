@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+// Drive the real control and hit regions on an invisible, private window.
+priv fn click(mut s:State,id:i32) -> bool needs { Win } {
+    let command=Win.click(id,0)
+    if command!=id {return false}
+    dispatch(mut s,command)
+    frame(s)
+    true
+}
+pub fn verify(mut s:State) -> u8 needs { Win } {
+    if s.stress {return 30}
+    if Win.width()<790 {
+        if !click(mut s,15) || !s.browse {return 31}
+        if !click(mut s,1003) || s.room!=3 || s.browse {return 32}
+        if !click(mut s,7) || s.sheet!=7 {return 33}
+        if !click(mut s,501) || s.room!=14 {return 34}
+        return 0
+    }
+    let key=Win.keypress(65)
+    dispatch(mut s,key)
+    frame(s)
+    if s.rooms[0].draft!="A" {return 35}
+    if !click(mut s,1001) || s.room!=1 {return 36}
+    let enter=Win.keypress(13)
+    dispatch(mut s,enter)
+    if s.rooms[1].posts.len()!=1 {return 37}
+    if !click(mut s,1000) || input()!="A" {return 38}
+    if !click(mut s,5) || s.sheet!=5 {return 39}
+    put("COFFEE")
+    dispatch(mut s,1)
+    frame(s)
+    if !click(mut s,2000) || s.highlight!=5 || input()!="A" {return 40}
+    if Win.click(1000005,1)!=1000005 {return 41}
+    frame(s)
+    if !click(mut s,100005) || s.rooms[0].reply.is_empty() {return 42}
+    let sendKey=Win.keypress(13)
+    dispatch(mut s,sendKey)
+    frame(s)
+    if s.rooms[0].posts.len()!=7 || s.rooms[0].posts[6].quote.is_empty() {return 43}
+    if Win.click(1000006,1)!=1000006 {return 44}
+    frame(s)
+    if !click(mut s,200006) || !s.rooms[0].posts[6].saved {return 45}
+    if !click(mut s,300006) || s.rooms[0].posts[6].hearts!=1 {return 46}
+    if !click(mut s,9) || s.results.len()!=2 {return 47}
+    if !click(mut s,2000) || s.highlight!=6 {return 48}
+    if !click(mut s,14) || !click(mut s,40) || input()!="👍" {return 49}
+    if !click(mut s,19) || !click(mut s,23) || !s.rooms[0].posts[7].art {return 50}
+    if !click(mut s,1005) || !click(mut s,18) || !can_post(s.rooms[5]) {return 51}
+    let prev=s.light
+    if !click(mut s,8) || s.light==prev {return 52}
+    if !click(mut s,101) || s.room!=7 {return 53}
+    if !click(mut s,16) {return 54}
+    put("gear")
+    dispatch(mut s,1)
+    frame(s)
+    if !click(mut s,2000) || s.room!=4 {return 55}
+    if !click(mut s,10) || !click(mut s,22) || !s.burst {return 56}
+    for i in 0..120 {arrival(mut s)}
+    let w=right(Win.width(),s)-left(Win.width())-96
+    scroll(mut s.rooms[4],w,720,1683)
+    let row=s.rooms[4].skip
+    let cut=s.rooms[4].cut
+    if row<10 {return 57}
+    arrival(mut s)
+    if !click(mut s,1000) || !click(mut s,1004) {return 58}
+    if s.rooms[4].skip!=row+1 || s.rooms[4].cut!=cut {return 59}
+    if !click(mut s,11) || s.rooms[4].skip!=0 {return 60}
+    0
+}

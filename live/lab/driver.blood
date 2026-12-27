@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+pub extern service Lab {
+    fn step(mode:i32) -> i32 = "vena_fixture"
+}
+priv fn settle(mut d:Desk) needs { Win,Chat,Lab } {
+    for i in 0..6000 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.phase!=0 && d.waiting==0 {break}
+    }
+    frame(d)
+}
+priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    settle(mut d)
+    d.light=Lab.step(3)==1
+    let again=Lab.step(4)==1
+    if !again {
+        if d.phase!=1 || d.box!=0 {return 2}
+        dispatch(mut d,26)
+        frame(d)
+        let _=Lab.step(19)
+        put("simplex:/invitation#invalid")
+        dispatch(mut d,3)
+        settle(mut d)
+        if d.box!=19 || d.transferText.is_empty() {return 3}
+        if Lab.step(1)!=1 {return 4}
+        dispatch(mut d,3)
+        frame(d)
+        settle(mut d)
+        if d.box!=21 {let _=Lab.step(40);return 5}
+        let _=Lab.step(21)
+        put("invalid")
+        dispatch(mut d,3)
+        settle(mut d)
+        if d.box!=21 || d.transferText.is_empty() {return 6}
+    } else if d.box!=23 {return 7}
+    if Lab.step(1)!=1 {return 8}
+    dispatch(mut d,3)
+    settle(mut d)
+    if !again {
+        if d.box!=22 {let _=Lab.step(41);return 9}
+        let _=Lab.step(22)
+        dispatch(mut d,3)
+        if d.box!=22 || d.waiting!=0 {return 10}
+        if Lab.step(2)==1 {
+            dispatch(mut d,2)
+            settle(mut d)
+            if d.phase!=1 || d.box!=0 {return 11}
+            return 0
+        }
+        dispatch(mut d,27)
+        settle(mut d)
+    }
+    if d.phase!=2 || d.profile!="Original" {let _=Lab.step(42);return 12}
+    for i in 0..300 {
+        if !d.rooms.is_empty() {break}
+        let _=Lab.step(0)
+        drain(mut d)
+    }
+    let room=locate(d,"#1")
+    if room>=d.rooms.len() {return 13}
+    choose(mut d,room)
+    for i in 0..300 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.loaded=="#1" {break}
+    }
+    let found=false
+    for j in 0..d.posts.len() {
+        if d.posts[j].body=="Disposable history" {found=true}
+    }
+    if !found {return 14}
+    for n in 0..d.rooms.len() {
+        if d.rooms[n].name!="Echo" {continue}
+        choose(mut d,n)
+        let historic=false
+        let fresh=false
+        for i in 0..1500 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if d.loaded!=d.key {continue}
+            for j in 0..d.posts.len() {
+                if d.posts[j].body=="Direct history" {historic=true}
+                if d.posts[j].body=="After move" {fresh=true}
+            }
+            if fresh && historic {break}
+        }
+        if !historic {return 16}
+        if !fresh {return 17}
+        if !again {
+            put("Vena reply")
+            dispatch(mut d,3)
+            if d.waiting!=5 {return 18}
+            settle(mut d)
+            for turn in 0..1200 {
+                let _=Lab.step(0)
+                drain(mut d)
+                for j in 0..d.posts.len() {
+                    if d.posts[j].body=="Vena reply" && (d.posts[j].status=="Sent" || d.posts[j].status=="Received") {return 0}
+                }
+            }
+            return 19
+        }
+        return 0
+    }
+    15
+}
+pub fn main() -> u8 {
+    provide { Win,Chat,Lab } {
+        if Win.open()==0 {return 1}
+        let d=Desk {rooms:[],posts:[],buffer:Vec.filled(16384,0)}
+        Chat.start()
+        let code=test_flow(mut d)
+        Chat.finish()
+        let _=Win.close()
+        code
+    }
+}

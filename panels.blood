@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub fn searching(k:i32) -> bool {k==5 || k==6}
+pub fn emoji(i:u64) -> str {
+    match i {0=>"👍",1=>"❤️",2=>"🔥",3=>"📷",4=>"🎉",_=>"🙂"}
+}
+priv fn shortcut(i:u64) -> str {
+    match i {0=>"Ctrl K",1=>"Ctrl F",2=>"Ctrl U",3=>"Ctrl L",4=>"Ctrl ↑  /  ↓",5=>"Ctrl End",_=>"Esc"}
+}
+priv fn description(i:u64) -> str {
+    match i {0=>"Jump to a room",1=>"Search this chat",2=>"Show or hide members",3=>"Switch theme",4=>"Change rooms",5=>"Newest messages",_=>"Close or cancel"}
+}
+priv fn help(t:Paint,s:State,x:i32,y:i32,w:i32) needs { Win } {
+    for i in 0..7 {
+        let a=y+62+i.to_i32()*36
+        label(x+24,a,w-142,15,t.body,description(i))
+        Win.rect(x+w-115,a-3,91,27,6,t.field)
+        mid(x+w-115,a,91,114,t.soft,shortcut(i))
+    }
+    Win.rect(x+21,y+329,w-42,44,9,t.tint)
+    let title=if s.burst {"Stop simulated messages"} else {"Simulate 20 messages per second"}
+    mid(x+21,y+340,w-42,115,t.accent,title)
+    Win.hit(x+21,y+329,w-42,44,22)
+}
+priv fn list(t:Paint,s:State,x:i32,y:i32,w:i32) needs { Win } {
+    let top:i32=y+58
+    if searching(s.sheet) {
+        let cue=if s.sheet==6 {"Room or person"} else {"Search messages"}
+        Win.rect(x+17,top,w-34,46,8,t.field)
+        icon(304,x+31,top+14,18)
+        if s.query.is_empty() {label(x+60,top+11,w-90,16,t.soft,cue)}
+        else {label(x+60,top+11,w-90,16,t.ink,s.query)}
+        Win.cue(std.bytes.of_str(cue),t.soft)
+        Win.field(x+60,top+11,w-90,t.field,t.ink,s.sheet)
+        top+=56
+    }
+    if s.results.is_empty() {
+        mid(x,top+39,w,15,t.soft,if s.sheet==9 {"No saved messages here"} else {"No matches"})
+    }
+    let first=s.selection/5*5
+    for k in 0..5 {
+        let pos=first+k
+        if pos>=s.results.len() {break}
+        let i=s.results[pos]
+        let y0=top+k.to_i32()*55
+        let cmd=2000+pos.to_i32()
+        if s.selection==pos || Win.hover()==cmd {
+            Win.rect(x+12,y0,w-24,52,7,if s.selection==pos {t.select} else {t.hover})
+        }
+        if s.sheet==6 {
+            let server=s.rooms[i].server
+            if server==3 {Win.pic(s.rooms[i].person,x+24,y0+10,33,33,17)}
+            else {icon(t.pen+room_symbol(s.rooms[i]),x+28,y0+15,22)}
+            label(x+71,y0+4,w-95,116,t.ink,s.rooms[i].name)
+            label(x+71,y0+27,w-95,13,t.soft,community(server))
+        } else {
+            let by=s.rooms[s.room].posts[i].by
+            Win.pic(by,x+23,y0+10,33,33,17)
+            label(x+69,y0+4,w-91,115,author_color(t,by),author(by))
+            label(x+69,y0+26,w-91,14,t.body,s.rooms[s.room].posts[i].body)
+        }
+        Win.hit(x+12,y0,w-24,52,cmd)
+    }
+    if !s.results.is_empty() {
+        let n=s.results.len()
+        let k=s.selection+1
+        mid(x,top+287,w,13,t.soft,"↑  ↓    $k of $n       Enter to open")
+    }
+}
+pub fn panel(t:Paint,s:State,w:i32,h:i32) needs { Win } {
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    let k=s.sheet
+    if k==20 || k==19 {
+        let tw=smaller(w-44,smaller(1152,(h-142)*18/7))
+        let th=tw*7/18
+        let x=(w-tw)/2
+        let y=(h-th)/2
+        Win.pic(20,x,y,tw,th,12)
+        icon(114,x+tw-25,y-33,24)
+        if k==19 {
+            Win.rect(x,y+th+12,tw,43,9,t.tint)
+            mid(x,y+th+22,tw,116,t.accent,"Post sample photo in this chat")
+            Win.hit(x,y+th+12,tw,43,23)
+        }
+        return
+    }
+    if k==7 {
+        people(t,w-222,h)
+        Win.rect(w-222,0,222,56,0,t.nav)
+        label(w-201,15,143,118,t.ink,"Members")
+        button(t,w-47,13,2,14,false)
+        return
+    }
+    let width=smaller(w-32,482)
+    let ht:i32=if k==14 {137} else if k==10 {395} else {440}
+    let x=(w-width)/2
+    let y=(h-ht)/2
+    Win.rect(x-1,y-1,width+2,ht+2,16,t.line)
+    Win.rect(x,y,width,ht,15,t.bg)
+    Win.hit(x,y,width,ht,99)
+    let title=match k {5=>"Search this chat",6=>"Jump to",9=>"Saved in this chat",10=>"Shortcuts",_=>"Add an emoji"}
+    label(x+21,y+16,width-80,119,t.ink,title)
+    button(t,x+width-49,y+12,2,14,false)
+    if k==10 {help(t,s,x,y,width)}
+    else if k==14 {
+        let space=(width-26)/6
+        for i in 0..6 {
+            let id=40+i.to_i32()
+            let a=x+13+i.to_i32()*space
+            if Win.hover()==id {Win.rect(a,y+60,space,55,8,t.field)}
+            mid(a,y+68,space,25,t.ink,emoji(i))
+            Win.hit(a,y+60,space,55,id)
+        }
+    } else {list(t,s,x,y,width)}
+}

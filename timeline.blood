@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub fn can_post(r:Room) -> bool {r.kind==0 || r.kind==3}
+pub fn edge(r:Room,h:i32) -> i32 { h-88-(if r.reply.is_empty() {0} else {36}) }
+priv fn photo(w:i32) -> i32 { smaller(w,482) }
+pub fn row_height(p:Post,w:i32) -> i32 needs { Win } {
+    let h:i32=Win.text(0,0,w,216,-1,std.bytes.of_str(p.body))+46
+    if !p.quote.is_empty() {h+=24}
+    if p.art {h+=photo(w)*7/18+11}
+    if p.hearts>0 {h+=34}
+    h
+}
+// Measure back from the newest visible row. Only traverse rows crossed by this wheel event.
+pub fn scroll(mut r:Room,w:i32,view:i32,delta:i32) needs { Win } {
+    let n=r.posts.len()
+    if n==0 {return}
+    r.cut+=delta
+    while r.cut<0 && r.skip>0 {
+        r.skip-=1
+        r.cut+=row_height(r.posts[n-1-r.skip],w)
+    }
+    if r.cut<0 {r.cut=0}
+    while r.skip+1<n {
+        let size=row_height(r.posts[n-1-r.skip],w)
+        if r.cut<size {break}
+        r.cut-=size
+        r.skip+=1
+    }
+    // Clamp at the start, including short conversations and resizes.
+    let occupied:i32=42-r.cut
+    let i=n-r.skip
+    while i>0 && occupied<view {
+        i-=1
+        occupied+=row_height(r.posts[i],w)
+    }
+    if occupied<view {
+        r.cut-=view-occupied
+        while r.cut<0 && r.skip>0 {
+            r.skip-=1
+            r.cut+=row_height(r.posts[n-1-r.skip],w)
+        }
+        if r.cut<0 {r.cut=0}
+    }
+}
+priv fn post(t:Paint,p:Post,index:i32,x:i32,y:i32,w:i32,h:i32,mark:bool,end:i32,write:bool) needs { Win } {
+    let over=Win.hover()
+    let active=over==1000000+index || (over>=100000 && over<500000 && over%100000==index)
+    if active || mark {
+        Win.rect(x,y,w+96,h,0,if mark {t.tint} else {t.hover})
+    }
+    let top=larger(56,y)
+    Win.hit(x,top,w+96,smaller(y+h,end)-top,1000000+index)
+    let a=x+76
+    let ty=y+9
+    if !p.quote.is_empty() {
+        Win.rect(x+41,ty+8,21,2,1,t.dim)
+        Win.rect(x+40,ty+8,2,13,1,t.dim)
+        icon(315,a,ty,17)
+        label(a+23,ty-2,w-34,14,t.soft,p.quote)
+        ty+=24
+    }
+    Win.pic(p.by,x+20,ty+1,42,42,21)
+    let name=author(p.by)
+    label(a,ty-3,w,116,author_color(t,p.by),name)
+    let stamp=a+measure(116,name)+10
+    label(stamp,ty+1,90,12,t.dim,p.time)
+    if p.saved {icon(316,stamp+measure(12,p.time)+9,ty+2,14)}
+    ty+=21
+    ty+=Win.text(a,ty,w,216,t.body,std.bytes.of_str(p.body))
+    if p.art {
+        let tw=photo(w)
+        let th=tw*7/18
+        ty+=11
+        Win.pic(20,a,ty,tw,th,10)
+        let topPic=larger(56,ty)
+        Win.hit(a,topPic,tw,smaller(ty+th,end)-topPic,400000+index)
+        ty+=th
+    }
+    if p.hearts>0 {
+        ty+=8
+        Win.rect(a,ty,58,27,8,if p.mine {t.tint} else {t.field})
+        icon(t.hot+18,a+9,ty+5,17)
+        let n=p.hearts
+        label(a+33,ty+3,24,114,if p.mine {t.accent} else {t.body},"$n")
+        if ty>=56 && ty<end {Win.hit(a,ty,58,smaller(27,end-ty),300000+index)}
+    }
+    if active && top+34<=end {
+        let row=larger(top,58)
+        let bx=a+w-101
+        Win.rect(bx-3,row-2,104,36,8,t.line)
+        Win.rect(bx-2,row-1,102,34,7,t.nav)
+        button(t,bx,row,300000+index,18,p.mine)
+        button(t,bx+33,row,200000+index,16,p.saved)
+        if write {button(t,bx+66,row,100000+index,15,false)}
+    }
+}
+pub fn timeline(t:Paint,s:State,r:Room,x:i32,b:i32,h:i32) needs { Win } {
+    let bottom=edge(r,h)
+    let w=b-x-96
+    Win.clip(x,56,b-x,bottom-56)
+    let y=bottom+r.cut
+    let i=r.posts.len()-r.skip
+    while i>0 && y>56 {
+        i-=1
+        let ht=row_height(r.posts[i],w)
+        y-=ht
+        post(t,r.posts[i],i.to_i32(),x,y,w,ht,s.highlight==i.to_i32(),bottom,can_post(r))
+    }
+    if i==0 && y>60 {
+        let midX=(x+b)/2
+        Win.rect(x+21,y-18,midX-x-55,1,0,t.line)
+        Win.rect(midX+34,y-18,b-midX-55,1,0,t.line)
+        mid(midX-33,y-29,66,113,t.dim,"Today")
+        if y>246 {
+            let name=r.name
+            let title=if r.kind==3 {"$name"} else {"Welcome to #$name"}
+            let info=if r.kind==3 {"This is the start of your conversation."} else {"This is the beginning of this room."}
+            if r.kind==3 {Win.pic(r.person,x+24,y-175,58,58,29)} else {
+                Win.rect(x+24,y-175,58,58,29,t.field)
+                icon(t.pen+room_symbol(r),x+37,y-162,32)
+            }
+            label(x+24,y-110,w+46,125,t.ink,title)
+            label(x+24,y-71,w+46,15,t.soft,info)
+        }
+    }
+    Win.unclip()
+    if r.skip>0 || r.cut>0 {
+        let len=r.posts.len().to_i32()
+        let bar=larger(24,(bottom-68)*smaller(8,len)/len)
+        let pos=58+(bottom-66-bar)*(len-1-r.skip.to_i32())/len
+        Win.rect(b-7,pos,4,bar,2,t.dim)
+        Win.rect(b-152,bottom-42,132,34,17,t.rail)
+        mid(b-152,bottom-35,112,114,t.ink,"Jump to latest")
+        icon(t.pen+6,b-45,bottom-32,15)
+        Win.hit(b-152,bottom-42,132,34,11)
+    }
+}

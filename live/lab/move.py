@@ -1,0 +1,371 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Real XFTP transfer between synthetic profiles. Never accept a user link or path to a store."""
+
+import ctypes as c
+import hashlib
+import json
+import os
+import pathlib
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import zipfile
+
+if not __debug__ or os.name != "nt":
+    raise SystemExit("Use normal Python on Windows")
+if __name__ != "__main__":
+    raise SystemExit("Run this fixture as a separate process")
+
+scripts = pathlib.Path(__file__).resolve().parent
+live = scripts.parent
+base = live.parent
+if len(sys.argv) != 4:
+    raise SystemExit("Expected path to libs, yyjson and miniz")
+libs, yyjson, miniz = [pathlib.Path(s).resolve() for s in sys.argv[1:]]
+desktop = pathlib.Path(os.environ["ProgramFiles"]) / "SimpleX" / "app" / "resources"
+
+
+def require(path, expected):
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected.lower():
+        raise RuntimeError("Check installed Desktop or test dependency version")
+
+
+require(
+    desktop / "libsimplex.dll",
+    "AEBF3D15193FE1974C7F3A3265D01B4CB63E9D0F8FBCE32500AA601FFDF44092",
+)
+require(
+    desktop / "libcrypto-3-x64.dll",
+    "B4FF21EA42B217D201071C12594F832F9C3AD13CA1EF22BC0A993709F06372C3",
+)
+require(
+    libs / "libsimplex.dll",
+    "9D5D1C324828518D6C7AA9A750DB0C92AF527FC7F1BC36F5360BE727B8CC6789",
+)
+require(
+    libs / "libcrypto-3-x64.dll",
+    "4BDB1D26D8B76A1E072897A9546AE5B8ED6E0681AF10E2D00AE6D2C20F1FFF28",
+)
+
+
+def build(root):
+    fixture = root / "fixture"
+    fixture.mkdir()
+    for folder, names in [
+        (base, ("host.blood", "paint.blood", "art.png", "app.png")),
+        (
+            live,
+            (
+                "bridge.hpp",
+                "migration.hpp",
+                "package.blood",
+                "session.blood",
+                "view.blood",
+                "menu.blood",
+            ),
+        ),
+        (miniz, ("miniz.c", "miniz.h")),
+        (yyjson, ("yyjson.c", "yyjson.h")),
+    ]:
+        for name in names:
+            shutil.copyfile(folder / name, fixture / name)
+    (fixture / "core").mkdir()
+    for name in ("libsimplex.dll", "libcrypto-3-x64.dll"):
+        shutil.copyfile(libs / name, fixture / "core" / name)
+
+    def code(path):
+        return path.read_text(encoding="utf8")
+
+    def save(name, value):
+        (fixture / name).write_text(value, encoding="utf8")
+
+    save("core.h", "#define VENA_LAB 1\n" + code(live / "core.h"))
+    save(
+        "main.blood",
+        code(live / "main.blood").split("pub fn main()")[0]
+        + "\n"
+        + code(scripts / "driver.blood"),
+    )
+    cpp = code(base / "window.cpp")
+    assert "headless=false;" in cpp
+    cpp = (
+        cpp.replace("headless=false;", "headless=true;")
+        .replace('420:arg(L"--compact")?950:1380', '345:arg(L"--compact")?950:850')
+        .replace("820:894;", "490:630;")
+    )
+    save("window.cpp", cpp + "\n" + code(scripts / "driver.hpp"))
+    subprocess.run(
+        ["blood", "build", "--release", "-o", str(fixture / "test.exe")],
+        cwd=fixture,
+        check=True,
+    )
+
+
+dll = c.CDLL(str(desktop / "libsimplex.dll"), winmode=0x900)
+rt = c.CDLL("ucrtbase")
+v = c.c_void_p
+t = c.c_char_p
+rt.free.argtypes = [v]
+for f, a in [
+    ("chat_migrate_init", [t, t, t, c.POINTER(v)]),
+    ("chat_send_cmd", [v, t]),
+    ("chat_recv_msg_wait", [v, c.c_int]),
+    ("chat_close_store", [v]),
+]:
+    fn = getattr(dll, f)
+    fn.argtypes = a
+    fn.restype = v
+args = [b"lab", b"+RTS", b"-A4m", b"-H16m", b"--install-signal-handlers=no"]
+argv = c.cast((t * 6)(*args, None), c.POINTER(t))
+dll.hs_init_with_rtsopts(c.byref(c.c_int(len(args))), c.byref(argv))
+
+
+def read(ptr):
+    if not ptr:
+        raise RuntimeError("null pointer")
+    try:
+        b = c.string_at(ptr)
+        if b:
+            return json.loads(b)
+        return {}
+    finally:
+        rt.free(ptr)
+
+
+def req(a, s, tag=None):
+    r = read(dll.chat_send_cmd(a, s.encode()))
+    x = r.get("result", {})
+    if not x or tag and x.get("type") != tag:
+        print(
+            "unexpected",
+            s.split()[0],
+            list(r.keys()),
+            x.get("type"),
+            r.get("error", {}).get("errorType", {}).get("type"),
+        )
+        raise RuntimeError("command")
+    return x
+
+
+def wait(a, tag):
+    end = time.monotonic() + 44
+    while time.monotonic() < end:
+        r = read(dll.chat_recv_msg_wait(a, 250000))
+        e = r.get("event", r.get("result", {}))
+        if e.get("type") == tag:
+            return e
+    raise RuntimeError("timeout")
+
+
+def init(d, name, key):
+    a = v()
+    r = read(
+        dll.chat_migrate_init(
+            str(d / name).encode(), key.encode(), b"yesUp", c.byref(a)
+        )
+    )
+    assert r["type"] == "ok"
+    return a
+
+
+def stop(a):
+    print(req(a, "/_stop")["type"])
+    assert not read(dll.chat_close_store(a))
+
+
+def new(d, name, key):
+    a = init(d, name, key)
+    req(
+        a,
+        "/_create user "
+        + json.dumps(
+            dict(
+                profile=dict(displayName=name, fullName=""),
+                userChatRelay=False,
+                clientService=False,
+                pastTimestamp=False,
+            )
+        ),
+        "activeUser",
+    )
+    req(
+        a,
+        "/set file paths "
+        + json.dumps(
+            dict(
+                appFilesFolder=str(d / name / "files"),
+                appTempFolder=str(d / name / "temp"),
+                appAssetsFolder=str(d / name / "assets"),
+            )
+        ),
+        "cmdOk",
+    )
+    req(a, "/_start main=on", "chatStarted")
+    return a
+
+
+def connect(d, source):
+    peer = new(d, "Echo", secrets.token_hex(24))
+    inv = req(source, "/_connect 1", "invitation")["connLinkInvitation"]
+    req(peer, "/connect " + inv.get("connShortLink", inv["connFullLink"]))
+
+    def contact(a, name):
+        r = req(
+            a,
+            '/_get chats 1 {"type":"filters","favorite":false,"unread":false}',
+            "apiChats",
+        )
+        for row in r["chats"]:
+            other = row["chatInfo"].get("contact", {})
+            if (
+                other.get("localDisplayName") == name
+                and other.get("activeConn", {}).get("connStatus", {}).get("type")
+                == "ready"
+            ):
+                return "@" + str(other["contactId"])
+
+    for _ in range(100):
+        ref = contact(peer, "Original")
+        back = contact(source, "Echo")
+        if ref and back:
+            break
+        time.sleep(0.4)
+    if not (ref and back):
+        raise RuntimeError("peer not ready")
+    send(peer, ref, "Direct history")
+    wait_for(source, back, "Direct history")
+    return peer, ref
+
+
+def send(c, ref, message):
+    req(
+        c,
+        "/_send "
+        + ref
+        + " json "
+        + json.dumps([dict(msgContent=dict(type="text", text=message), mentions={})]),
+        "newChatItems",
+    )
+
+
+def wait_for(c, ref, message):
+    for _ in range(80):
+        r = req(c, "/_get chat " + ref + " count=20", "apiChat")
+        if (
+            sum(row["meta"]["itemText"] == message for row in r["chat"]["chatItems"])
+            == 1
+        ):
+            return
+        time.sleep(0.3)
+    raise RuntimeError("delivery failed")
+
+
+def example(d, key):
+    a = new(d, "Original", key)
+    peer, ref = connect(d, a)
+    g = req(a, '/_group 1 {"displayName":"Sample","fullName":""}', "groupCreated")[
+        "groupInfo"
+    ]["groupId"]
+    req(
+        a,
+        "/_send #"
+        + str(g)
+        + ' json [{"msgContent":{"type":"text","text":"Disposable history"},"mentions":{}}]',
+        "newChatItems",
+    )
+    (d / "Original" / "assets" / "wallpapers").mkdir(exist_ok=True)
+    (d / "Original" / "files" / "sample.txt").write_text("Test attachment")
+    print(req(a, "/_stop")["type"])
+    print(
+        req(
+            a,
+            "/_db export "
+            + json.dumps(
+                dict(archivePath=str(d / "archive.zip"), parentTempDirectory=str(d))
+            ),
+            "archiveExported",
+        ).keys()
+    )
+    assert not read(dll.chat_close_store(a))
+    with zipfile.ZipFile(d / "archive.zip") as z:
+        print([(i.filename, i.file_size) for i in z.infolist()])
+    send(peer, ref, "After move")
+    return peer, ref
+
+
+def upload(d):
+    a = new(d, "Uploader", secrets.token_hex(20))
+    time.sleep(2)
+    shutil.copyfile(d / "archive.zip", d / "Uploader" / "files" / "export.zip")
+    req(a, "/_upload 1 export.zip", "sndStandaloneFileCreated")
+    link = wait(a, "sndStandaloneFileComplete")["rcvURIs"][0]
+
+    data = dict(networkConfig=dict(hostMode="public", requiredHostMode=True))
+    return a, link + "&data=" + urllib.parse.quote_plus(
+        json.dumps(data, separators=(",", ":"))
+    )
+
+
+def test(root):
+    with tempfile.TemporaryDirectory(prefix="lab-", dir=root) as raw:
+        d = pathlib.Path(raw)
+        key = secrets.token_hex(24)
+        peer, ref = example(d, key)
+
+        def digests():
+            return [
+                hashlib.sha256(p.read_bytes()).hexdigest()
+                for p in sorted(d.glob("Original_*.db"))
+            ]
+
+        original = digests()
+        lab = d / "receiver"
+        lab.mkdir()
+        exe = lab / "test.exe"
+        shutil.copyfile(root / "fixture" / "test.exe", exe)
+        shutil.copytree(root / "fixture" / "core", lab / "core")
+        data = lab / "Disposable"
+        dest = data / "Migrated"
+
+        def run(phase, creds, *flags):
+            p = subprocess.run(
+                [str(exe), *flags],
+                cwd=lab,
+                input=creds.encode(),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                timeout=165,
+            )
+            print(phase, "result", p.returncode, flush=True)
+
+            if p.returncode:
+                raise RuntimeError(phase + " failed")
+            assert not list(data.glob("Move-*"))
+            assert original == digests()
+
+        a, link = upload(d)
+        try:
+            run("cancel", link + "\n" + key + "\n", "--cancel", "--narrow", "--light")
+            assert not dest.exists()
+            run("commit", link + "\n" + key + "\n")
+            assert (
+                dest / "simplex_v1_files" / "sample.txt"
+            ).read_text() == "Test attachment"
+            wait_for(peer, ref, "Vena reply")
+            print("Two-way direct exchange verified")
+            run("restart", key + "\n", "--resume")
+            print("PASS")
+        finally:
+            stop(a)
+            stop(peer)
+
+
+with tempfile.TemporaryDirectory(prefix="VenaXFTP-") as workspace:
+    root = pathlib.Path(workspace)
+    build(root)
+    test(root)

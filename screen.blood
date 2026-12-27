@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+priv fn header(t:Paint,s:State,r:Room,x:i32,b:i32) needs { Win } {
+    let a=x+21
+    if x==0 {button(t,9,12,15,13,false);a=52}
+    let full=b-x>=610
+    let search=b-(if full {194} else {45})
+    let tools=search-(if r.server==3 {40} else {79})
+    if r.kind==3 {Win.pic(r.person,a-3,14,28,28,14)}
+    else {icon(if t.pen==100 {300+room_symbol(r)} else {200+room_symbol(r)},a,17,23)}
+    a+=33
+    label(a,14,tools-a-8,119,t.ink,r.name)
+    a+=measure(119,r.name)+19
+    if tools-a>170 {
+        let info=if s.burst {"Stop simulation"} else if r.kind==3 {"Direct message"} else if s.room==0 {
+            if tools-a>=260 {"Photography, walks & everyday life"} else {"Photography & walks"}
+        } else {community(r.server)}
+        Win.rect(a,18,1,20,0,t.line)
+        label(a+18,18,tools-a-26,14,if s.burst {t.accent} else {t.soft},info)
+        if s.burst {Win.hit(a,4,tools-a,46,22)}
+    }
+    button(t,tools,12,9,16,s.sheet==9)
+    if r.server!=3 {button(t,tools+36,12,7,3,roster(Win.width(),s))}
+    if full {
+        Win.rect(search,12,174,32,7,if Win.hover()==5 {t.field} else {t.rail})
+        label(search+12,18,112,14,t.soft,"Search")
+        icon(if t.pen==100 {304} else {204},search+145,19,18)
+        Win.hit(search,12,174,32,5)
+    } else {button(t,search,12,5,4,false)}
+    Win.rect(x,55,b-x,1,0,t.line)
+}
+priv fn compose(t:Paint,r:Room,x:i32,b:i32,h:i32,active:bool) needs { Win } {
+    let y=h-74
+    let a=x+19
+    let w=b-x-38
+    if !can_post(r) {
+        Win.rect(a,y,w,54,11,t.hover)
+        if r.kind==2 {
+            mid(a,y+16,w,115,t.accent,"Accept demo invitation")
+            Win.hit(a,y,w,54,18)
+        } else {mid(a,y+16,w,115,t.soft,"Only moderators can post here")}
+        return
+    }
+    if !r.reply.is_empty() {
+        Win.rect(a,y-36,w,54,11,t.nav)
+        icon(315,a+15,y-25,16)
+        label(a+43,y-27,w-93,14,t.body,r.reply)
+        button(t,b-59,y-33,17,14,false)
+    }
+    Win.rect(a,y,w,55,12,t.field)
+    button(t,a+10,y+11,19,7,false)
+    let name=r.name
+    let cue=if r.kind==3 {"Message $name"} else {"Message #$name"}
+    if r.draft.is_empty() {label(a+53,y+15,w-150,16,t.soft,cue)}
+    else if !active {label(a+53,y+15,w-150,16,t.body,r.draft)}
+    if active {
+        Win.cue(std.bytes.of_str(cue),t.soft)
+        Win.field(a+53,y+15,w-150,t.field,t.ink,1)
+    }
+    button(t,b-104,y+11,14,8,false)
+    let ready= !r.draft.is_empty()
+    Win.rect(b-65,y+10,35,35,10,if ready || Win.hover()==3 {0xd94430} else {t.select})
+    icon(if ready || Win.hover()==3 {109} else {t.pen+9},b-57,y+18,19)
+    Win.hit(b-65,y+10,35,35,3)
+}
+pub fn frame(s:State) needs { Win } {
+    let t=palette(s.light)
+    let w=Win.width()
+    let h=Win.height()
+    let x=left(w)
+    let b=right(w,s)
+    Win.begin(t.bg)
+    if x>0 {sidebar(t,s,h)}
+    if roster(w,s) {people(t,b,h)}
+    if s.rooms[s.room].kind==2 {
+        mid(x,h/2-45,b-x,122,t.ink,"Join #print-swap?")
+        mid(x,h/2-4,b-x,15,t.soft,"Trade prints with fellow photographers.")
+    } else {timeline(t,s,s.rooms[s.room],x,b,h)}
+    header(t,s,s.rooms[s.room],x,b)
+    let drawer=s.browse && x==0
+    let active=s.sheet==0 && !drawer
+    if (!active || !can_post(s.rooms[s.room])) && !searching(s.sheet) {Win.field(0,0,0,0,0,0)}
+    compose(t,s.rooms[s.room],x,b,h,active)
+    if drawer {
+        Win.hit(0,0,w,h,2)
+        Win.hit(0,0,310,h,99)
+        sidebar(t,s,h)
+    }
+    if s.sheet!=0 {panel(t,s,w,h)}
+    else {hint(t,s,w,h)}
+    Win.end()
+}
+priv fn hint(t:Paint,s:State,w:i32,h:i32) needs { Win } {
+    let id=Win.hover()
+    let rail=id>=100 && id<=103
+    let name=if rail {community(id-100)} else if id>=100000 && id<200000 {"Reply"} else if id>=200000 && id<300000 {"Save or unsave"} else {
+        match id {
+            3=>"Send locally",5=>"Search   Ctrl F",6=>"Jump to   Ctrl K",7=>"Members   Ctrl U",
+            8=>if s.light {"Dark mode"} else {"Light mode"},9=>"Saved messages",10=>"Shortcuts   F1",
+            14=>"Add emoji",15=>"Rooms",17=>"Cancel reply",19=>"Add a sample photo",_=>""
+        }
+    }
+    if name.is_empty() {return}
+    let len=measure(113,name)+24
+    let x=if rail {77} else {smaller(w-len-6,larger(6,Win.x()-len/2))}
+    let y=if rail {larger(6,Win.y()-15)} else if Win.y()<55 {57} else {smaller(h-122,Win.y()-48)}
+    Win.rect(x-1,y-1,len+2,33,7,t.line)
+    Win.rect(x,y,len,31,7,t.rail)
+    mid(x,y+6,len,113,t.ink,name)
+}

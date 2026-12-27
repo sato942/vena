@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+pub fn main() -> u8 {
+    provide { Win } {
+        if Win.open()==0 {return 1}
+        let flags=Win.mode()
+        let s=new_state(flags%2==1 || flags/4%2==1)
+        s.light=flags/2%2==1
+        frame(s)
+        if flags>=32 {
+            let result=verify(mut s)
+            let _=Win.close()
+            return result
+        }
+        let id=Win.next()
+        while id!=0 {
+            dispatch(mut s,id)
+            frame(s)
+            id=Win.next()
+        }
+        let status=Win.close().to_u8()
+        if flags%2==1 {
+            if s.generated!=200 {return 70}
+            let n:u64=0
+            for i in 0..s.rooms.len() {
+                if s.rooms[i].draft.len()!=2 {return 71}
+                n+=s.rooms[i].posts.len()
+            }
+            if n!=100200 {return 72}
+        }
+        status
+    }
+}
