@@ -2,6 +2,10 @@
 namespace vena
 
 pub struct Hosted {
+    version:str=""
+    update:bool=false
+    rollback:bool=false
+    staged:bool=false
     backup:str=""
     name:str=""
     status:str=""
@@ -9,6 +13,10 @@ pub struct Hosted {
     quota:str=""
 }
 pub struct Hosting {
+    current:str=""
+    target:str=""
+    compatible:bool=false
+    staged:bool=false
     recipient:str=""
     login:str=""
     disk:str=""
@@ -46,7 +54,7 @@ priv fn host_send(mut d:Desk,op:i32) needs { Win,Chat } {
     if command(mut d,op,login,body,kind) {
         d.hosting.busy=op
         d.hosting.note=""
-        if (op>=71 && op<=75) || op==78 {d.hosting.op=op}
+        if (op>=71 && op<=75) || op==78 || op==112 || op==113 {d.hosting.op=op}
     } else {d.hosting.note="Busy. Try again."}
 }
 pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
@@ -71,7 +79,8 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
             Chat.row(i.to_i32())
             let key=read(mut d.buffer,0)
             let row=Hosted {name:read(mut d.buffer,1),status:read(mut d.buffer,2),port:read(mut d.buffer,3),
-                quota:read(mut d.buffer,4),backup:read(mut d.buffer,5)}
+                quota:read(mut d.buffer,4),backup:read(mut d.buffer,5),version:read(mut d.buffer,6),
+                update:Chat.number(0)==1,rollback:Chat.number(1)==1,staged:Chat.number(2)==1}
             if key=="smp" {d.hosting.smp=move row}
             else if key=="xftp" {d.hosting.xftp=move row}
             else {d.hosting.guard=move row}
@@ -81,6 +90,7 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
             let latest=hosted_item(d.hosting)
             d.hosting.note=if latest.backup.is_empty() {"Check backups on the host."} else {"Backup saved on host. Service stays stopped."}
         }
+        if op==76 && (d.hosting.op==112 || d.hosting.op==113) {popup(mut d,72)}
     } else if op==77 {
         d.hosting.note=if Chat.copy_server()==1 {"Address copied. Keep it private."} else {"Could not copy. Keep Vena in focus."}
         d.box=72
@@ -89,6 +99,10 @@ pub fn hosting_update(mut d:Desk) needs { Win,Chat } {
         d.hosting.domain=read(mut d.buffer,3)
         d.hosting.ipv4=read(mut d.buffer,4)
         d.hosting.recipient=read(mut d.buffer,6)
+        d.hosting.current=read(mut d.buffer,7)
+        d.hosting.target=read(mut d.buffer,8)
+        d.hosting.compatible=Chat.number(3)==1
+        d.hosting.staged=Chat.number(4)==1
         d.hosting.port=Chat.number(1)
         d.hosting.quota=Chat.number(2)
         popup(mut d,74)
@@ -128,7 +142,12 @@ pub fn hosting_input(mut d:Desk,id:i32) needs { Win,Chat } {
         if id==909 {host_send(mut d,74)}
         if id==910 {host_send(mut d,75)}
         if id==911 {popup(mut d,75)}
-        if id==915 && hosted_item(d.hosting).status=="Stopped" {host_send(mut d,78)}
+        let row=hosted_item(d.hosting)
+        if row.status=="Stopped" {
+            if id==915 && !row.staged {host_send(mut d,78)}
+            if id==916 && row.update {host_send(mut d,112)}
+            if id==917 && row.rollback {host_send(mut d,113)}
+        }
     } else if k==73 {
         if id==906 || id==3 {host_send(mut d,71)}
         if id==912 {
@@ -139,7 +158,8 @@ pub fn hosting_input(mut d:Desk,id:i32) needs { Win,Chat } {
     else if k==75 && id==914 {host_send(mut d,77)}
 }
 priv fn status_label(row:Hosted) -> str {
-    if row.status.is_empty() {"Set up"} else {row.status.clone()}
+    if row.status.is_empty() {return "Set up"}
+    if row.staged {"Prepared"} else {row.status.clone()}
 }
 priv fn server_actions(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     let row=hosted_item(s)
@@ -152,28 +172,57 @@ priv fn server_actions(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     let state=row.status.clone()
     let quota=row.quota.clone()
     let detail=if s.kind=="xftp" {"Port $port · $quota GB limit"} else {"Port $port"}
-    label(x,y+1,len,116,t.ink,row.name)
-    label(x,y+28,len,14,t.soft,"$state · $detail")
+    label(x,y-25,len,116,t.ink,row.name)
+    label(x,y+1,len,14,t.soft,"$state · $detail")
+    label(x,y+25,len,14,t.soft,row.version)
+    if !s.note.is_empty() {label(x,y+51,len,213,t.accent,s.note)}
+    let half=(len-10)/2
     if state=="Stopped" {
         let date=row.backup
-        label(x,y+72,len,14,t.soft,if date.is_empty() {"No backup on this host"} else {"Backup · $date"})
-        action(t,x,y+104,len,915,"Back up on host",false)
+        if row.staged {
+            if s.note.is_empty() {label(x,y+68,len,214,t.body,"Update prepared. Choose Start to bring it online.")}
+        } else {
+            if s.note.is_empty() {label(x,y+67,len,14,t.soft,if date.is_empty() {"No backup on this host"} else {"Backup · $date"})}
+            action(t,x,y+104,len,915,"Back up on host",false)
+        }
+        if row.update && row.rollback {
+            action(t,x,y+157,half,916,"Update",false)
+            action(t,x+half+10,y+157,len-half-10,917,"Roll back",false)
+        } else if row.update {action(t,x,y+157,len,916,"Update",false)}
+        else if row.rollback {action(t,x,y+157,len,917,"Roll back",false)}
         action(t,x,y+219,len,908,"Start",true)
         return
     }
     if state=="Incomplete" {action(t,x,y+219,len,910,"Review retry",true);return}
     if s.kind=="guard" {
-        label(x,y+64,len,214,t.body,"Open the inbox on the server to check its profile and moderation mode.")
+        if s.note.is_empty() {label(x,y+64,len,214,t.body,"Open the inbox on the server to check its profile and moderation mode.")}
     } else {
         let help=if s.kind=="smp" {"Message delivery untested."} else {"File transfer untested."}
-        label(x,y+63,len,214,t.soft,help)
+        if s.note.is_empty() {label(x,y+63,len,214,t.soft,help)}
         if state=="Listening" {action(t,x,y+109,len,911,"Copy private address",true)}
     }
-    let half=(len-10)/2
+    if row.update {label(x,y+167,len,14,t.accent,"Update available · Stop to review")}
+    else if row.rollback {label(x,y+167,len,14,t.soft,"Stop to review rollback")}
     action(t,x,y+219,half,909,"Restart",false)
     action(t,x+half+10,y+219,len-half-10,907,"Stop",false)
 }
 priv fn review_host(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
+    if s.op==112 || s.op==113 {
+        let name=hosted_name(s.kind)
+        let verb=if s.op==112 {"Update"} else {"Roll back"}
+        let current=s.current.clone()
+        let target=s.target.clone()
+        label(x,y,len,116,t.ink,"$verb $name")
+        label(x,y+31,len,14,t.soft,"From · $current")
+        label(x,y+54,len,114,t.ink,"To · $target")
+        let change=if s.op==113 {"Select the previous container. Your data stays as it is. The service stays stopped."}
+            else {"Prepare a stopped replacement. Back up first. Start it separately."}
+        label(x,y+87,len,214,t.body,change)
+        if s.op==112 && !s.compatible {label(x,y+152,len,214,t.accent,"Rollback unavailable after you start this version.")}
+        action(t,x,y+219,82,69,"Cancel",false)
+        action(t,x+92,y+219,len-92,913,if s.op==112 {"Prepare update"} else {"Roll back"},true)
+        return
+    }
     if s.op==78 {
         let name=hosted_name(s.kind)
         label(x,y,len,116,t.ink,"Back up $name")
@@ -187,7 +236,8 @@ priv fn review_host(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     let verb=match s.op {72=>"Stop",73=>"Start",74=>"Restart",75=>"Retry",_=>"Install"}
     let name=hosted_name(s.kind)
     let port=s.port
-    let changes=if s.op==72 {"This service will go offline. Its data stays on the host."}
+    let changes=if s.op==73 && s.staged && !s.compatible {"Start with the current data. You won’t be able to roll back afterward."}
+        else if s.op==72 {"This service will go offline. Its data stays on the host."}
         else if s.op==73 {"Bring this service online with its existing data."}
         else if s.op==74 {"This service will briefly go offline."}
         else {"Create a separate container and storage on this host."}
@@ -197,7 +247,8 @@ priv fn review_host(t:Paint,s:Hosting,x:i32,y:i32,len:i32) needs { Win } {
     label(x,y+1,len,116,t.ink,s.domain)
     label(x,y+30,len,114,t.accent,expose)
     if !ip.is_empty() && ip!="127.0.0.1" {label(x,y+54,len,14,t.soft,"DNS · $ip")}
-    label(x,y+86,len,214,t.body,changes)
+    if s.op==73 && !s.target.is_empty() {label(x,y+54,len,14,t.soft,s.target)}
+    label(x,y+86,len,214,if s.op==73 && s.staged && !s.compatible {t.accent} else {t.body},changes)
     if s.kind=="guard" {
         label(x,y+149,len,214,t.soft,"Guard starts in Preview. Live actions, alerts and replies reset.")
     } else if quota>0 {label(x,y+149,len,14,t.soft,"File limit · $quota GB")}
@@ -268,5 +319,7 @@ pub fn hosting_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         label(x,y+151,len,215,t.body,"The address includes the server password. Only share it with people you trust. Clear your clipboard after use.")
         action(t,x,y+273,len,914,"Copy address",true)
     }
-    if !s.note.is_empty() && k!=74 && k!=75 {label(x,y+287,len,213,t.accent,s.note)}
+    if !s.note.is_empty() && k!=74 && k!=75 && (k!=72 || hosted_item(s).status.is_empty()) {
+        label(x,y+287,len,213,t.accent,s.note)
+    }
 }

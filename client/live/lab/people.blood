@@ -841,6 +841,31 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,905)
     frame(mut d)
     let _=Lab.step(171)
+    if !d.hosting.guard.update || Win.click(916,0)!=916 {return 245}
+    dispatch(mut d,916)
+    wait_update(mut d)
+    if d.box!=74 || d.hosting.op!=112 || d.hosting.target!="Source 3914abcde222" {return 246}
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.hosting.busy!=0 || d.box!=74 {return 247}
+    let _=Lab.step(219)
+    dispatch(mut d,913)
+    wait_update(mut d)
+    if d.box!=72 || !d.hosting.guard.staged || !d.hosting.guard.rollback {return 248}
+    if Win.click(915,0)==915 || Win.click(917,0)!=917 {return 249}
+    let _=Lab.step(220)
+    dispatch(mut d,908)
+    wait_update(mut d)
+    if d.box!=74 || !d.hosting.staged || d.hosting.compatible {return 250}
+    let _=Lab.step(221)
+    dispatch(mut d,69)
+    dispatch(mut d,917)
+    wait_update(mut d)
+    if d.box!=74 || d.hosting.op!=113 || d.hosting.target!="Source 12459911aaaa" {return 251}
+    let _=Lab.step(222)
+    dispatch(mut d,913)
+    wait_update(mut d)
+    if d.box!=72 || d.hosting.guard.staged || d.hosting.guard.version!="Source 12459911aaaa" {return 252}
     dispatch(mut d,69)
     dispatch(mut d,69)
     if d.box!=40 {return 96}

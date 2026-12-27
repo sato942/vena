@@ -33,6 +33,11 @@ VOLUMES = {
 }
 INI = {"smp": "smp-server.ini", "xftp": "file-server.ini"}
 LABEL = "org.vena.service"
+RELEASE = "org.vena.release"
+LAYOUT = "org.vena.storage"
+# Change a storage label before shipping a release that cannot safely read
+# data written by its predecessor in both directions.
+FORMATS = {"guard": "guard-v1", "smp": "smp-7.2.1", "xftp": "xftp-7.2.1"}
 GIB = 1024**3
 
 
@@ -102,9 +107,20 @@ class Service:
     name: str
     quota: int
     project: str
+    # The original project always owns the volumes. Each replacement gets
+    # its own Compose project and remains stopped until a separate Start.
+    deployment: str = ""
+    container: str = ""
+    previous: str = ""
+    previous_id: str = ""
 
     def __post_init__(self):
         require(self.kind in PORTS and re.fullmatch("vena_[a-f0-9]{20}", self.project))
+        for name in (self.deployment, self.previous):
+            require(name == "" or re.fullmatch("vena_[a-f0-9]{20}", name))
+        for value in (self.container, self.previous_id):
+            require(value == "" or re.fullmatch("[a-f0-9]{64}", value))
+        require(bool(self.previous) == bool(self.previous_id) and self.previous != self.instance)
         require(self.name == domain_name(self.name))
         require(self.kind != "guard" or self.name == "127.0.0.1")
         require(type(self.quota) is int and (1 <= self.quota <= 4096 if self.kind == "xftp"
@@ -115,14 +131,27 @@ class Service:
         return "127.0.0.1" if self.name == "127.0.0.1" else "0.0.0.0"
 
     @property
+    def instance(self):
+        return self.deployment or self.project
+
+    @property
     def label(self):
-        return self.project + "-" + self.kind
+        return self.instance + "-" + self.kind
+
+    def alternate(self):
+        require(self.previous and self.container, "No previous version is available.")
+        return dataclasses.replace(self, deployment=self.previous, container=self.previous_id,
+                                   previous=self.instance, previous_id=self.container)
+
+    def storage(self):
+        # Recovery takes place on a different host with new container IDs.
+        return {"kind": self.kind, "name": self.name, "quota": self.quota, "project": self.project}
 
     def spec(self):
         kind = self.kind
         volumes = VOLUMES[kind]
         entry = {
-            "container_name": self.label, "labels": {LABEL: self.label},
+            "container_name": self.label, "labels": {LABEL: self.label, LAYOUT: FORMATS[kind]},
             "restart": "unless-stopped", "stop_grace_period": "60s",
             "ports": [f"{self.bind}:{BIND[kind]}:{PORTS[kind]}"],
             "volumes": [f"{v}:{target}" for v, target in volumes.items()],
@@ -145,17 +174,24 @@ class Service:
                     'exec /usr/local/bin/entrypoint')
             entry.update(image=IMAGES[kind], environment=env,
                          entrypoint=["/bin/sh", "-ec", init])
-        return {"services": {kind: entry},
-                "volumes": {v: {"labels": {LABEL: self.label}} for v in volumes}}
+        definitions = {v: {"labels": {LABEL: self.label}} for v in volumes}
+        if self.instance != self.project:
+            definitions = {v: {"external": True, "name": self.project + "_" + v} for v in volumes}
+            entry["volumes"] = [dict(type="volume", source=v, target=dest, volume={"nocopy": True})
+                                for v, dest in volumes.items()]
+            entry["restart"] = "no"
+        return {"services": {kind: entry}, "volumes": definitions}
 
     def compose(self, *args, timeout=90, reviewed=None):
         spec = self.spec()
+        if reviewed:
+            spec["services"][self.kind]["labels"][RELEASE] = reviewed
         with contextlib.ExitStack() as stack:
             if self.kind == "guard" and "--build" in args:
                 clean = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="vena-source-")))
                 require(build_hash(clean) == reviewed, "Guard source changed. Review again.")
                 spec["services"]["guard"]["build"]["context"] = str(clean)
-            return docker("compose", "--env-file", "/dev/null", "--project-name", self.project,
+            return docker("compose", "--env-file", "/dev/null", "--project-name", self.instance,
                           "--project-directory", str(SOURCE), "--file", "-", *args,
                           spec=spec, timeout=timeout, error="Compose failed. Refresh this service.")
 
@@ -163,11 +199,13 @@ class Service:
         found = docker("ps", "-a", "--no-trunc", "--filter", "name=^/" + self.label + "$",
                        "--format", "{{.ID}}")
         if not found:
+            require(not self.container, "Selected container missing. Check the host.")
             return None
         require(re.fullmatch("[0-9a-f]{64}", found), "Check the container name.")
+        require(not self.container or self.container == found, "Container changed. Check the host.")
         row = json.loads(docker("inspect", "--type", "container", found))[0]
         labels = row["Config"]["Labels"]
-        require(labels.get(LABEL) == self.label and labels.get("com.docker.compose.project") == self.project
+        require(labels.get(LABEL) == self.label and labels.get("com.docker.compose.project") == self.instance
                 and labels.get("com.docker.compose.service") == self.kind, "Unrecognized container.")
         mounts = {m.get("Name"): m["Destination"] for m in row["Mounts"] if m["Type"] == "volume"}
         require(mounts == {self.project + "_" + v: dest for v, dest in VOLUMES[self.kind].items()},
@@ -218,16 +256,25 @@ def load(kind):
     return service
 
 
-def save(service):
+def save(service, replacing=None):
     dest = HOME / (service.kind + ".json")
     with tempfile.NamedTemporaryFile(dir=HOME, delete=False) as file:
         file.write(json.dumps(dataclasses.asdict(service)).encode())
         file.flush()
         os.fsync(file.fileno())
     try:
-        os.link(file.name, dest)
+        if replacing:
+            require(load(service.kind) == replacing, "Service changed. Review again.")
+            os.replace(file.name, dest)
+        else:
+            os.link(file.name, dest)
+        directory = os.open(HOME, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
     finally:
-        os.unlink(file.name)
+        Path(file.name).unlink(missing_ok=True)
 
 
 @contextlib.contextmanager
@@ -259,8 +306,23 @@ def overview():
     for kind in PORTS:
         s = load(kind)
         if s:
+            row = s.inspect()
             entry = {"id": kind, "name": s.name, "quota": s.quota, "port": BIND[kind],
-                     "state": s.status(s.inspect())}
+                     "state": s.status(row)}
+            if row:
+                entry["version"] = version(kind, installed(row))
+                entry["staged"] = bool(s.previous and row["State"]["Status"] == "created")
+                if s.previous:
+                    try:
+                        old = s.alternate().inspect()
+                        entry["rollback"] = can_return(row, old)
+                    except Check:
+                        entry["rollback"] = False
+                if not entry["staged"]:
+                    try:
+                        entry["update"] = installed(row) != desired(kind)
+                    except (Check, OSError):
+                        entry["update"] = False
             latest = last_backup(kind)
             if latest:
                 entry["backup"] = latest
@@ -312,11 +374,116 @@ def check_stopped(service, spec):
     require(row and row["Id"] == spec["container"] and row["State"]["Status"] == "exited"
             and row["State"]["StartedAt"] == spec["started"]
             and row["State"]["FinishedAt"] == spec["finished"], "Service changed. Review again.")
+    idle_storage(service, row)
+
+
+def idle_storage(service, row):
+    require(row["State"]["Status"] in ("created", "exited"), "Stop this service first.")
     for volume, target in VOLUMES[service.kind].items():
         require(not any(m["Destination"].startswith(target + "/") for m in row["Mounts"]),
                 "Unexpected nested storage.")
         require(not docker("ps", "--filter", "volume=" + service.project + "_" + volume, "-q"),
                 "Stop other users of this storage.")
+
+
+def desired(kind):
+    return IMAGES[kind] if kind in IMAGES else build_hash()
+
+
+def installed(row):
+    config = row["Config"]
+    return config["Labels"].get(RELEASE, config["Image"])
+
+
+def version(kind, release):
+    if kind == "guard":
+        return "Source " + release[:12] if re.fullmatch("[0-9a-f]{64}", release) else "Earlier build"
+    match = re.fullmatch(r"simplexchat/[a-z-]+:v([0-9.]{1,18})@sha256:([0-9a-f]{64})", release)
+    return "v" + match[1] + " / " + match[2][:12] if match else "Earlier build"
+
+
+def can_return(row, old):
+    if (old["State"]["Status"] not in ("created", "exited")
+            or old["HostConfig"]["RestartPolicy"]["Name"] != "no"):
+        return False
+    # Before activation the candidate has never written to the volumes.
+    if row["State"]["Status"] == "created" and row["State"]["StartedAt"].startswith("0001-"):
+        return True
+    layout = row["Config"]["Labels"].get(LAYOUT)
+    return bool(layout and layout == old["Config"]["Labels"].get(LAYOUT))
+
+
+def check_volumes(service):
+    for key in VOLUMES[service.kind]:
+        name = service.project + "_" + key
+        volume = json.loads(docker("volume", "inspect", name))[0]
+        labels = volume.get("Labels") or {}
+        require(volume["Name"] == name and labels.get(LABEL) == service.project + "-" + service.kind
+                and labels.get("com.docker.compose.project") == service.project
+                and labels.get("com.docker.compose.volume") == key, "Check the storage owner.")
+
+
+def maintenance_plan(service, row, spec, space):
+    kind = service.kind
+    check_volumes(service)
+    idle_storage(service, row)
+    spec.update(current=version(kind, installed(row)), source=row["Image"],
+                finished=row["State"]["FinishedAt"], deployment=service.instance,
+                backup=last_backup(kind), previous=service.previous_id)
+    if spec["action"] == "update":
+        require(row["State"]["Status"] == "exited", "Start or roll back the prepared version first.")
+        require(space["free"] >= (3 if kind == "guard" else 2), "Free more space for the new version.")
+        image = desired(kind)
+        require(installed(row) != image, "This build is already installed.")
+        spec.update(image=image, layout=FORMATS[kind],
+                    compatible=row["Config"]["Labels"].get(LAYOUT) == FORMATS[kind])
+    else:
+        old = service.alternate().inspect()
+        require(can_return(row, old), "Storage changed. Review recovery options on the host.")
+        spec.update(image=installed(old), oldImage=old["Image"], oldState=old["State"]["Status"],
+                    oldStarted=old["State"]["StartedAt"], oldFinished=old["State"]["FinishedAt"])
+    spec.update(target=version(kind, spec["image"]))
+
+
+def switch_version(service, spec):
+    kind = service.kind
+    candidate = service.alternate() if spec["action"] == "rollback" else None
+    if candidate is None:
+        candidate = dataclasses.replace(service, deployment="vena_" + secrets.token_hex(10),
+                                        container="", previous=service.instance, previous_id=spec["container"])
+        require(candidate.instance != service.project and candidate.inspect() is None)
+        args = ["up", "--no-start", "--no-recreate"]
+        if kind == "guard":
+            args.append("--build")
+        candidate.compose(*args, timeout=430, reviewed=spec["image"])
+        row = candidate.inspect()
+        require(row and row["State"]["Status"] == "created" and installed(row) == spec["image"]
+                and row["Config"]["Labels"].get(LAYOUT) == spec["layout"], "Check the prepared version.")
+        candidate = dataclasses.replace(candidate, container=row["Id"])
+    # A build may take minutes. Check the full reviewed state again before
+    # parking the old container. No automatic restart or volume replacement.
+    current = service.inspect()
+    require(current and current["Id"] == spec["container"] and current["Image"] == spec["source"]
+            and current["State"]["Status"] == spec["status"]
+            and current["State"]["StartedAt"] == spec["started"]
+            and current["State"]["FinishedAt"] == spec["finished"], "Service changed. Review again.")
+    check_volumes(service)
+    idle_storage(service, current)
+    row = candidate.inspect()
+    require(row and row["HostConfig"]["RestartPolicy"]["Name"] == "no", "Check restart settings.")
+    if spec["action"] == "rollback":
+        require(can_return(current, row) and row["Image"] == spec["oldImage"]
+                and row["State"]["Status"] == spec["oldState"]
+                and row["State"]["StartedAt"] == spec["oldStarted"]
+                and row["State"]["FinishedAt"] == spec["oldFinished"], "Rollback changed. Review again.")
+    else:
+        require(row["State"]["Status"] == "created", "Prepared version changed.")
+    docker("update", "--restart=no", spec["container"])
+    parked = service.inspect()
+    require(parked and parked["Id"] == spec["container"] and parked["HostConfig"]["RestartPolicy"]["Name"] == "no"
+            and parked["State"]["Status"] == spec["status"], "Check the previous version.")
+    idle_storage(candidate, row)
+    save(candidate, replacing=service)
 
 
 def plan(request):
@@ -330,16 +497,30 @@ def plan(request):
         service = Service(kind, request.get("name", "127.0.0.1"), request.get("quota", 0),
                           "vena_" + "0"*20)
     else:
-        require(service and action in ("start", "restart", "stop", "retry", "backup"))
+        require(service and action in ("start", "restart", "stop", "retry", "backup", "update", "rollback"))
         row = service.inspect()
         if action == "retry":
-            require(row is None, "Refresh Hosting.")
+            require(row is None and not service.deployment, "Refresh Hosting.")
         else:
             require(row is not None, "Refresh Hosting.")
-            require((action in ("start", "backup")) == (service.status(row) == "Stopped"), "Refresh Hosting.")
+            stopped = action in ("start", "backup", "update", "rollback")
+            require(stopped == (service.status(row) == "Stopped"), "Refresh Hosting.")
             spec.update(container=row["Id"], started=row["State"]["StartedAt"],
                         status=row["State"]["Status"])
-            if action == "backup":
+            if action in ("update", "rollback"):
+                maintenance_plan(service, row, spec, space)
+            elif action == "start":
+                idle_storage(service, row)
+                if service.previous:
+                    check_volumes(service)
+                    old = service.alternate().inspect()
+                    require(old["HostConfig"]["RestartPolicy"]["Name"] == "no"
+                            and old["State"]["Status"] in ("created", "exited"), "Check the previous version.")
+                    spec.update(deployment=service.instance, previous=old["Id"],
+                                target=version(kind, installed(row)), staged=spec["status"] == "created",
+                                compatible=bool(row["Config"]["Labels"].get(LAYOUT)
+                                                and row["Config"]["Labels"][LAYOUT] == old["Config"]["Labels"].get(LAYOUT)))
+            elif action == "backup":
                 require(spec["status"] == "exited", "Run this service before backing it up.")
                 spec["finished"] = row["State"]["FinishedAt"]
                 spec["previous"] = last_backup(kind)
@@ -352,7 +533,7 @@ def plan(request):
     if action in ("install", "retry"):
         require(service.quota + (3 if kind == "guard" else 2) <= space["free"],
                 "Free more disk space or lower the quota.")
-        spec.update(ipv4=resolve(service.name), image=IMAGES[kind] if kind in IMAGES else build_hash())
+        spec.update(ipv4=resolve(service.name), image=desired(kind))
         check_port(service)
         service.compose("config", "--quiet")
     spec.update(name=service.name, quota=service.quota)
@@ -405,9 +586,11 @@ def dispatch(request):
             if kind == "guard":
                 args.append("--build")
             s.compose(*args, timeout=480, reviewed=spec["image"])
+        elif action in ("update", "rollback"):
+            switch_version(s, spec)
         elif action == "backup":
             try:
-                backup_tools()["create"](HOME, dataclasses.asdict(s), VOLUMES[kind], spec["container"],
+                backup_tools()["create"](HOME, s.storage(), VOLUMES[kind], spec["container"],
                                           spec["recipient"], lambda: check_stopped(s, spec))
             except Check:
                 raise
@@ -415,6 +598,9 @@ def dispatch(request):
                 raise Check("Backup failed. Check key, disk space and stopped service.") from None
         else:
             docker(action, spec["container"], timeout=90, error="Check the service and refresh.")
+            if action == "start" and s.previous:
+                require(s.inspect()["State"]["Status"] == "running", "Check the selected service.")
+                docker("update", "--restart=unless-stopped", spec["container"])
         return overview()
 
 

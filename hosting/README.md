@@ -39,11 +39,22 @@ For a local test use `127.0.0.1`. It only works on the Linux host. A DNS name pu
 
 Messaging and Files use the upstream SimpleX 7.2.1 images pinned by digest in [agent.py](agent.py). They generate their own server identities and separate random passwords. Messaging uses the [manual configuration](https://github.com/simplex-chat/simplexmq/blob/stable/scripts/docker/docker-compose-smp-manual.yml) without a public website. Files uses the [XFTP container](https://github.com/simplex-chat/simplexmq/blob/stable/scripts/docker/docker-compose-xftp.yml) and the chosen upload quota. Keep their addresses private. Anyone with a copy can use the service. A copied address does not change any profile's network settings.
 
-Guard builds from [the reviewed source list](../tools/build_release.py). It starts in Preview. For separate browser administration, use a trusted shell account and a private tunnel to the loopback port. On the host read the project name in `~/.local/share/vena-host/guard.json`. Use `docker exec PROJECT-guard python app.py --pair-local` with that project name and [sign in to Guard](../docs/install.md#docker). Never publish its local port.
+Guard builds from [the reviewed source list](../tools/build_release.py). It starts in Preview. For separate browser administration, use a trusted shell account and a private tunnel to the loopback port. In `~/.local/share/vena-host/guard.json`, use `deployment` when populated and `project` otherwise. Substitute that value for `PROJECT` in `docker exec PROJECT-guard python app.py --pair-local` and [sign in to Guard](../docs/install.md#docker). Never publish its local port.
 
 Each change receives a two-minute review. Installation checks disk space, DNS and the proposed Compose configuration again before creating anything. A stop keeps the container and volumes. Restarting Guard turns off live moderation, replies and alerts. If a connection drops, refresh before retrying. The server may have finished the change.
 
-Keep `~/.local/share/vena-host/` and all volumes together. These files identify the installed projects. Do not remove volumes, delete manifests or start another copy of a bot identity. An incomplete install with existing volumes requires manual inspection. Automatic upgrades and replacement remain unavailable.
+Keep `~/.local/share/vena-host/` and all volumes together. These files identify the installed projects. Do not remove volumes, delete manifests or start another copy of a bot identity. An incomplete install with existing volumes requires manual inspection.
+
+## Update or roll back
+
+1. A trusted administrator puts a reviewed Vena checkout on the server. **Refresh** compares the installed build with the checkout's pinned relay images or Guard source files. No automatic downloads or restarts occur during this check. A different build can be older.
+2. Stop the service and [back it up](#back-up-a-stopped-service). Verify an off-host recovery copy before continuing. Choose **Update**, compare the two versions and select **Prepare update**. Both containers stay stopped. The original project still owns the data.
+3. Select **Start** to activate the selected version. Verify the private address and delivery, or check Guard's profile and Preview inbox. Re-enable live moderation, replies and alerts separately if needed.
+4. To switch back, stop the service if necessary. Choose **Roll back**, review the target, then choose **Start** separately. This selects the previously parked container. All writes to the shared data remain. Rollback cannot reverse a migration or restore deleted messages.
+
+Before first activation you can return to the original container. After activation, both containers must declare the same compatible storage format. Older installations without format labels cannot switch back after activation. When changing database formats, maintainers must change the corresponding `FORMATS` entry in [the operator](agent.py) unless both versions can safely use each other's data.
+
+Only the latest previous container appears in Hosting. Older containers or interrupted builds can remain on disk. Inspect them on the host before any cleanup. Keep the storage owner, selected container, previous container and all volumes intact. Never start a parked container manually. A failed connection during preparation calls for a refresh and a check of both containers before retrying.
 
 ## Back up a stopped service
 
@@ -69,6 +80,8 @@ The command checks the encrypted volume checksums, decrypts the files and checks
 For a recovery drill, restore each archive with `docker cp -a - CONTAINER:/restore < VOLUME.tar` into a **new, empty** volume mounted at `/restore` on a never-started, network-disabled container. Use a separate empty volume for each archive. Compare the recovered identity and files against trusted records. [The lab](lab.py) demonstrates this without activating any recovered service. A production cutover is still manual. Keep the original stopped and intact, check the age of the backup and never operate two copies of a Guard identity.
 
 ## Verification
+
+`python3 -B hosting/lab.py --updates --backups --delivery` prepared, activated and rolled back disposable containers for all three services. Guard used two different source builds. Messaging and Files used two references to the same pinned 7.2.1 image per service. This covered container replacement and identity continuity, leaving cross-version relay migrations untested. Both private addresses matched after replacement and rollback. Guard's empty Preview inbox reopened on both builds. Message delivery and byte-for-byte file transfer passed after rollback. These tests used local Docker and exercised the operator directly. The Windows SSH path to a remote operator remains unverified.
 
 `python3 -B hosting/lab.py --backups --delivery` also creates disposable GnuPG keys, tests encrypted copies of all three stopped services and imports recovered archives into fresh, isolated volumes. The Debian 13 run compared contents, owners and modes for 53 Messaging files, 49 Files service files and 3 Guard files. Every recovery container remained in the created state. Altered archives and attempts to reuse a recovery directory were refused. The original disposable services then restarted and passed delivery. This exercise used small volumes and an empty Guard inbox. Remote SSH backup, large uploads and an active cutover to restored volumes remain untested.
 

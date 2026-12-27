@@ -142,7 +142,7 @@ Creating a group or link has real effects even in Preview. Keep moderation, auto
 
 1. **Prove the chat client.** Test a personal profile against the official app and measure responsiveness with large histories. Keep the existing bot working independently.
 2. **Connect Guard.** Read-only inbox access and optional review decisions now use one group grant. Continue with room-specific rules and member management. Preserve access checks for every operation and reuse Guard's moderation logic.
-3. **Extend Hosting in Settings.** Service setup, status and lifecycle controls work in the preview. Verify actual message and file delivery, then add backup, recovery and updates.
+3. **Extend Hosting in Settings.** The [preview](../../hosting/README.md) supports setup, service controls, encrypted backups, offline recovery and manually staged updates with limited rollback. Public reachability checks, production restore, access management and outage alerts remain open.
 4. **Simplify onboarding.** Offer the standalone welcome page and guided community setup. Neither requires self-hosting.
 
 The welcome page can also be tested independently with users of the official apps. Keep the [desktop client experiment](desktop-client.md) usable without an admin service.

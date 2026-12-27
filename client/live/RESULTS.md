@@ -78,6 +78,8 @@ The lab supplies file paths in place of the Windows picker. It checks dispatch, 
 
 ## Hosting in Settings
 
+The Windows fixture reviewed a different Guard source build, ignored Enter, selected the prepared container and showed a warning about incompatible storage before Start. It cancelled Start and selected the previous build through a separate rollback review. The fixture uses synthetic responses. See the [Linux exercise](../../hosting/README.md#verification) for container behavior.
+
 The Windows fixture shows the operator login and recipient fingerprint for a stopped service. Enter performed no backup. An explicit click with a simulated successful response showed the UTC backup time and left the service stopped. The Linux operator was tested separately in the [offline recovery drill](../../hosting/README.md#recover-offline).
 
 The disposable `--people` flow uses fixture responses with networking and clipboard export disabled for Hosting. It checks invalid logins, a status response, a Files plan, cancelling back to the entered domain, ignoring Enter at confirmation and refusing a changed plan. Desktop dark and compact light layouts were inspected down to 345 × 490.

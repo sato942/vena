@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 import tempfile
 import time
+from unittest.mock import patch
 
 import agent
 import backup
@@ -96,7 +97,7 @@ def backup_round_trip(service, folder):
             pass
         else:
             raise RuntimeError("Existing recovery destination was accepted")
-        check(json.loads((destination / (kind + ".json")).read_text()) == vars(service), "Wrong manifest")
+        check(json.loads((destination / (kind + ".json")).read_text()) == service.storage(), "Wrong manifest")
         row = service.inspect()
         check(service.status(row) == "Stopped", "Service started during recovery")
         count = 0
@@ -116,7 +117,8 @@ def backup_round_trip(service, folder):
         try:
             backup.recover(snapshot, folder / "reject", keyring)
         except backup.InvalidBackup:
-            pass
+            with encrypted.open("r+b") as archive:
+                archive.truncate(encrypted.stat().st_size - 1)
         else:
             raise RuntimeError("Corrupted test file accepted")
         print(kind, count, "files restored offline and matched. Damaged copy refused.", flush=True)
@@ -201,7 +203,60 @@ def test_delivery():
         agent.docker("network", "rm", net)
 
 
-def exercise(guard=False, delivery=False, backups=False):
+def update_round_trip(s, identity, folder):
+    kind = s.kind
+    original = s.inspect()
+    action(kind, "stop")
+    targets = []
+    compose = agent.Service.compose
+
+    def track(candidate, *args, **kwargs):
+        if "up" in args and candidate.instance != s.project:
+            targets.append(candidate)
+        return compose(candidate, *args, **kwargs)
+
+    try:
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(agent.Service, "compose", track))
+            if kind == "guard":
+                clean = folder / "source"
+                agent.build_hash(clean)
+                with (clean / "project.py").open("a") as source:
+                    source.write("\n# Disposable second build\n")
+                stack.enter_context(patch.object(agent, "SOURCE", clean))
+            report = action(kind, "update")
+            candidate = agent.load(kind)
+            row = candidate.inspect()
+            summary = next(v for v in report["services"] if v["id"] == kind)
+            check(summary["staged"] and summary["rollback"] and row["State"]["Status"] == "created",
+                  "New container started early")
+            check(candidate.project == s.project and candidate.container != original["Id"]
+                  and s.inspect()["State"]["Status"] == "exited", "Original container changed")
+            if kind == "guard":
+                check(row["Image"] != original["Image"], "Guard image did not change")
+            action(kind, "rollback")
+            check(agent.load(kind).container == original["Id"], "Original was not reselected")
+            action(kind, "rollback")
+            check(agent.load(kind) == candidate, "Candidate was not reselected")
+            action(kind, "start")
+            check(ready(candidate) == (candidate.container if kind == "guard" else identity),
+                  "Replacement identity changed")
+            check(s.inspect()["State"]["Status"] == "exited", "Two active containers")
+            action(kind, "stop")
+            action(kind, "rollback")
+            action(kind, "start")
+            check(ready(agent.load(kind)) == identity and candidate.inspect()["State"]["Status"] == "exited",
+                  "Rollback failed")
+            print(kind, "staging, activation and rollback passed", flush=True)
+    finally:
+        for target in targets:
+            target.compose("down", "--timeout", "20")
+            if kind == "guard" and agent.docker("image", "ls", "-q", target.label + ":local"):
+                agent.docker("image", "rm", target.label + ":local")
+            check(target.inspect() is None, "Test replacement still exists")
+
+
+def exercise(guard=False, delivery=False, backups=False, updates=False):
     with tempfile.TemporaryDirectory(prefix="vena-lab-") as folder:
         agent.HOME = Path(folder) / "operator"
         reserved = {}
@@ -226,7 +281,13 @@ def exercise(guard=False, delivery=False, backups=False):
                 else:
                     raise RuntimeError("Port conflict missed")
                 reserved[kind].close()
-                action(kind, "install", **args)
+                # A digest-only reference and a versioned reference to the same
+                # pinned relay exercise the switch without fetching old images.
+                pinned = {}
+                if updates and kind != "guard":
+                    pinned[kind] = agent.IMAGES[kind].split(":")[0] + "@" + agent.IMAGES[kind].split("@")[1]
+                with patch.dict(agent.IMAGES, pinned):
+                    action(kind, "install", **args)
                 s = agent.load(kind)
                 services[kind] = ready(s)
                 action(kind, "stop")
@@ -239,6 +300,8 @@ def exercise(guard=False, delivery=False, backups=False):
                 for other, identity in services.items():
                     check(ready(agent.load(other)) == identity, "Service changed on restart")
                 print(kind, "independent restart passed", flush=True)
+                if updates:
+                    update_round_trip(s, services[kind], Path(folder))
             if delivery:
                 test_delivery()
         finally:
@@ -248,6 +311,7 @@ def exercise(guard=False, delivery=False, backups=False):
                 s = agent.load(kind)
                 if s:
                     check(s.bind == "127.0.0.1" and agent.HOME.parent == Path(folder), "Unknown service")
+                    s = agent.Service(**s.storage())
                     args = ["down", "--volumes", "--timeout", "20"]
                     if kind == "guard":
                         # This image carries the random per-test project name.
@@ -265,5 +329,7 @@ if __name__ == "__main__":
     parser.add_argument("--include-guard", action="store_true")
     parser.add_argument("--delivery", action="store_true")
     parser.add_argument("--backups", action="store_true")
+    parser.add_argument("--updates", action="store_true")
     args = parser.parse_args()
-    exercise(args.include_guard or args.delivery or args.backups, args.delivery, args.backups)
+    exercise(args.include_guard or args.delivery or args.backups or args.updates,
+             args.delivery, args.backups, args.updates)

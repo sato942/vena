@@ -114,3 +114,57 @@ class HostingTests(TestCase):
             agent.save(s)
         with self.assertRaises(agent.Check):
             agent.dispatch(dict(op="plan", action="install", service="smp", name="127.0.0.1"))
+
+    def test_update_is_stopped_reviewed_and_source_bound(self):
+        self.home.mkdir()
+        service = agent.Service("guard", "127.0.0.1", 0, "vena_" + "e"*20)
+        (self.home / "guard.json").write_text(json.dumps(service.storage()))
+        self.assertEqual(agent.load("guard"), service)
+        job = dict(op="plan", service="guard", action="update")
+        state = dict(Status="running", StartedAt="s", FinishedAt="f")
+        row = dict(Id="a"*64, Image="sha256:old", State=state, Mounts=[],
+                   Config=dict(Labels={}, Image="old:local"))
+        with patch.object(agent.Service, "inspect", return_value=row), patch.object(
+                agent, "check_volumes"), patch.object(agent, "build_hash", return_value="b"*64) as source:
+            with self.assertRaises(agent.Check):
+                agent.dispatch(job)
+            state["Status"] = "exited"
+            with patch.object(agent, "docker", return_value="another"):
+                with self.assertRaisesRegex(agent.Check, "other users"):
+                    agent.dispatch(job)
+            for extra in (dict(image="other"), dict(project=service.project), dict(layout="v2")):
+                with self.assertRaises(agent.Check):
+                    agent.dispatch(dict(job, **extra))
+            spec = agent.dispatch(job)
+            self.assertFalse(spec["compatible"])
+            self.assertEqual(spec["target"], "Source " + "b"*12)
+            source.return_value = "c"*64
+            with self.assertRaisesRegex(agent.Check, "Plan changed"):
+                agent.dispatch(dict(job, op="apply", ticket=spec["ticket"], until=spec["until"]))
+            self.assertEqual(agent.load("guard"), service)
+            row["Config"]["Labels"][agent.RELEASE] = source.return_value
+            with self.assertRaisesRegex(agent.Check, "already installed"):
+                agent.dispatch(job)
+
+    def test_rollback_only_with_parked_compatible_container(self):
+        active = agent.Service("guard", "127.0.0.1", 0, "vena_" + "b"*20, "vena_" + "a"*20,
+                               "a"*64, "vena_" + "b"*20, "b"*64)
+        self.assertEqual(active.alternate().alternate(), active)
+        self.assertEqual(active.spec()["volumes"]["profile"],
+                         {"name": active.project + "_profile", "external": True})
+        self.assertEqual(active.spec()["services"]["guard"]["restart"], "no")
+        with patch.object(agent, "docker", return_value='[{"Name":"replaced"}]'):
+            with self.assertRaisesRegex(agent.Check, "storage owner"):
+                agent.check_volumes(active)
+        row = dict(State=dict(Status="created", StartedAt="0001-01-01"), Config=dict(Labels={}))
+        old = dict(State=dict(Status="exited"), HostConfig=dict(RestartPolicy=dict(Name="no")),
+                   Config=dict(Labels={agent.LAYOUT: "v1"}))
+        self.assertTrue(agent.can_return(row, old))
+        row["State"].update(Status="exited", StartedAt="yesterday")
+        self.assertFalse(agent.can_return(row, old))
+        row["Config"]["Labels"][agent.LAYOUT] = "v2"
+        self.assertFalse(agent.can_return(row, old))
+        row["Config"]["Labels"][agent.LAYOUT] = "v1"
+        self.assertTrue(agent.can_return(row, old))
+        old["HostConfig"]["RestartPolicy"]["Name"] = "always"
+        self.assertFalse(agent.can_return(row, old))

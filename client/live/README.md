@@ -86,6 +86,8 @@ Open **Settings → Hosting** to check a [prepared Linux server](../../hosting/R
 
 To [back up a service](../../hosting/README.md#back-up-a-stopped-service), prepare a public encryption certificate on the host, stop the service and choose **Back up on host**. Verify the recipient fingerprint before creating the backup. Start the service separately. Copy the encrypted folder off the host and check recovery before relying on it.
 
+When a different build is available on the server, stop and back up the service before choosing **Update**. **Prepare update** leaves the new version stopped. Review **Start** separately. [Roll back](../../hosting/README.md#update-or-roll-back) selects the previous version and keeps the current data. After activation, rollback requires compatible storage formats.
+
 ## Conversations
 
 - Press **Enter** to send. A message can be queued before the recipient is reachable. The status beside your name comes from the SimpleX engine. A receipt is not proof someone read the text.
