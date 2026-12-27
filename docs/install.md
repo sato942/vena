@@ -2,27 +2,27 @@
 
 These instructions cover group moderation. For personal messaging, use the [Windows client guide](https://github.com/sato942/vena/tree/main/client).
 
-**Upgrading from Rook?** Vena Guard is the new name for the moderation bot. The published 0.2.0 Beta 1 downloads still use Rook. Follow the same steps with the old name on that version. The source checkout provides `Start Vena.cmd` and retains `Start Rook.cmd` for existing shortcuts.
+**Upgrading from Rook?** Vena Guard is the new name for the moderation bot. Existing profile paths and shortcuts still work. The source checkout provides `Start Vena.cmd` and retains `Start Rook.cmd`.
 
 Use **one** installation per bot. To use an existing bot, [keep its profile](#keep-your-profile) before connecting. For another screen, [pair a device](#use-another-device).
 
 ## Desktop
 
-Choose your download from the [Rook 0.2.0 Beta 1 release](https://github.com/sato942/rook/releases/tag/v0.2.0-beta.1). The desktop builds include Python and SimpleX. Extract the entire archive, then open Rook. Your default browser opens the inbox.
+Choose **Guard** on the [Vena 0.3.0 Beta 1 release page](https://github.com/sato942/vena/releases/tag/v0.3.0-beta.1). The desktop builds include Python and SimpleX. Extract the entire archive into its own folder, separate from Vena Personal. Open Vena to see the inbox in your default browser.
 
 | Computer | Archive | Open |
 | --- | --- | --- |
-| Windows x64 | `Rook-windows-x86_64.zip` | `Rook.exe` |
-| Mac with Apple silicon or Intel | `Rook-macos-aarch64.zip` or `Rook-macos-x86_64.zip` | `Rook.app` |
-| Linux x64 or ARM64 | `Rook-linux-x86_64.tar.gz` or `Rook-linux-aarch64.tar.gz` | `./Rook/Rook` |
+| Windows x64 | `Vena-Guard-windows-x86_64.zip` | `Vena.exe` |
+| Mac with Apple silicon or Intel | `Vena-Guard-macos-aarch64.zip` or `Vena-Guard-macos-x86_64.zip` | `Vena.app` |
+| Linux x64 or ARM64 | `Vena-Guard-linux-x86_64.tar.gz` or `Vena-Guard-linux-aarch64.tar.gz` | `./Vena/Vena` |
 
-Local desktop builds from the renamed source use `Vena` in the archive and executable names. The release lists the builds available for this beta. These builds have no publisher signature or notarization. If your system blocks the app or your platform has no download, use [Python](#python) or [build from source](development.md#build-the-desktop-app). Linux needs a compatible glibc distribution.
+The release lists the builds available for this beta and their [checksums](https://github.com/sato942/vena/releases/download/v0.3.0-beta.1/SHA256SUMS.txt). These builds have no publisher signature or notarization. If your system blocks the app or your platform has no download, use [Python](#python) or [build from source](development.md#build-the-desktop-app). Linux needs a compatible glibc distribution.
 
 On first launch, try the demo. To connect, choose **Connect SimpleX → Start in preview** and [invite Vena](guide.md#connect-to-simplex). On subsequent launches, choose **Connect SimpleX** to resume. To stop, use **Settings → Quit Vena** on this computer.
 
 ## Docker
 
-Download [Rook-source.zip](https://github.com/sato942/rook/releases/download/v0.2.0-beta.1/Rook-source.zip), extract it and open a terminal in the folder containing `compose.yaml`. Stop any other Vena using port 18473 first.
+Download [Vena-source.zip](https://github.com/sato942/vena/releases/download/v0.3.0-beta.1/Vena-source.zip), extract it and open a terminal in the folder containing `compose.yaml`. Stop any other Vena using port 18473 first.
 
 ```sh
 docker compose up -d --build
@@ -41,16 +41,16 @@ ssh -N -L 127.0.0.1:18473:127.0.0.1:18473 user@server
 
 ## Python
 
-For a build from this checkout, both `vena` and `rook` start the same app. The published wheel provides `rook`.
+The wheel keeps the original `rook-simplex` package name. Both `vena` and `rook` start Guard.
 
-Use Python 3.11 or newer in a dedicated virtual environment. Download the [Python wheel](https://github.com/sato942/rook/releases/download/v0.2.0-beta.1/rook_simplex-0.2.0b1-py3-none-any.whl). From the download folder, run these commands.
+Use Python 3.11 or newer in a dedicated virtual environment. Download the [Python wheel](https://github.com/sato942/vena/releases/download/v0.3.0-beta.1/rook_simplex-0.3.0b1-py3-none-any.whl). From the download folder, run these commands.
 
 ```sh
-python -m pip install ./rook_simplex-0.2.0b1-py3-none-any.whl
-rook --demo-only --port 18476
+python -m pip install ./rook_simplex-0.3.0b1-py3-none-any.whl
+vena --demo-only --port 18476
 ```
 
-This demo cannot connect to SimpleX. Quit it, then run `rook --check-runtime` to download and check the native library. Run `rook` to open the app. Use `rook --headless --connect` to start in Preview without opening a browser.
+This demo cannot connect to SimpleX. Quit it, then run `vena --check-runtime` to download and check the native library. Run `vena` to open the app. Use `vena --headless --connect` to start in Preview without opening a browser.
 
 To install from the source folder, use `python -m pip install .` instead of the wheel command. If you run `python app.py --open` directly, install `requirements.txt` first. That launch method uses the source folder’s `state/`.
 

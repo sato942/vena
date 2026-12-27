@@ -2,7 +2,9 @@
 
 Vena is an experimental Windows client for [SimpleX Chat](https://simplex.chat/). It uses Blood for the interface, a native Windows adapter for drawing and text input, and the SimpleX core for messaging.
 
-**Source preview · Windows x64 · Vena Personal 0.2.2**
+**[Download Vena Personal 0.3.0 Beta 1 for Windows x64](https://github.com/sato942/vena/releases/download/v0.3.0-beta.1/Vena-Personal-0.3.0-beta.1-windows-x64.zip)** · [Checksums](https://github.com/sato942/vena/releases/download/v0.3.0-beta.1/SHA256SUMS.txt)
+
+Extract the entire ZIP and open `Vena.exe`. Keep the `core` folder beside it. This unsigned beta requires the Visual C++ x64 runtime. Try a new profile first.
 
 ## Choose how to use Vena
 

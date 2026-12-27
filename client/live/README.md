@@ -1,6 +1,6 @@
-# Vena Personal 0.2.2 · Windows x64
+# Vena Personal 0.3.0 Beta 1 · Windows x64
 
-This experimental Blood client sends and receives **real SimpleX messages**. The offline prototype and Guard run independently. Features described here refer to the current source checkout.
+This experimental Blood client sends and receives **real SimpleX messages**. Extract the [Windows ZIP](https://github.com/sato942/vena/releases/download/v0.3.0-beta.1/Vena-Personal-0.3.0-beta.1-windows-x64.zip) and open `Vena.exe`. The build is unsigned and requires the Visual C++ x64 runtime. Try a new profile first. Guard runs independently.
 
 **Upgrading?** Quit the older Vena Personal window and open the new build from its own folder. Keep the new `core` folder beside the executable. Existing Vena profiles reopen normally.
 
@@ -8,7 +8,7 @@ This experimental Blood client sends and receives **real SimpleX messages**. The
 
 **Choose one setup.** To use both windows together, keep the separate **SimpleX and Vena** launcher. Migration makes Vena Personal the only active client for the transferred profile. [SimpleX warns that running both copies can break message decryption](https://simplex.chat/docs/guide/managing-data.html#migrate-to-another-device).
 
-This is a private preview. Use it only for a single visible personal profile, with a compatible database version and direct network access. Existing Vena profiles cannot be replaced or merged. The archive limit is 512 MiB compressed and 1 GiB expanded. Access to older attachments after migration is unverified. Calls and moving back to SimpleX from Vena are still missing. Keep a current protected export before moving. A stale backup can disrupt active conversations.
+Migration is experimental. Use it only for a single visible personal profile, with a compatible database version and direct network access. Existing Vena profiles cannot be replaced or merged. The archive limit is 512 MiB compressed and 1 GiB expanded. Access to older attachments after migration is unverified. Calls and moving back to SimpleX from Vena are still missing. Keep a current protected export before moving. A stale backup can disrupt active conversations.
 
 1. On **Welcome to Vena**, choose **Migrate from SimpleX** or press **Ctrl M**. Leave the display name empty.
 2. In SimpleX, open **Settings → Migrate to another device**. Set or confirm your database passphrase and choose **Archive and upload**. Keep chat stopped there.
@@ -219,7 +219,7 @@ $env:BLOOD_CC = (Get-Command clang.exe).Source
 .\source\live\build.ps1 -CoreDirectory .\core -JsonDirectory .\source\yyjson -ArchiveDirectory .\source\miniz -OutputDirectory .\rebuilt
 ```
 
-The personal client is AGPL-3.0-only. The local build includes the Vena sources, SimpleX core binaries, yyjson, miniz and their notices. This is a private evaluation build. Review corresponding upstream source and redistribution requirements before any public release.
+The personal client is AGPL-3.0-only. The Windows archive includes the client build sources, core binaries, yyjson, miniz and dependency notices. See the [matching repository](https://github.com/sato942/vena/tree/v0.3.0-beta.1), [SimpleX source and build scripts](https://github.com/simplex-chat/simplex-chat/tree/b6618daab388742420c41301f1fab0ece05278ed), [core manifest](https://github.com/simplex-chat/simplex-chat-libs/blob/core-7.1.7.0/releases.toml), [OpenSSL 3.0.15](https://github.com/openssl/openssl/tree/openssl-3.0.15) and [Blood 0.0.23](https://github.com/anomalyco/blood/tree/v0.0.23).
 
 From this directory, run `python -B lab/move.py PATH_TO_CORE PATH_TO_YYJSON PATH_TO_MINIZ --people` to build a separate, hidden test client. It uses a fresh disposable store and checks both themes, finding yourself, preserving a draft, renaming a group, refusing an outdated confirmation and leaving. Replace `--people` with `--people-network` to also exercise links, an invitation between two disposable profiles, role changes, blocking, unblocking and removal. That option makes real relay connections. Omitting the flag runs the separate [migration test](MIGRATION.md).
 

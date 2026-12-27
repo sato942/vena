@@ -17,7 +17,7 @@ The standalone **Vena.exe** uses its own profile. **Start shared test.exe** is f
 
 Select **SimpleX migration guide** on Vena’s home screen or press **Ctrl M** there. The guide only shows instructions. You already share one Desktop profile on this PC. No upload is needed.
 
-To switch away from Desktop, follow the [SimpleX migration steps](https://simplex.chat/docs/guide/managing-data.html#migrate-to-another-device). Starting migration stops chat on the source and can disconnect Vena. The separate Vena Personal 0.2.2 preview accepts compatible links on its welcome screen. This shared view cannot import links. Never run two copies of the same database.
+To switch away from Desktop, follow the [SimpleX migration steps](https://simplex.chat/docs/guide/managing-data.html#migrate-to-another-device). Starting migration stops chat on the source and can disconnect Vena. The separate [Vena Personal beta](../live/README.md#move-your-chats-to-vena) accepts compatible links on its welcome screen. This shared view cannot import links. Never run two copies of the same database.
 
 ## What works
 

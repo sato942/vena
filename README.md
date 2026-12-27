@@ -4,7 +4,7 @@
 
 | What you want to do | Start here | Status |
 | --- | --- | --- |
-| Chat with people and groups | [Vena Personal](https://github.com/sato942/vena/tree/main/client) | Windows preview. Build from source. |
+| Chat with people and groups | [Vena Personal](https://github.com/sato942/vena/releases/download/v0.3.0-beta.1/Vena-Personal-0.3.0-beta.1-windows-x64.zip) | Windows x64 beta. Extract the entire folder and open `Vena.exe`. |
 | Moderate a group | [Vena Guard](docs/guide.md) | Working local inbox, with desktop, Docker and Python options. |
 | Run chat and file servers | [Hosting](https://github.com/sato942/vena/tree/main/hosting) | Linux preview for SMP, XFTP and Guard. |
 
@@ -20,13 +20,13 @@ Use the [shared launcher](https://github.com/sato942/vena/tree/main/client/deskt
 
 ![Guard’s demo inbox with sample groups](docs/inbox.png)
 
-**New in 0.2** · [Set penalties per rule](docs/guide.md#escalation), [delay posting for new members](docs/guide.md#new-members) and [respond to sudden waves of joins](docs/guide.md#raid-protection).
+**New in [0.3 Beta 1](https://github.com/sato942/vena/releases/tag/v0.3.0-beta.1)** · [Pair Guard with a group](docs/guide.md#connect-vena-personal) to review flagged posts, edit rules and manage members in Vena Personal.
 
 ## Get started with Guard
 
 Run Guard on **one computer**. Open the inbox there or [pair a phone](docs/install.md#use-another-device). Keep that computer on. The commands below start the moderation bot.
 
-- **Desktop** — [Choose a Windows, macOS or Linux build](docs/install.md#desktop). Extract the full archive and open **Rook** for the published beta.
+- **Desktop** — [Choose a Guard build](docs/install.md#desktop). Extract the full archive and open **Vena**.
 - **Always on** — [Use Docker](docs/install.md#docker) on a server you control.
 - **Python** — [Install the wheel](docs/install.md#python) or use the Windows source steps below.
 

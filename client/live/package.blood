@@ -1,6 +1,6 @@
 Package {
     name: "vena"
-    version: "0.2.2"
+    version: "0.3.0-beta.1"
     entry: "vena.main"
     ffi: .Some { value: Ffi {
         symbols: ["vena_*"]

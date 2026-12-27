@@ -4,7 +4,7 @@ Use a virtual environment with Python 3.11+ and `python -m pip install -r requir
 
 ## Compatibility with Rook
 
-Vena Guard keeps the existing profile directories, database names, Docker volume, `ROOK_*` environment variables, Python distribution ID, application ID, pairing and browser storage keys. Both `vena` and `rook` launch the same installation. Existing SimpleX profiles are never renamed on startup. The release tag and download links still refer to the published Rook beta. Before distributing a Vena build, publish its matching source and update the version and release links together.
+Vena Guard keeps the existing profile directories, database names, Docker volume, `ROOK_*` environment variables, Python distribution ID, application ID, pairing and browser storage keys. Both `vena` and `rook` launch the same installation. Existing SimpleX profiles are never renamed on startup. Before distributing a Vena build, publish its matching source and update the version and release links together.
 
 ## Run the checks
 
@@ -56,7 +56,7 @@ The desktop server listens on IPv4 loopback. Compose publishes the container's l
 
 `project.py` identifies the public repository and version. The source link points to the matching Git tag, so it stays valid when the default branch changes. Publish the matching source, build scripts and installation instructions at a freely accessible URL. Keep past release tags available.
 
-For a fork, set `REPOSITORY` and `VERSION` before building. Guard uses `guard-` followed by its version as the source tag. The original `v` tags identify the historical Rook releases. For any other layout, set `SOURCE_URL` to the matching source. Run the tests and check **Settings → Source code** and **Test reply** for `/help`.
+For a fork, set `REPOSITORY` and `VERSION` before building. Guard uses `guard-` followed by its Python version as the source tag. For a combined Vena release, point both tags at the same commit, for example `guard-0.3.0b1` and `v0.3.0-beta.1`. For any other layout, set `SOURCE_URL` to the matching source. Run the tests and check **Settings → Source code** and **Test reply** for `/help`.
 
 New bot profiles receive the source link in their short description. Existing profiles keep their saved descriptions on reconnect. When deploying a different build to an existing profile, update its public source link as well. Keep the offer available to anyone who interacts with the bot, including when replies are off. Never include local account data in a source release.
 
