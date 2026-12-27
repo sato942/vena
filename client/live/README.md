@@ -65,10 +65,18 @@ Open **Settings → Hosting** to check a [prepared Linux server](../../hosting/R
 - Nearby messages from the same sender share a header. Hover over a grouped message to see its time and actions. Date dividers use your local time.
 - Hover over a message to reply or toggle a heart. Open **…** to browse available versions, choose another reaction or **Delete for me**. Local deletion leaves everyone else's history alone.
 - Your own eligible messages also show **Edit** and **Delete**. Deleting asks SimpleX to remove the post for everyone. Recipients may keep copies. For eligible posts by other group members, **… → Moderate** uses your personal role. The confirmation explains whether members may still see the original.
-- Use **Ctrl K** to find a chat and **Ctrl F** to search loaded messages, filenames and card names. Type to narrow the results and press Enter for the first match. Search folds ASCII case. **Ctrl Up** and **Ctrl Down** switch chats. **Ctrl End** returns to the latest post.
+- Use **Ctrl K** for recent chats, contacts and groups. **Ctrl F** searches loaded messages, filenames and card names. Type to filter, move with the arrow keys or wheel and press **Enter** to open. Search folds ASCII case. **Ctrl Up** and **Ctrl Down** switch chats. **Ctrl End** returns to the latest post.
 - Scroll to the top to load earlier history, 70 items at a time, up to 700 in this version. Switching conversations preserves drafts during the session. Closing the application discards unsent drafts.
 - **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.
 - Opening a conversation in the foreground at the latest message marks loaded items read. SimpleX settings can allow receipts. The view is read-only when your group role prevents posting.
+
+### Chat details
+
+Choose the chat title or press **Ctrl I**. A direct chat shows the profile they see, groups in common and connection details.
+
+- **Chat permissions** changes one contact at a time. **Default** follows your profile. **Mutual** allows a feature if the other person also allows it. **Always** lets them use it independently where supported. **Never** denies it. The editor shows who can currently use each feature. These permissions apply in SimpleX even for tools Vena cannot use yet, such as calls.
+- **Manage chat → Clear chat** erases local messages and files. Find the person again under **Ctrl K → Contacts**. **Remove contact** disconnects and keeps read-only history. **Delete both** removes the contact and local chat. Notification is optional.
+- After leaving a group, **Delete local history** removes your local copy. An active owner's **End group** affects everyone. Check the group name, type `DELETE` and choose **End group for everyone** only if you mean to close the group.
 
 ### Sharing
 

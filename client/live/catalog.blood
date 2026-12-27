@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct Listing {
+    key:str
+    name:str
+    note:str
+    full:str
+    display:str
+}
+pub struct ChatFeature {
+    key:str
+    choice:str
+    mine:str
+    peer:str
+    ttl:str
+    forMe:bool
+    forPeer:bool
+}
+pub struct ChatProfile {
+    name:str=""
+    full:str=""
+    bio:str=""
+    ticket:str=""
+    identity:str=""
+    role:str=""
+    state:str=""
+    display:str=""
+    date:str=""
+    writable:bool=false
+    incognito:bool=false
+    receive:i32=0
+    send:i32=0
+    removal:i32=0
+    features:Vec<ChatFeature>=Vec.new<ChatFeature>()
+    editing:u64=0
+    choice:str=""
+    notify:bool=false
+}
+pub fn filter_results(mut d:Desk) {
+    // Rebuild only for a changed query or source, never on hover or scroll.
+    d.matches.clear()
+    if d.box==16 {
+        for j in 0..d.posts.len() {
+            let i=d.posts.len()-1-j
+            if fits(d.posts[i].body,d.field) || fits(d.posts[i].tile,d.field) {d.matches.push(i)}
+        }
+    } else if d.bookTab==0 {
+        for i in 0..d.rooms.len() {
+            if fits(d.rooms[i].name,d.field) {d.matches.push(i)}
+        }
+    } else {
+        for i in 0..d.book.len() {
+            if fits(d.book[i].name,d.field) || fits(d.book[i].full,d.field) || fits(d.book[i].display,d.field) {d.matches.push(i)}
+        }
+    }
+    d.choice=larger(0,smaller(d.choice,d.matches.len().to_i32()-1))
+}
+pub fn catalog_update(mut d:Desk,kind:i32) needs { Win,Chat } {
+    let op=Chat.number(0)
+    if op!=d.waiting {return}
+    d.waiting=0
+    d.submitted=""
+    let key=read(mut d.buffer,0)
+    if kind==19 {
+        if d.box!=14 || d.bookTab!=op-90 || (op==93 && d.key!=key) {return}
+        d.book.clear()
+        for i in 0..Chat.rows().to_u64() {
+            Chat.row(i.to_i32())
+            d.book.push(Listing {key:read(mut d.buffer,0),name:read(mut d.buffer,1),
+                note:read(mut d.buffer,2),full:read(mut d.buffer,3),display:read(mut d.buffer,4)})
+        }
+        filter_results(mut d)
+        return
+    }
+    if d.key!=key || d.box<90 {return}
+    d.about=ChatProfile {name:read(mut d.buffer,1),full:read(mut d.buffer,2),bio:read(mut d.buffer,3),
+        ticket:read(mut d.buffer,4),identity:read(mut d.buffer,5),role:read(mut d.buffer,6),
+        state:read(mut d.buffer,7),display:read(mut d.buffer,8),date:read(mut d.buffer,9),
+        writable:Chat.number(1)==1,incognito:Chat.number(2)==1,receive:Chat.number(3),send:Chat.number(4),removal:Chat.number(5)}
+    for i in 0..Chat.rows().to_u64() {
+        Chat.row(i.to_i32())
+        d.about.features.push(ChatFeature {key:read(mut d.buffer,0),choice:read(mut d.buffer,1),
+            mine:read(mut d.buffer,2),peer:read(mut d.buffer,3),ttl:read(mut d.buffer,4),
+            forMe:Chat.number(0)==1,forPeer:Chat.number(1)==1})
+    }
+    popup(mut d,if op==95 {91} else {90})
+}
+priv fn open_book(mut d:Desk,tab:i32) needs { Win,Chat } {
+    let key=if tab==3 {d.key.clone()} else {""}
+    d.box=14
+    d.field=""
+    d.info=""
+    put("")
+    d.choice=0
+    d.book.clear()
+    d.bookTab=tab
+    if tab!=0 {
+        d.matches.clear()
+        submit(mut d,90+tab,key,"","")
+    } else {filter_results(mut d)}
+}
+pub fn book_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if id==24 || id==25 || id==4 {
+        let forward=if id==4 {Win.wheel()<0} else {id==25}
+        let last=d.matches.len().to_i32()-1
+        if forward && d.choice<last {d.choice+=1}
+        else if !forward && d.choice>0 {d.choice-=1}
+    } else if d.box==14 && !d.shared {
+        if d.bookTab==3 {
+            if id==69 {
+                d.book.clear()
+                d.matches.clear()
+                d.bookTab=0
+                popup(mut d,90)
+            }
+        } else if id>=950 && id<=952 && (d.bookTab!=id-950 || !d.info.is_empty()) {
+            open_book(mut d,id-950)
+        }
+    }
+}
+priv fn book_row(t:Paint,x:i32,y:i32,w:i32,key:str,name:str,note:str) needs { Win } {
+    face(t,x+4,y+6,36,name,member(key))
+    label(x+52,y+1,w-58,116,t.ink,name)
+    label(x+52,y+24,w-58,13,t.soft,note)
+}
+pub fn book_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let common=d.bookTab==3
+    let tabs=d.box==14 && !d.shared && !common
+    let bw=smaller(466,w-28)
+    let bh:i32=if tabs {448} else {408}
+    let bx=(w-bw)/2
+    let y=(h-bh)/2
+    let x=bx+20
+    let len=bw-40
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(bx,y,bw,bh,14,t.bg)
+    Win.hit(bx,y,bw,bh,99)
+    button(t,bx+bw-46,y+9,2,14,false)
+    if common {
+        label(x,y+16,47,114,t.accent,"Back")
+        Win.hit(x-6,y+8,54,35,69)
+        label(x+51,y+11,len-74,118,t.ink,"Groups in common")
+    } else {label(x,y+11,len-32,120,t.ink,if d.box==16 {"Find a message"} else {"Find a chat"})}
+    if tabs {
+        let cell=len/3
+        for i in 0..3 {
+            let tab=i.to_i32()
+            let a=x+tab*cell
+            let current=d.bookTab==tab
+            if Win.hover()==950+tab {Win.rect(a,y+48,cell,32,7,t.field)}
+            mid(a,y+54,cell,114,if current {t.ink} else {t.soft},match tab {0=>"Recent",1=>"Contacts",_=>"Groups"})
+            if current {Win.rect(a+7,y+81,cell-14,3,1,t.accent)}
+            Win.hit(a,y+46,cell,40,950+tab)
+        }
+    }
+    let start=y+bh-354
+    input_box(t,x,start,len,if d.box==16 {"Search loaded messages"} else {"Search by name"},d.box,d.field)
+    let count=d.matches.len()
+    if d.waiting!=0 || !d.info.is_empty() || count==0 {
+        let empty=if common && d.field.is_empty() {"No groups in common"} else {"No matches"}
+        mid(x,start+130,len,14,t.soft,if d.waiting!=0 {"Loading…"} else if !d.info.is_empty() {d.info} else {empty})
+        return
+    }
+    let first=larger(0,d.choice-4)
+    for j in 0..5 {
+        let n=first+j.to_i32()
+        if n.to_u64()>=count {break}
+        let idx=d.matches[n.to_u64()]
+        let by=start+58+j.to_i32()*52
+        let id=500+j.to_i32()
+        if id==Win.hover() || n==d.choice {Win.rect(x-5,by,len+10,49,7,t.field)}
+        if d.box==16 {
+            label(x+7,by+3,len-14,115,t.accent,d.posts[idx].name)
+            let tile= !d.posts[idx].tile.is_empty() && (d.posts[idx].body.is_empty() || fits(d.posts[idx].tile,d.field))
+            label(x+7,by+25,len-14,14,t.body,if tile {d.posts[idx].tile} else {d.posts[idx].body})
+        } else if d.bookTab==0 {
+            book_row(t,x,by,len,d.rooms[idx].key,d.rooms[idx].name,d.rooms[idx].role)
+        } else {
+            book_row(t,x,by,len,d.book[idx].key,d.book[idx].name,d.book[idx].note)
+        }
+        Win.hit(x-5,by,len+10,49,id)
+    }
+    let pos=d.choice+1
+    label(x,start+319,len-77,13,t.soft,"↑ ↓  Move     Enter  Open")
+    label(x+len-71,start+319,76,13,t.soft,"$pos / $count")
+}
+
+priv fn feature_label(key:str) -> str {
+    match key {
+        "timedMessages"=>"Timed messages","fullDelete"=>"Full deletion","reactions"=>"Reactions",
+        "voice"=>"Voice messages","files"=>"Files","calls"=>"Calls",_=>"Sessions"}
+}
+priv fn policy_label(choice:str) -> str {
+    match choice {"yes"=>"Mutual","no"=>"Never","always"=>"Always",_=>"Default"}
+}
+priv fn policy_value(id:i32) -> str {
+    match id {974=>"yes",975=>"no",976=>"always",_=>"default"}
+}
+priv fn valid_timer(value:str) -> bool {
+    if value.is_empty() {return true}
+    if value.len()>9 || value.byte(0)==48 {return false}
+    for i in 0..value.len() {
+        if value.byte(i)<48 || value.byte(i)>57 {return false}
+    }
+    true
+}
+priv fn choose_feature(mut d:Desk,n:u64) needs { Win } {
+    if !d.about.writable || n>=d.about.features.len() {return}
+    d.about.editing=n
+    let current=d.about.features[n].choice.clone()
+    d.about.choice=if current.is_empty() {"default"} else {current.clone()}
+    if d.about.features[n].key=="timedMessages" && current=="yes" {
+        popup(mut d,93)
+        d.field=d.about.features[n].ttl.clone()
+        put(d.field)
+    } else {popup(mut d,92)}
+}
+priv fn change_feature(mut d:Desk,id:i32) needs { Win,Chat } {
+    let n=d.about.editing
+    if n>=d.about.features.len() || !d.about.writable {return}
+    let key=d.about.features[n].key.clone()
+    if id>=973 && id<=976 {
+        if key=="timedMessages" && id==976 {return}
+        d.about.choice=policy_value(id)
+        if id==974 && key=="timedMessages" {
+            if d.box!=93 {
+                popup(mut d,93)
+                d.field=d.about.features[n].ttl.clone()
+                put(d.field)
+            }
+        } else {popup(mut d,92)}
+    } else if id==977 {
+        let selected=d.about.choice.clone()
+        let body="$key $selected"
+        if d.box==93 {
+            let ttl=d.field.trim()
+            if !valid_timer(ttl) {return}
+            if !ttl.is_empty() {body="$body $ttl"}
+        }
+        let ticket=d.about.ticket.clone()
+        let ref=d.key.clone()
+        submit(mut d,95,ref,body,ticket)
+    }
+}
+pub fn catalog_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.shared || d.waiting!=0 || d.loaded!=d.key || d.about.ticket.is_empty() {return}
+    let k=d.box
+    let i=selected(d)
+    if i>=d.rooms.len() {return}
+    if id==69 && k!=90 {
+        popup(mut d,if k==92 || k==93 {91} else if k==95 && d.about.removal==1 {94} else {90})
+    } else if k==90 {
+        if member(d.key) {
+            if id==7 && d.rooms[i].access<2 {
+                dismiss(mut d)
+                if !d.panel {toggle_people(mut d)}
+            } else if id==17 && d.rooms[i].manage {popup(mut d,17)}
+        } else {
+            if id==953 && !d.about.features.is_empty() {popup(mut d,91)}
+            else if id==954 {open_book(mut d,3)}
+            else if id==955 {popup(mut d,97)}
+        }
+        if id==956 && d.about.removal!=0 {
+            d.about.notify=false
+            d.about.choice="history"
+            if d.about.removal==1 {popup(mut d,94)}
+            else if d.about.removal==3 {d.about.choice="end";popup(mut d,96)}
+            else {popup(mut d,95)}
+        }
+    } else if k==91 && id>=960 && id<967 {choose_feature(mut d,(id-960).to_u64())}
+    else if k==92 || k==93 {change_feature(mut d,id)}
+    else if k==94 && id>=978 && id<=980 && d.about.removal==1 {
+        d.about.choice=match id {978=>"messages",979=>"entity",_=>"full"}
+        d.about.notify=false
+        popup(mut d,95)
+    } else if k==95 || k==96 {
+        let choice=d.about.choice.clone()
+        let canTell=choice=="entity" || choice=="full"
+        if id==981 && canTell {d.about.notify= !d.about.notify}
+        if id!=982 || (k==96 && d.field!="DELETE") {return}
+        let command=if k==96 {"end DELETE"} else if canTell && d.about.notify {"$choice notify"} else {choice.clone()}
+        let ticket=d.about.ticket.clone()
+        let key=d.key.clone()
+        submit(mut d,96,key,command,ticket)
+    }
+}
+priv fn policy_editor(t:Paint,d:Desk,x:i32,y:i32,w:i32) needs { Win } {
+    let p=d.about.features[d.about.editing]
+    let choice=d.about.choice
+    let timed=p.key=="timedMessages"
+    let n:i32=if timed {3} else {4}
+    let step=w/n
+    label(x,y+60,w,115,t.ink,d.about.name)
+    let enabled=if p.forMe && p.forPeer {"Both of you"} else if p.forMe {"You only"} else if p.forPeer {"Them only"} else {"Neither of you"}
+    label(x,y+91,w,14,t.soft,"Currently allowed  ·  $enabled")
+    label(x,y+131,w,114,t.ink,"Allow for this contact")
+    for i in 0..n.to_u64() {
+        let id=973+i.to_i32()
+        let val=policy_value(id)
+        let a=x+i.to_i32()*step
+        let on=choice==val
+        if on || Win.hover()==id {Win.rect(a,y+157,step-2,36,7,if on {t.tint} else {t.field})}
+        mid(a,y+165,step-2,114,if on {t.accent} else {t.soft},policy_label(val))
+        Win.hit(a,y+156,step-2,38,id)
+    }
+    let help=match choice {
+        "yes"=>"Allow if they do too.","always"=>"Allow even if they don’t allow you.",
+        "no"=>"Don’t allow them to use this feature.",_=>"Use your profile’s default for this chat."}
+    label(x,y+206,w,214,t.body,help)
+    if d.box==93 {
+        label(x,y+249,w,113,t.soft,"Timer in seconds")
+        input_box(t,x,y+274,w,"Leave blank for no timer",93,d.field)
+        if !valid_timer(d.field.trim()) {
+            label(x,y+335,w,14,t.accent,"Use 1 to 999999999 seconds or leave blank.")
+            return
+        }
+    } else {
+        let peer=policy_label(p.peer)
+        let mine=policy_label(p.mine)
+        label(x,y+256,w,14,t.soft,"Your setting  ·  $mine")
+        label(x,y+282,w,14,t.soft,"Their setting  ·  $peer")
+        if p.key=="calls" {label(x,y+310,w,13,t.soft,"Vena can’t place calls yet.")}
+    }
+    action(t,x,y+351,w,977,"Save",true)
+}
+priv fn deletion_page(t:Paint,d:Desk,x:i32,y:i32,w:i32) needs { Win } {
+    let choice=d.about.choice
+    label(x,y+63,w,116,t.ink,d.about.name)
+    if d.box==94 {
+        setting_row(t,x,y+108,w,978,"Clear chat","Keep contact")
+        setting_row(t,x,y+156,w,979,"Remove contact","Keep history")
+        setting_row(t,x,y+204,w,980,"Delete both","")
+        return
+    }
+    let warning=match choice {
+        "end"=>"End this group for everyone, revoke the link and delete your local history and files. Others may keep copies.",
+        "messages"=>"Erase local messages and files. You can still message each other through Contacts.",
+        "entity"=>"Disconnect and cancel transfers. Your local history stays on this device.",
+        "full"=>"Disconnect and erase your local messages and files. Their history stays with them.",
+        _=>"Permanently erase this chat and its files from this device."}
+    label(x,y+105,w,215,t.body,warning)
+    if choice=="end" {
+        label(x,y+190,w,114,t.ink,"Type DELETE to confirm")
+        input_box(t,x,y+220,w,"DELETE",96,d.field)
+        if d.field!="DELETE" {return}
+    } else if choice=="entity" || choice=="full" {
+        setting_row(t,x,y+201,w,981,"Notify contact",if d.about.notify {"On"} else {"Off"})
+    }
+    let confirm=match choice {"end"=>"End group for everyone","messages"=>"Clear chat","entity"=>"Remove contact","full"=>"Delete contact and chat",_=>"Delete local history"}
+    action(t,x,y+(if choice=="end" {288} else {257}),w,982,confirm,true)
+}
+
+priv fn chat_card(t:Paint,d:Desk,x:i32,y:i32,w:i32) needs { Win } {
+    let p=d.about
+    let group=member(d.key)
+    let note=if !p.full.is_empty() && p.full!=p.name {p.full.clone()} else if group {if p.state=="creator" {"You created this group"} else if p.removal==2 {"History only"} else {"Group"}} else if p.incognito {"Incognito"} else if p.removal==2 {"History only"} else {"Direct message"}
+    card_tile(t,x,y+64,w,p.name,note,if group {2} else {1},false)
+    let pos=y+137
+    if !p.bio.is_empty() {label(x,pos,w,14,t.body,p.bio);pos+=27}
+    if !p.identity.is_empty() {
+        let who=p.identity
+        label(x,pos,w,14,t.soft,if p.incognito {"Incognito as  ·  $who"} else {"They see you as  ·  $who"})
+        pos+=30
+    }
+    Win.rect(x,pos+4,w,1,0,t.line)
+    pos+=10
+    if group {
+        let i=selected(d)
+        if p.removal==2 {setting_row(t,x,pos,w,0,"Membership",p.state)}
+        else {setting_row(t,x,pos,w,0,"Your role",p.role)}
+        pos+=48
+        if i<d.rooms.len() && d.rooms[i].access<2 && p.removal!=2 {setting_row(t,x,pos,w,7,"Members","");pos+=48}
+        if i<d.rooms.len() && d.rooms[i].manage {setting_row(t,x,pos,w,17,"Invite","");pos+=48}
+    } else {
+        if !p.features.is_empty() {setting_row(t,x,pos,w,953,"Chat permissions","");pos+=48}
+        setting_row(t,x,pos,w,954,"Groups in common","")
+        setting_row(t,x,pos+48,w,955,"Connection","")
+        pos+=96
+    }
+    if p.removal!=0 {
+        let danger=match p.removal {1=>"Manage chat",2=>"Delete local history…",_=>"End group…"}
+        setting_row(t,x,pos,w,956,danger,"")
+    }
+}
+pub fn catalog_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let k=d.box
+    let p=d.about
+    let bw=smaller(438,w-28)
+    let bh:i32=match k {90=>if p.ticket.is_empty() {158} else {426},91=>436,94=>274,95=>320,96=>351,97=>315,_=>414}
+    let bx=(w-bw)/2
+    let y=(h-bh)/2
+    let x=bx+22
+    let len=bw-44
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(bx,y,bw,bh,14,t.bg)
+    Win.hit(bx,y,bw,bh,99)
+    button(t,bx+bw-46,y+8,2,14,false)
+    let a=if k==90 {x} else {x+51}
+    if k!=90 {
+        label(x,y+15,46,114,t.accent,"Back")
+        Win.hit(x-7,y+6,53,36,69)
+    }
+    let title=match k {
+        90=>if member(d.key) {"Group details"} else {"Contact details"},
+        91=>"Chat permissions",94=>"Manage chat",95=>"Are you sure?",96=>"End group?",97=>"Connection",
+        _=>if p.editing<p.features.len() {feature_label(p.features[p.editing].key)} else {"Permissions"}}
+    label(a,y+11,bx+bw-43-a,119,t.ink,title)
+    Win.rect(bx,y+51,bw,1,0,t.line)
+    if d.waiting!=0 {
+        Win.field(0,0,0,0,0,0)
+        mid(x,y+bh/2,len,15,t.soft,if d.waiting==94 {"Loading…"} else {"Please wait…"})
+        return
+    }
+    if k==90 {chat_card(t,d,x,y,len)}
+    else if k==91 {
+        label(x,y+64,len,115,t.ink,p.name)
+        for i in 0..p.features.len() {
+            let f=p.features[i]
+            setting_row(t,x,y+95+i.to_i32()*46,len,if p.writable {960+i.to_i32()} else {0},feature_label(f.key),policy_label(f.choice))
+        }
+    } else if k==92 || k==93 {policy_editor(t,d,x,y,len)}
+    else if k==97 {
+        let r=p.receive
+        let s=p.send
+        setting_row(t,x,y+59,len,0,"Display name",p.display)
+        setting_row(t,x,y+105,len,0,"Added",p.date)
+        setting_row(t,x,y+151,len,0,"Incognito",if p.incognito {"Yes"} else {"No"})
+        setting_row(t,x,y+197,len,0,"Receive queues","$r")
+        setting_row(t,x,y+243,len,0,"Send queues","$s")
+    } else {deletion_page(t,d,x,y,len)}
+}

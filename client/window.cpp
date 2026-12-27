@@ -238,6 +238,7 @@ static int key(WPARAM c){
 #ifdef VENA_CONNECTED
    if(c=='M')return 26;
    if(c=='G')return 66;
+   if(c=='I')return 948;
    if(c=='O')return 78;
    if(c=='A'&&GetKeyState(VK_SHIFT)<0)return 79;
    if(c==VK_OEM_COMMA)return 68;

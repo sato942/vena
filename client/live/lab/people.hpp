@@ -63,6 +63,19 @@ FN int vena_sample(int count,int turn){
     return 1;
  }
  if(!arg(L"--list-bench"))return 0;
+ if(count==0&&turn==8){started=now();return 1;}
+ if(count==0&&turn==9){
+    samples.push_back(now()-started);
+    if(samples.size()==61){
+       samples.erase(samples.begin());
+       std::sort(samples.begin(),samples.end());
+       FILE* f=_wfopen(L"list.csv",L"a");
+       if(!f)return 0;
+       fprintf(f,"search_5000,%.4f,%.4f,%.4f\n",samples[29],samples[56],samples.back());
+       fclose(f);samples.clear();
+    }
+    return 1;
+ }
  if(count==0)return 1;
  if(count>0){
     sx::Event e{3};e.rows.reserve(count);

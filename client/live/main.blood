@@ -7,6 +7,12 @@ pub fn popup(mut d:Desk,box:i32) needs { Win } {
     d.box=box
     if box==10 || box==11 {d.plan=LinkReview {}}
     d.field=""
+    if box==14 || box==16 {
+        d.bookTab=0
+        d.choice=0
+        d.book.clear()
+        filter_results(mut d)
+    }
     if has_field(box) {put("")}
 }
 priv fn choose(mut d:Desk,idx:u64) needs { Win,Chat } {
@@ -17,6 +23,16 @@ priv fn choose(mut d:Desk,idx:u64) needs { Win,Chat } {
 priv fn search_pick(mut d:Desk,pos:i32) needs { Win,Chat } {
     let idx=lookup(d,pos)
     if d.box==14 {
+        if d.bookTab!=0 {
+            if idx>=d.book.len() {return}
+            let key=d.book[idx].key.clone()
+            let row=locate(d,key)
+            if row>=d.rooms.len() {submit(mut d,97,key,"","");return}
+            d.category=0
+            d.first=larger(0,row.to_i32()-3)
+            choose(mut d,row)
+            return
+        }
         if idx>=d.rooms.len() {return}
         d.category=0
         d.first=larger(0,idx.to_i32()-3)
@@ -144,7 +160,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.phase!=2 {return}
     let i=selected(d)
     let key=d.key.clone()
-    if id==25 && d.box!=24 && d.box!=25 && d.box!=84 && d.box!=85 {d.info="";return}
+    if id==25 && d.box!=14 && d.box!=16 && d.box!=24 && d.box!=25 && d.box!=84 && d.box!=85 {d.info="";return}
     if d.box>=40 && d.box<50 && (id==2 || id==69) {
         if d.box==40 || id==2 {dismiss(mut d);d.info=""}
         else {settings_back(mut d)}
@@ -167,7 +183,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     }
     if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
     if d.box!=0 {
-        if d.box>=87 {plan_input(mut d,id)}
+        if d.box>=90 {catalog_input(mut d,id)}
+        else if d.box>=87 {plan_input(mut d,id)}
         else if d.box>=84 {share_input(mut d,id)}
         else if d.box>=80 {attachment_input(mut d,id)}
         else if d.box>=70 {hosting_input(mut d,id)}
@@ -191,8 +208,10 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         else if id==48 && d.box==13 && !d.target.is_empty() {popup(mut d,34)}
         else if id==23 && d.box==13 {d.info=if Chat.copy_link()==1 {"Link copied"} else {"Could not copy link"}}
         else if d.box==14 || d.box==16 {
-            if id==3 {search_pick(mut d,0)}
-            else if id>=500 && id<505 {search_pick(mut d,id-500)}
+            if d.waiting!=0 {return}
+            if id==3 {search_pick(mut d,d.choice)}
+            else if id>=500 && id<505 {search_pick(mut d,larger(0,d.choice-4)+id-500)}
+            else {book_input(mut d,id)}
         } else if id==3 && d.waiting==0 {
             let text=d.field.trim()
             if d.box==11 {preview_link(mut d)}
@@ -204,7 +223,11 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         }
         return
     }
-    if id==66 && !d.drawer && d.waiting==0 && i<d.rooms.len() && with_guard(d,d.rooms[i]) {
+    if id==948 && !d.shared && !d.drawer && d.waiting==0 && i<d.rooms.len() && d.loaded==key && d.rooms[i].access<3 {
+        popup(mut d,90)
+        submit(mut d,94,key,"","")
+    }
+    else if id==66 && !d.drawer && d.waiting==0 && i<d.rooms.len() && with_guard(d,d.rooms[i]) {
         popup(mut d,60)
         guard_load(mut d,60)
     }

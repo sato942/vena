@@ -260,11 +260,13 @@ static Row describe(J info){
    r.num[4]=member&&!field(get(get(group,"groupProfile"),"publicGroup"),"groupLink").empty();
  }else if(kind=="direct"){
    auto c=get(info,"contact"),conn=get(c,"activeConn");
-   if(!conn)return r; // Includes the suggested service contact on a fresh profile.
+   auto state=field(c,"contactStatus");
+   bool archived=state=="deletedByUser"||state=="deleted";
+   if(!conn&&!archived)return r; // Includes the suggested service contact on a fresh profile.
    string status=type(get(conn,"connStatus"));
    r.text[0]="@"+number(c,"contactId");r.text[1]=field(c,"localDisplayName");
-   r.num[0]=status=="ready"||status=="sndReady"?0:1;
-   r.text[2]=r.num[0]?"Connecting":"Direct message";
+   r.num[0]=!archived&&(status=="ready"||status=="sndReady")?0:1;
+   r.text[2]=archived?"History only":r.num[0]?"Connecting":"Direct message";
  }else if(kind=="contactRequest"){
    auto c=get(info,"contactRequest");
    r.text[0]="?"+number(c,"contactRequestId");r.text[1]=field(c,"localDisplayName");
@@ -277,6 +279,17 @@ static Row describe(J info){
 #endif
  return r;
 }
+#ifndef VENA_SHARED
+// Cleared conversations may still be opened from Contacts.
+static string extraChat;
+static Row directoryChat(const string& ref){
+ if(!target(ref))return {};
+ Answer a("/_get chat "+ref+" count=1");
+ if(a.tag!="apiChat"||number(get(a.result,"user"),"userId")!=user)return {};
+ auto row=describe(get(get(a.result,"chat"),"chatInfo"));
+ return row.text[0]==ref?row:Row{};
+}
+#endif
 static bool chats(){
  Answer r("/_get chats "+user+" {\"type\":\"filters\",\"favorite\":false,\"unread\":false}");
  if(r.tag!="apiChats")return false;
@@ -288,6 +301,16 @@ static bool chats(){
    row.num[1]=(int)yyjson_get_uint(get(get(entry,"chatStats"),"unreadCount"));
    out.rows.push_back(std::move(row));
  }
+#ifndef VENA_SHARED
+ if(!extraChat.empty()){
+    for(auto& row:out.rows)if(row.text[0]==extraChat){extraChat.clear();break;}
+    if(!extraChat.empty()){
+       auto row=directoryChat(extraChat);
+       if(!row.text[0].empty())out.rows.push_back(std::move(row));
+       else extraChat.clear();
+    }
+ }
+#endif
  publish(std::move(out));return true;
 }
 #ifndef VENA_SHARED
@@ -428,6 +451,7 @@ static bool validLink(const string& link){
 #ifndef VENA_SHARED
 #include "item.hpp"
 #include "connect.hpp"
+#include "catalog.hpp"
 #endif
 static bool handle(const Job& job){
  int op=job.op;
@@ -446,6 +470,7 @@ static bool handle(const Job& job){
  if(op>=80&&op<=86)return attachmentAction(job);
  if(op==87||op==88)return shareAction(job);
  if(op==4||op==89||op==90)return connectionAction(job);
+ if(op>=91&&op<=97)return catalogRequest(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -467,7 +492,8 @@ static bool handle(const Job& job){
     bool request=ref.size()>1&&ref[0]=='?'&&digits(ref.substr(1));
     if(!ref.empty()&&!target(ref)&&!request)return reject("Select a chat.");
 #ifndef VENA_SHARED
-    if(ref!=selected){clearPeople();shareReview.clear();}
+    if(ref!=selected){clearPeople();shareReview.clear();conversation={};}
+    if(ref!=extraChat)extraChat.clear();
 #endif
     if(ref!=selected)history=70;
     selected=ref;

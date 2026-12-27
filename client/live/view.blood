@@ -292,9 +292,17 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     let guard=with_guard(d,r)
     let edge=if guard {w-80} else if people {w-40} else {w}
     let space=edge-a-(if r.manage {149} else {85})
-    label(a+33,14,space,119,t.ink,r.name)
     let size=measure(119,r.name)
-    if space-size>149 {label(a+size+54,20,space-size-27,14,t.soft,r.role)}
+    let details= !d.shared && d.loaded==r.key && r.access<3
+    let title=if details && space>=86 {smaller(size+2,space-21)} else {space}
+    if details {
+        let extent=smaller(space+34,size+61)
+        if Win.hover()==948 {Win.rect(a-5,10,extent+5,39,7,t.field)}
+        Win.hit(a-5,10,extent+5,39,948)
+        if space>=86 {label(a+title+39,15,16,118,t.soft,"⌄")}
+    }
+    label(a+33,14,title,119,t.ink,r.name)
+    if space-size>149 {label(a+size+70,20,space-size-43,14,t.soft,r.role)}
     if r.manage {
         mid(edge-112,19,62,114,t.accent,"Invite")
         Win.hit(edge-112,10,62,39,17)
@@ -440,6 +448,11 @@ pub fn frame(mut d:Desk) needs { Win } {
         side(t,d,h)
     }
     if d.box!=0 {sheet(t,d,w,h)}
+    else if Win.hover()==948 && !d.drawer {
+        let a=left(w)+20
+        Win.rect(a,52,177,34,7,t.rail)
+        mid(a,59,177,114,t.ink,"Chat details    Ctrl I")
+    }
     else if Win.hover()==79 && !d.drawer {
         let a=left(w)+19
         Win.rect(a,h-117,168,34,7,t.rail)

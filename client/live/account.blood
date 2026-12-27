@@ -87,7 +87,7 @@ pub fn settings_input(mut d:Desk,id:i32) needs { Win,Chat } {
     if op>=48 {put(value)}
 }
 pub fn setting_row(t:Paint,x:i32,y:i32,w:i32,id:i32,name:str,value:str) needs { Win } {
-    let sel=Win.hover()==id
+    let sel=id!=0 && Win.hover()==id
     if sel {Win.rect(x-7,y,w+14,46,8,t.field)}
     let tag=smaller(w/2,measure(14,value)+2)
     label(x,y+11,w-tag-26,115,if id==83 {t.accent} else {t.ink},name)

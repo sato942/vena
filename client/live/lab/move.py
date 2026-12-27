@@ -82,6 +82,8 @@ def build(root):
                 "share.blood",
                 "connect.hpp",
                 "connect.blood",
+                "catalog.hpp",
+                "catalog.blood",
                 "package.blood",
                 "session.blood",
                 "view.blood",

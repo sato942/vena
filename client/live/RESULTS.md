@@ -1,5 +1,13 @@
 # Vena Personal verification
 
+## Chat details and directories
+
+The standalone 7.1.7.0 lab used fresh stores. `--people` verified search, draft preservation, refusing a direct-chat clear request for a group, removing local history after leaving and ending an empty owner-created group. Lowercase confirmation and Enter did not end the group. The group screens were also inspected at 345 × 490 in light mode.
+
+`--people-network` connected two disposable profiles over real relays. A direct contact showed the expected identity, send and receive queues and a shared group. The test disabled reactions, set a 600-second timer, checked both saved settings, restored defaults and rejected an expired deletion confirmation. It confirmed the separate Incognito identity and deleted that connection and chat. The original contact was still usable after clearing. Disconnecting kept a subsequent message read-only, then local deletion succeeded. Notification stayed off. Ending a group with other members, notification delivery and other individual permissions were not tested.
+
+The `--list-bench` fixture alternated two queries over 5,000 fictional chats. Each returned 1,111 matches. Reading the new input, filtering and drawing an offscreen frame took 1.0963 ms median and 1.2395 ms p95 across 60 samples after warmup. The fixture navigated to the final match and filtered back to one. This excludes fetching directories, hardware input and display latency.
+
 ## Checking links
 
 The Windows `--people-network` run checked a one-time invitation from a temporary peer, ignored Enter on the confirmation screen and connected after an explicit click. The peer received the first message. Checking the same link again identified the existing contact. Opening a card for the user's own address produced an own-link result with no connect action.

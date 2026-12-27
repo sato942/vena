@@ -19,8 +19,9 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Requests | Available | `APIAcceptContact` `APIRejectContact` | Accept or decline a direct request. Decline requires confirmation. |
 | Request defaults | Available | `APISetUserAutoAcceptMemberContacts` `APISetUserAutoAcceptGroupInvitations` | Configure per-profile acceptance. Read back the saved profile after both changes. |
 | Conversations | Partial | `APIGetChats` `APIGetChat` `APIChatItemsRead` | Direct chats and main group threads, unread items and up to 700 recent items. Other chat types, arbitrary paging, filters and full-history search remain. |
-| Contacts | Partial | `APIListContacts` | Invite connected contacts. No complete contacts directory. |
-| Conversation details | Open | `APIContactInfo` `APIListGroups` `APIDeleteChat` `APISetContactPrefs` | Inspect, configure and remove conversations. |
+| Directories | Available | `APIListContacts` `APIListGroups` | Search contacts, groups and groups in common. Name search is local. Disconnected results without a chat cannot start a connection here. |
+| Conversation details | Partial | `APIContactInfo` `APISetContactPrefs` | Show profile, Incognito identity and queue counts. Edit seven per-contact feature permissions and the timer. Detailed queue states and bot command menus remain. |
+| Conversation removal | Partial | `APIDeleteChat` | Clear direct history, disconnect with or without history, erase inactive history and end an owned group. Pending connections and scoped chats are missing. |
 | Message details | Partial | `APIGetChatItemInfo` | Browse versions and timestamps. Review file server names when supplied. Delivery breakdowns and forwarding context remain. |
 | Messages | Partial | `APISendMessages` `APIUpdateChatItem` `APIDeleteChatItem` `APIChatItemReaction` | Single text messages, files with captions, quotes, edits, local and broadcast deletion and six reaction choices. Missing other content, bulk operations, other deletion modes, signing, live and timed messages and mentions. |
 | Message moderation | Partial | `APIDeleteMemberChatItem` | Moderate one eligible post as the current user. Bulk selection remains. |
@@ -37,6 +38,8 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Remote control | Open | `ConnectRemoteCtrl` `VerifyRemoteCtrlSession` | The local Desktop connector uses its own restricted protocol. |
 
 ## Verification boundaries
+
+- [Directories and removal](../client/live/RESULTS.md#chat-details-and-directories) cover the tested permissions, archived chats, group roles and confirmation behavior. Untested variants include peer notification, ending a group with other members and the remaining feature policies.
 
 - [Connection checks](../client/live/RESULTS.md#checking-links) confirmed a prepared invitation with first-message delivery, a prepared group join, known and own links, and Incognito in both directions.
 

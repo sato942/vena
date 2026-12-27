@@ -42,6 +42,22 @@ priv fn bench_list(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
             if d.rooms[idx].draft!="keep me" || d.rooms[idx].reply!="96" || d.rooms[idx].offset!=127 {return 43}
         }
     }
+    d.phase=2
+    popup(mut d,14)
+    for turn in 0..61 {
+        put(if turn%2==0 {"Lab 4"} else {"lab 2"})
+        let _=Lab.sample(0,8)
+        remember(mut d)
+        frame(mut d)
+        if Lab.sample(0,9)!=1 || d.matches.len()!=1111 {return 44}
+    }
+    for j in 0..1115 {book_input(mut d,25)}
+    if d.choice!=1110 || lookup(d,d.choice)>=d.rooms.len() {return 45}
+    frame(mut d)
+    let _=Lab.step(148)
+    put("lab 5000")
+    remember(mut d)
+    if d.choice!=0 || d.matches.len()!=1 || d.rooms[lookup(d,0)].key!="#5000" {return 46}
     0
 }
 priv fn bench_scroll(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
@@ -101,6 +117,252 @@ priv fn wait_update(mut d:Desk) needs { Win,Chat,Lab } {
     }
     frame(mut d)
 }
+priv fn group_book(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    put("Unsent draft")
+    dispatch(mut d,6)
+    frame(mut d)
+    if d.box!=14 || Win.click(952,0)!=952 {return 170}
+    dispatch(mut d,952)
+    wait_update(mut d)
+    if d.book.len()!=1 || d.book[0].key!="#1" || d.book[0].name!="Studio" {return 171}
+    let _=Lab.step(140)
+    put("absent")
+    dispatch(mut d,1)
+    if !d.matches.is_empty() {return 172}
+    put("udio")
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.box!=0 || d.key!="#1" || d.rooms[selected(d)].draft!="Unsent draft" {return 173}
+    if Win.click(948,0)!=948 {return 174}
+    dispatch(mut d,948)
+    wait_update(mut d)
+    if d.box!=90 || d.about.name!="Studio" || d.about.role!="owner" || d.about.removal!=3 {return 175}
+    let _=Lab.step(141)
+    dispatch(mut d,956)
+    put("delete")
+    dispatch(mut d,982)
+    frame(mut d)
+    if d.box!=96 || d.waiting!=0 || Win.click(982,0)==982 {return 176}
+    put("DELETE")
+    dispatch(mut d,3)
+    frame(mut d)
+    if d.waiting!=0 || Win.click(982,0)!=982 {return 177}
+    let _=Lab.step(142)
+    let ticket=d.about.ticket.clone()
+    submit(mut d,96,"#1","messages",ticket)
+    wait_update(mut d)
+    if d.box!=0 || d.info!="Check your role and review this group again." {return 178}
+    put("")
+    dispatch(mut d,25)
+    0
+}
+priv fn remove_lab_groups(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,948)
+    wait_update(mut d)
+    if d.about.removal!=2 || d.about.state!="left" {return 179}
+    dispatch(mut d,956)
+    dispatch(mut d,982)
+    wait_update(mut d)
+    if d.info!="Local history deleted." {return 180}
+    dispatch(mut d,10)
+    dispatch(mut d,22)
+    put("Temporary group")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    for i in 0..350 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if !d.loaded.is_empty() && d.loaded==d.key && d.rooms[selected(d)].name=="Temporary group" {break}
+    }
+    dispatch(mut d,948)
+    wait_update(mut d)
+    if d.about.name!="Temporary group" || d.about.removal!=3 {return 181}
+    dispatch(mut d,956)
+    put("DELETE")
+    dispatch(mut d,982)
+    wait_update(mut d)
+    if d.info!="Group ended." {return 182}
+    for i in 0..350 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.rooms.is_empty() {break}
+    }
+    if !d.rooms.is_empty() {return 183}
+    0
+}
+priv fn wait_chat(mut d:Desk,key:str) -> bool needs { Win,Chat,Lab } {
+    for j in 0..500 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.loaded==key && d.key==key {return true}
+    }
+    false
+}
+priv fn shared_group(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,7)
+    dispatch(mut d,6)
+    dispatch(mut d,951)
+    wait_update(mut d)
+    put("linden")
+    dispatch(mut d,1)
+    frame(mut d)
+    if d.matches.len()!=1 {return 184}
+    let _=Lab.step(143)
+    let contact=d.book[d.matches[0]].key.clone()
+    dispatch(mut d,3)
+    if !wait_chat(mut d,contact) {return 185}
+    dispatch(mut d,948)
+    wait_update(mut d)
+    if d.box!=90 || d.about.name!="Linden" || d.about.identity!="Elm" {return 186}
+    let _=Lab.step(144)
+    if !d.about.writable || d.about.removal!=1 || d.about.features.len()!=7 {return 187}
+    dispatch(mut d,955)
+    frame(mut d)
+    if d.box!=97 || d.about.receive<1 || d.about.send<1 {return 188}
+    dispatch(mut d,69)
+    dispatch(mut d,954)
+    wait_update(mut d)
+    if d.bookTab!=3 || d.matches.len()!=1 || d.book[0].key!="#1" {return 189}
+    dispatch(mut d,3)
+    if !wait_chat(mut d,"#1") || input()!="Save this draft" {return 190}
+    dispatch(mut d,7)
+    for j in 0..400 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.people.len()==2 && d.rosterReady {break}
+    }
+    if d.people.len()!=2 || !d.rosterReady {return 191}
+    0
+}
+priv fn contact_preferences(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,948)
+    wait_update(mut d)
+    dispatch(mut d,953)
+    frame(mut d)
+    if d.box!=91 || d.about.features.len()!=7 || d.about.features[2].key!="reactions" {return 192}
+    let _=Lab.step(145)
+    dispatch(mut d,962)
+    dispatch(mut d,975)
+    frame(mut d)
+    if d.box!=92 || d.about.choice!="no" || Win.click(977,0)!=977 {return 193}
+    let _=Lab.step(146)
+    let expired=d.about.ticket.clone()
+    dispatch(mut d,977)
+    wait_update(mut d)
+    if d.box!=91 || d.about.features[2].choice!="no" || d.about.features[2].forMe {return 194}
+    dispatch(mut d,960)
+    dispatch(mut d,974)
+    put("0")
+    dispatch(mut d,977)
+    if d.waiting!=0 || d.box!=93 {return 216}
+    put("600")
+    dispatch(mut d,1)
+    frame(mut d)
+    if d.box!=93 || d.about.choice!="yes" {return 195}
+    dispatch(mut d,977)
+    wait_update(mut d)
+    if d.box!=91 || d.about.features[0].ttl!="600" || d.about.features[2].choice!="no" {return 196}
+    dispatch(mut d,960)
+    dispatch(mut d,973)
+    dispatch(mut d,977)
+    wait_update(mut d)
+    if d.box!=91 || !d.about.features[0].choice.is_empty() || !d.about.features[0].ttl.is_empty() {return 197}
+    dispatch(mut d,962)
+    dispatch(mut d,973)
+    dispatch(mut d,977)
+    wait_update(mut d)
+    if d.box!=91 || !d.about.features[2].choice.is_empty() {return 198}
+    let contact=d.key.clone()
+    submit(mut d,96,contact,"full",expired)
+    wait_update(mut d)
+    if d.info!="Details changed. Reopen this chat." || d.box!=0 {return 199}
+    0
+}
+priv fn remove_lab_contacts(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    let normal=d.key.clone()
+    let second=""
+    for i in 0..600 {
+        let _=Lab.step(0)
+        drain(mut d)
+        for j in 0..d.rooms.len() {
+            let r=d.rooms[j]
+            if r.key.starts_with("@") && r.key!=normal && r.access==0 {second=r.key.clone();break}
+        }
+        if !second.is_empty() {break}
+    }
+    if second.is_empty() {return 200}
+    activate(mut d,second)
+    if !wait_chat(mut d,second) {return 201}
+    dispatch(mut d,948)
+    wait_update(mut d)
+    if !d.about.incognito || d.about.identity.is_empty() || d.about.identity=="Elm" {return 202}
+    dispatch(mut d,956)
+    dispatch(mut d,980)
+    dispatch(mut d,3)
+    if d.box!=95 || d.waiting!=0 || d.about.notify {return 203}
+    dispatch(mut d,982)
+    wait_update(mut d)
+    if d.info!="Contact and chat removed." {return 204}
+    for i in 0..300 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if locate(d,second)>=d.rooms.len() {break}
+    }
+    if locate(d,second)<d.rooms.len() {return 205}
+    activate(mut d,normal)
+    if !wait_chat(mut d,normal) {return 206}
+    dispatch(mut d,948)
+    wait_update(mut d)
+    dispatch(mut d,956)
+    frame(mut d)
+    let _=Lab.step(147)
+    dispatch(mut d,978)
+    dispatch(mut d,982)
+    wait_update(mut d)
+    if d.info!="Chat cleared. Contact kept." {return 207}
+    dispatch(mut d,6)
+    dispatch(mut d,951)
+    wait_update(mut d)
+    put("Linden")
+    dispatch(mut d,3)
+    if !wait_chat(mut d,normal) || d.rooms[selected(d)].access!=0 {return 208}
+    for j in 0..d.posts.len() {
+        if d.posts[j].body=="Hello Linden" {return 209}
+    }
+    put("Keep this message")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    for i in 0..400 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if !d.posts.is_empty() && d.posts[0].body=="Keep this message" {break}
+    }
+    if d.posts.is_empty() || d.posts[0].body!="Keep this message" {return 210}
+    dispatch(mut d,948)
+    wait_update(mut d)
+    dispatch(mut d,956)
+    dispatch(mut d,979)
+    dispatch(mut d,982)
+    wait_update(mut d)
+    if d.info!="Contact removed. History kept." {return 211}
+    for i in 0..400 {
+        let _=Lab.step(0)
+        drain(mut d)
+        let idx=locate(d,normal)
+        if idx<d.rooms.len() && d.rooms[idx].access==1 {break}
+    }
+    if locate(d,normal)>=d.rooms.len() || d.rooms[locate(d,normal)].access!=1 {return 212}
+    activate(mut d,normal)
+    if !wait_chat(mut d,normal) || d.posts.is_empty() || d.posts[0].body!="Keep this message" {return 213}
+    dispatch(mut d,948)
+    wait_update(mut d)
+    if d.about.removal!=2 || d.about.writable {return 214}
+    dispatch(mut d,956)
+    dispatch(mut d,982)
+    wait_update(mut d)
+    if d.info!="Local history deleted." {return 215}
+    0
+}
 priv fn incognito_connection(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,21)
     frame(mut d)
@@ -113,7 +375,7 @@ priv fn incognito_connection(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.info!="Connection started." {return 164}
     if Lab.peer(11)!=1 {return 165}
-    0
+    remove_lab_contacts(mut d)
 }
 priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     // These profiles and their address are destroyed with the lab.
@@ -186,6 +448,8 @@ priv fn test_share(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
                 dispatch(mut d,941)
                 if d.waiting!=0 {return 157}
                 dispatch(mut d,2)
+                let prefs=contact_preferences(mut d)
+                if prefs!=0 {return prefs}
                 return incognito_connection(mut d)
             }
         }
@@ -334,6 +598,8 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.loaded=="#1" {break}
     }
     if d.loaded!="#1" {return 4}
+    let book=group_book(mut d)
+    if book!=0 {return book}
     frame(mut d)
     put("A caption")
     dispatch(mut d,79)
@@ -528,6 +794,8 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         }
         if d.people.len()!=2 || d.people[1].access!=2 {return 15}
         if d.people[1].name!="Linden" {return 16}
+        let common=shared_group(mut d)
+        if common!=0 {return common}
         let posting=Lab.peer(4)
         if posting!=1 {return if posting==2 {123} else {67}}
         for turn in 0..1600 {
@@ -607,7 +875,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.info!="You left the group." || d.panel {return 24}
     if Lab.peer(0)==1 {return test_share(mut d)}
-    0
+    remove_lab_groups(mut d)
 }
 pub fn main() -> u8 {
     provide { Win,Chat,Lab } {

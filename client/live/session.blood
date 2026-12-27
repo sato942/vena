@@ -61,6 +61,10 @@ pub struct Desk {
     attachment:Attachment=Attachment {}
     share:ShareCard=ShareCard {}
     plan:LinkReview=LinkReview {}
+    about:ChatProfile=ChatProfile {}
+    book:Vec<Listing>=Vec.new<Listing>()
+    bookTab:i32=0
+    matches:Vec<u64>=Vec.new<u64>()
     shared:bool=false
     desktop:bool=false
     light:bool=false
@@ -118,7 +122,7 @@ pub fn locate(d:Desk,key:str) -> u64 {
     d.indices.lookup(key) ?? d.rooms.len()
 }
 pub fn selected(d:Desk) -> u64 {locate(d,d.key)}
-pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==45 || box==70 || box==73 || box==81 || box==85 || box==88}
+pub fn has_field(box:i32) -> bool {box==11 || box==12 || box==14 || box==16 || box==24 || box==25 || box==29 || box==36 || box==45 || box==70 || box==73 || box==81 || box==85 || box==88 || box==93 || box==96}
 pub fn command(mut d:Desk,op:i32,key:str,text:str,item:str) -> bool needs { Chat } {
     if Chat.request(op,std.bytes.of_str(key),std.bytes.of_str(text),std.bytes.of_str(item))==0 {
         d.info="Busy. Try again in a moment."
@@ -151,6 +155,10 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.attachment=Attachment {}
     d.share=ShareCard {}
     d.plan=LinkReview {}
+    d.about=ChatProfile {}
+    d.book.clear()
+    d.matches.clear()
+    d.bookTab=0
     d.intent=""
     d.contacts.clear()
     let i=selected(d)
@@ -177,8 +185,10 @@ pub fn activate(mut d:Desk,key:str) needs { Win,Chat } {
 pub fn remember(mut d:Desk) needs { Win } {
     if d.phase==1 || has_field(d.box) {
         let value=buffered_input(mut d.buffer)
-        if value!=d.field {d.choice=0}
+        let changed=value!=d.field
+        if changed {d.choice=0}
         d.field=move value
+        if changed && (d.box==14 || d.box==16) {filter_results(mut d)}
         return
     }
     let i=selected(d)
@@ -217,6 +227,7 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
     }
     d.rooms=move list
     d.indices=move indices
+    if d.box==14 && d.bookTab==0 {filter_results(mut d)}
     let i=selected(d)
     if d.box>=60 && d.box<=64 && i<d.rooms.len() && !with_guard(d,d.rooms[i]) {dismiss(mut d)}
     if !d.key.is_empty() && selected(d)>=d.rooms.len() {activate(mut d,"")}
@@ -302,6 +313,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
         d.depths.clear()
     }
     d.posts=move fresh
+    if d.box==16 {filter_results(mut d)}
     if !valid {
         d.rooms[k].reply=""
         d.rooms[k].quote=""
@@ -318,6 +330,18 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op>=91 && op<=97 {
+        d.submitted=""
+        if op==97 && d.box==14 && kind==5 {d.nextKey=key.clone()}
+        else if op==96 && kind==5 && key==d.key {
+            activate(mut d,"")
+            d.info=msg.clone()
+        } else if (d.box==14 && (op<=93 || op==97)) || (d.box>=90 && key==d.key) {
+            if op==94 || op==95 || op==96 {dismiss(mut d)}
+            d.info=msg.clone()
+        }
+        return
+    }
     if op==4 || op==89 {
         if d.box==87 {
             dismiss(mut d)
@@ -441,6 +465,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==16 {attachment_update(mut d)}
         else if kind==17 {share_update(mut d)}
         else if kind==18 {plan_update(mut d)}
+        else if kind==19 || kind==20 {catalog_update(mut d,kind)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()
