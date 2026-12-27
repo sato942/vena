@@ -29,6 +29,7 @@ from replies import Replies, SPEAKERS
 from project import SOURCE_OFFER, SOURCE_URL, VERSION
 from rook_runtime import ROOT, check_runtime, data_directory, native_setup
 from rook_access import Access, issue_local_code
+from room_access import RoomAccess
 from yarl import URL
 
 native_setup()
@@ -114,9 +115,11 @@ class Rook:
         self.contacts = {}
         self.link = ""
         self.profile_name = ""
+        self.room_access = RoomAccess(self)
         self.reset_inbox()
 
     def reset_inbox(self):
+        self.room_access.revoke()
         if hasattr(self, "mod"):
             self.mod.inbox.db.close()
         if self.demo:
@@ -149,6 +152,10 @@ class Rook:
                          and g["membership"]["memberStatus"] in ("removed","left","deleted","rejected")]
         self.groups.clear()
         self.groups.update(current)
+        self.room_access.expire()
+        for gid, group in current.items():
+            if not group["eligible"]:
+                self.room_access.revoke(gid)
         for gid in list(self.mod.live):
             if (not self.groups.get(gid, {}).get("eligible") or
                     role_issue(self.groups[gid]["role"],rule_role(self.mod.rules.get(gid)[0]))):
@@ -193,6 +200,8 @@ class Rook:
                 self.mode = "offline"
                 self.mod.api = self.client = self.mod.recipient = None
                 self.mod.live.clear()
+                self.mod.live_session.clear()
+                self.room_access.revoke()
                 self.mod.before_live.clear()
                 self.mod.rename_waits.clear()
                 self.replies.reset()
@@ -358,7 +367,9 @@ class Rook:
     async def action(self, data):
         op, ident = data.get("op"), data.get("id")
         if op == "quit" and data.get("confirm") is True:
+            self.room_access.revoke()
             self.mod.live.clear()
+            self.mod.live_session.clear()
             self.mod.before_live.clear()
             self.mod.rename_waits.clear()
             self.mod.recipient = None
@@ -546,7 +557,7 @@ def make_app(rook, port, access=None):
 
     async def state(request):
         zone = datetime.now().astimezone().strftime("UTC%z")
-        return web.json_response(dict(rook.state(), access=access.describe(request),
+        return web.json_response(dict(rook.state(), access=access.describe(request), roomAccess=not request.secure,
                                       timeZone=zone[:-2] + ":" + zone[-2:]))
 
     async def health(request):
@@ -597,7 +608,7 @@ def make_app(rook, port, access=None):
             op = data.get("op")
             if access.container and op == "quit":
                 return web.json_response({"message": "Stop Vena with Docker Compose."}, status=403)
-            if request.secure and op in ("quit", "pairDevice", "revokeDevices"):
+            if request.secure and op in ("quit", "pairDevice", "revokeDevices", "pairRoom", "revokeRoom"):
                 return web.json_response({"message":"Use the local Vena window."}, status=403)
             if op in ("pairDevice", "revokeDevices"):
                 if not access.origin:
@@ -607,8 +618,11 @@ def make_app(rook, port, access=None):
                 if data.get("confirm") is not True:
                     raise web.HTTPBadRequest()
                 access.revoke()
+                rook.room_access.revoke()
                 return web.json_response({"result":True})
             try:
+                if op in ("pairRoom", "revokeRoom"):
+                    return web.json_response({"result": await rook.room_access.manage(data, access)})
                 result = await rook.action(data)
             except ReviewError as exc:
                 return web.json_response({"message": str(exc)}, status=409)
@@ -626,6 +640,7 @@ def make_app(rook, port, access=None):
             await asyncio.sleep(5)
             async with rook.lock:
                 if time.monotonic() >= next_prune:
+                    rook.room_access.expire()
                     rook.mod.prune()
                     rook.waits.prune(time.time())
                     rook.mod.inbox.db.execute("DELETE FROM member_history WHERE stamp < ?", (time.time()-604800,))
@@ -657,6 +672,7 @@ def make_app(rook, port, access=None):
     app.router.add_get("/api/state", state)
     app.router.add_get(r"/api/thumbnail/{id:\d+}", thumbnail)
     app.router.add_post("/api/action", action)
+    app.router.add_post("/api/room", rook.room_access.endpoint)
     return app
 
 

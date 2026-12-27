@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// On-demand room access only. The chat worker snapshots the local membership.
+// This separate worker owns all HTTP requests and room sessions. No admin cookies.
+struct GuardSession {
+ string origin,secret,bot,member;
+ ~GuardSession(){eraseSecret(secret);}
+};
+static std::map<string,GuardSession> guardSessions;
+static std::thread guardWorker;
+static std::atomic<bool> guardBusy{false};
+struct Internet {
+ HINTERNET handle;
+ ~Internet(){if(handle)WinHttpCloseHandle(handle);}
+ operator HINTERNET()const{return handle;}
+};
+struct GuardReply {
+ yyjson_doc* doc=nullptr;
+ DWORD status=0;
+ ~GuardReply(){yyjson_doc_free(doc);}
+ J fetch(const GuardSession& server,const string& body){
+    if(server.origin.size()>300||server.secret.empty()||server.secret.size()>80||
+       server.secret.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-")!=string::npos)
+       return nullptr;
+    auto& url=server.origin;
+    bool tls=url.rfind("https://",0)==0;
+    if(!tls&&url.rfind("http://127.0.0.1:",0)!=0)return nullptr;
+    auto authority=url.substr(tls?8:7);
+    if(authority.empty()||authority.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.-:")!=string::npos)return nullptr;
+    auto colon=authority.find(':');
+    auto host=authority.substr(0,colon);
+    if(host.empty()||(!tls&&host!="127.0.0.1"))return nullptr;
+    unsigned port=443;
+    if(colon!=string::npos){
+       auto value=authority.substr(colon+1);
+       if(value.size()>5||!digits(value))return nullptr;
+       port=(unsigned)atoi(value.c_str());
+       if(!port||port>65535)return nullptr;
+    }
+    wstring name(host.begin(),host.end());
+    Internet net{WinHttpOpen(L"Vena Personal",WINHTTP_ACCESS_TYPE_NO_PROXY,
+        WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)};
+    if(!net||!WinHttpSetTimeouts(net,3500,4000,5000,6000))return nullptr;
+    Internet connection{WinHttpConnect(net,name.c_str(),(INTERNET_PORT)port,0)};
+    if(!connection)return nullptr;
+    Internet request{WinHttpOpenRequest(connection,L"POST",L"/api/room",nullptr,
+          WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,tls?WINHTTP_FLAG_SECURE:0)};
+    DWORD disable=WINHTTP_DISABLE_COOKIES|WINHTTP_DISABLE_REDIRECTS|WINHTTP_DISABLE_AUTHENTICATION;
+    if(!request||!WinHttpSetOption(request,WINHTTP_OPTION_DISABLE_FEATURE,&disable,sizeof disable))return nullptr;
+    wstring header=L"Content-Type: application/json\r\nAuthorization: Vena-Room ";
+    header.append(server.secret.begin(),server.secret.end());
+    BOOL sent=WinHttpSendRequest(request,header.c_str(),(DWORD)header.size(),
+          (void*)body.data(),(DWORD)body.size(),(DWORD)body.size(),0);
+    SecureZeroMemory(&header[0],header.size()*sizeof(wchar_t));
+    if(!sent||!WinHttpReceiveResponse(request,nullptr))return nullptr;
+    DWORD size=sizeof status;
+    if(!WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,
+          WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX)||status!=200)return nullptr;
+    auto start=GetTickCount64();
+    string result;
+    char buf[8192];DWORD count=0;
+    while(!stopping&&GetTickCount64()-start<10000&&result.size()<768*1024){
+       if(!WinHttpReadData(request,buf,sizeof buf,&count))break;
+       if(!count){doc=yyjson_read(result.data(),result.size(),0);break;}
+       result.append(buf,count);
+    }
+    eraseSecret(result);SecureZeroMemory(buf,sizeof buf);
+    return doc?yyjson_doc_get_root(doc):nullptr;
+ }
+};
+static bool hasGuard(const Directory& group,const string& bot){
+ for(const auto& p:group.people)
+    if(p.identity==bot&&p.id!=group.me.id&&level(p.role)>=4&&active(p.status)&&!p.blocked)return true;
+ return false;
+}
+static void reviewRoom(Job job,Directory group){
+ const auto& ref=job.ref;
+ Event e{14};Row& h=e.head;h.text[0]=ref;
+ auto finish=[&](int status,string message=""){
+    h.num[0]=status;h.text[1]=std::move(message);
+    if(job.op==61)eraseSecret(job.body);
+    guardBusy=false;
+    if(!stopping)publish(std::move(e));
+ };
+ if(job.op==61){
+    auto space=job.body.find(' ');
+    if(space==string::npos)return finish(0,"Paste the entire code from Guard.");
+    GuardSession temp;
+    temp.origin=job.body.substr(0,space);temp.secret=job.body.substr(space+1);
+    eraseSecret(job.body);
+    GuardReply reply;
+    auto paired=reply.fetch(temp,"{\"op\":\"pair\"}");
+    if(!paired)return finish(0,reply.status==401?"Code expired. Create a new one.":"Check the code and Guard connection.");
+    temp.bot=field(paired,"bot");temp.member=group.me.identity;
+    eraseSecret(temp.secret);temp.secret=field(paired,"session");
+    if(temp.secret.empty()||temp.bot.empty()||!hasGuard(group,temp.bot))
+       return finish(0,"Guard doesn’t match this group.");
+    guardSessions.erase(ref);
+    guardSessions.emplace(ref,temp);
+ }
+ auto at=guardSessions.find(ref);
+ if(at==guardSessions.end())return finish(0);
+ auto& auth=at->second;
+ if(auth.member!=group.me.identity||!hasGuard(group,auth.bot)){
+    guardSessions.erase(at);
+    return finish(0,"Membership changed. Pair again.");
+ }
+ if(job.op==62){
+    GuardReply reply;
+    bool done=flag(reply.fetch(auth,"{\"op\":\"disconnect\"}"),"disconnected");
+    guardSessions.erase(at);
+    return finish(0,done?"Disconnected.":"Link forgotten. Revoke access in Guard.");
+ }
+ auto problem=[&](DWORD status,bool action){
+    if(status==401||status==403){
+       guardSessions.erase(ref);
+       return finish(0,"Access ended. Pair again.");
+    }
+    return finish(-1,action?"Check Guard before retrying this review.":
+                            "Guard unavailable. Check the connection.");
+ };
+ auto member=",\"member\":"+json(auth.member);
+ if(job.op==63||job.op==64){
+    bool full=job.body.size()>1&&job.body[0]=='1';
+    if(!digits(job.item)||job.body.size()<2||!digits(job.body.substr(1)))return finish(-1,"Reopen this review.");
+    string action=job.op==63?"keep":"remove";
+    auto body="{\"op\":"+json(action)+member+",\"id\":"+job.item+",\"version\":"+job.body.substr(1)+
+        ",\"confirm\":true,\"fullDelete\":"+(full?"true":"false")+"}";
+    GuardReply decided;
+    if(!flag(decided.fetch(auth,body),"handled"))return problem(decided.status,true);
+    h.text[2]=job.op==63?"Kept":"Removal requested";
+ }
+ string page=job.op==65&&digits(job.item)?",\"before\":"+job.item:"";
+ GuardReply reply;
+ auto result=reply.fetch(auth,"{\"op\":\"inbox\""+member+page+"}");
+ if(!result||!yyjson_is_arr(get(result,"cases")))return problem(reply.status,false);
+ h.num[1]=flag(result,"live");h.num[2]=flag(result,"review");
+ h.num[3]=flag(result,"fullDelete");h.num[4]=flag(result,"more");
+ size_t i,n;J item;
+ yyjson_arr_foreach(get(result,"cases"),i,n,item){
+    Row r;r.text[0]=field(item,"id");r.text[1]=field(item,"author");
+    r.text[2]=field(item,"reason");r.text[3]=field(item,"body");r.text[4]=number(item,"version");
+    if(!digits(r.text[0])||!digits(r.text[4])||i>=30)return finish(-1,"Unexpected review data.");
+    r.num[0]=h.num[2]&&flag(item,"keep");
+    r.num[1]=h.num[2]&&h.num[1]&&flag(item,"remove");
+    r.num[2]=(int)yyjson_get_uint(get(item,"copies"));
+    e.rows.push_back(std::move(r));
+ }
+ finish(1);
+}
+static bool guardRequest(const Job& job){
+ auto fail=[&](string why){
+    Event e{14};e.head.text[0]=job.ref;e.head.text[1]=std::move(why);
+    e.head.num[0]=-1;publish(std::move(e));return false;
+ };
+ if(guardBusy)return fail("Guard is busy. Retry in a moment.");
+ Directory group;
+ if(!group.fetch(job.ref)||group.me.identity.empty()||group.me.blocked||level(group.me.role)<4)
+    return fail("Check your moderator role.");
+ if(guardWorker.joinable())guardWorker.join();
+ guardBusy=true;
+ guardWorker=std::thread(reviewRoom,job,std::move(group));
+ return false;
+}

@@ -4,8 +4,9 @@
 #endif
 FN int vena_fixture(int mode){
  if(mode==0){Sleep(20);return 0;}
- if(mode==1){
-   if(!SendMessageW(edit,EM_GETPASSWORDCHAR,0,0))return 0;
+ if(mode==1||mode==5){
+   if(mode==1&&!SendMessageW(edit,EM_GETPASSWORDCHAR,0,0))return 0;
+   if(mode==5&&focusMode!=11)return 0;
    char line[4097]={};if(!fgets(line,4097,stdin))return 0;
    vena_put(line,strcspn(line,"\r\n"));SecureZeroMemory(line,sizeof line);
    return 1;

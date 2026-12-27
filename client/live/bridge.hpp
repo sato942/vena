@@ -16,6 +16,8 @@
 #include <bcrypt.h>
 #include <wincrypt.h>
 #ifndef VENA_SHARED
+#include <map>
+#include <winhttp.h>
 #include "miniz.h"
 #endif
 
@@ -197,6 +199,7 @@ static int history=70;
 #include "account.hpp"
 static bool membersChanged=false;
 #include "migration.hpp"
+#include "guard.hpp"
 static void pump(){
  while(!stopping){
     char* reply=receive(controller,350000);
@@ -374,6 +377,7 @@ static bool handle(const Job& job){
  if(op>=16&&op<=19)return peopleAction(job);
  if(op>=40&&op<=51)return accountAction(job);
  if(op>=52&&op<=54)return inspectItem(job);
+ if(op>=60&&op<=65)return guardRequest(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -537,6 +541,7 @@ static void run(){
        }
        if(job.op)refresh=handle(job)||refresh;
 #ifndef VENA_SHARED
+       if(job.op==61)eraseSecret(job.body);
        if((refreshPeople||job.op==9)&&!roster.ref.empty()&&!stopping)listPeople(selected);
 #endif
        if(refresh&&!stopping){
@@ -576,6 +581,10 @@ FN void vena_finish(){
 #endif
  {std::lock_guard<std::mutex> l(sx::lock);sx::cv.notify_all();}
  if(sx::engine.joinable())sx::engine.join();
+#ifndef VENA_SHARED
+ if(sx::guardWorker.joinable())sx::guardWorker.join();
+ sx::guardSessions.clear();
+#endif
  for(auto& j:sx::jobs)if(j.op>=30 && !j.body.empty())SecureZeroMemory(&j.body[0],j.body.size());
 #ifndef VENA_SHARED
  if(sx::exclusive!=INVALID_HANDLE_VALUE)CloseHandle(sx::exclusive);
@@ -612,6 +621,21 @@ FN int vena_request(int op,const char*ref,size_t rl,const char*body,size_t bl,co
  if(op==3&&!sx::jobs.empty()&&sx::jobs.back().op==3)sx::jobs.pop_back();
  sx::jobs.push_back({op,std::string(ref,rl),std::string(body,bl),std::string(item,il)});
  sx::cv.notify_one();return 1;
+}
+FN int vena_guard_pair(const char*ref,size_t len){
+#ifdef VENA_SHARED
+ return 0;
+#else
+ if(focusMode!=32||GetWindowTextLengthW(edit)>400)return 0;
+ wchar_t raw[402]={};
+ int n=GetWindowTextW(edit,raw,402);
+ SetWindowTextW(edit,L"");SendMessageW(edit,EM_EMPTYUNDOBUFFER,0,0);
+ char value[402]={};
+ int size=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,raw,n,value,401,nullptr,nullptr);
+ SecureZeroMemory(raw,sizeof raw);
+ int ok=size>0?vena_request(61,ref,len,value,size,"",0):0;
+ SecureZeroMemory(value,sizeof value);return ok;
+#endif
 }
 FN int vena_pop(){
  std::lock_guard<std::mutex> l(sx::lock);

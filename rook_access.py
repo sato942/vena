@@ -148,6 +148,12 @@ class Access:
             raise web.HTTPForbidden()
         if request.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
             raise web.HTTPForbidden()
+        # This single route authenticates a room credential inside the bot lock.
+        # It never grants a web session or routes to the administrator API.
+        if request.path == "/api/room" and request.method == "POST":
+            return await handler(request)
+        if request.headers.get("Authorization", "").startswith("Vena-Room "):
+            raise web.HTTPForbidden()
         if request.secure or self.container:
             cookie = "__Host-rook" if request.secure else "rook_local"
             now = time.monotonic()

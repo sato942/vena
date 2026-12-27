@@ -13,6 +13,7 @@ pub extern service Chat {
     fn active() -> i32 = "vena_active"
     fn copy_link() -> i32 = "vena_copy"
     fn transfer(op:i32) -> i32 = "vena_transfer"
+    fn guard_pair(key:[u8]) -> i32 = "vena_guard_pair"
 }
 pub struct Letter {
     id:str
@@ -46,6 +47,7 @@ pub struct Desk {
     profile:str=""
     settings:Settings=Settings {}
     detail:Detail=Detail {}
+    guard:GuardInbox=GuardInbox {}
     shared:bool=false
     desktop:bool=false
     light:bool=false
@@ -80,6 +82,7 @@ pub struct Desk {
     // 33 choose initial link role, 34 revoke link, 35 edit link role, 36 rename group
     // 40 settings, 41 profile, 42 address, 43 requests, 44 confirm, 45 edit
     // 50 message details, 51 delete for me, 52 moderate
+    // 60 Guard, 61 guarded pairing field, 62 keep, 63 remove, 64 disconnect
     box:i32=0
     transferText:str=""
     field:str=""
@@ -112,6 +115,7 @@ pub fn submit(mut d:Desk,op:i32,key:str,text:str,item:str) needs { Chat } {
     }
 }
 pub fn dismiss(mut d:Desk) needs { Win } {
+    if d.box==61 {Win.field(0,0,0,0,0,0)}
     d.box=0
     d.drawer=false
     d.field=""
@@ -122,6 +126,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.linkRole=""
     d.settings=Settings {}
     d.detail=Detail {}
+    d.guard=GuardInbox {}
     d.intent=""
     d.contacts.clear()
     let i=selected(d)
@@ -187,6 +192,8 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
     }
     d.rooms=move list
     d.indices=move indices
+    let i=selected(d)
+    if d.box>=60 && d.box<=64 && i<d.rooms.len() && !with_guard(d,d.rooms[i]) {dismiss(mut d)}
     if !d.key.is_empty() && selected(d)>=d.rooms.len() {activate(mut d,"")}
     if !d.nextKey.is_empty() && locate(d,d.nextKey)<d.rooms.len() {
         let key=d.nextKey.clone()
@@ -327,6 +334,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==10 || kind==11 {directory_update(mut d,kind)}
         else if kind==12 {account_update(mut d)}
         else if kind==13 {item_update(mut d)}
+        else if kind==14 {guard_update(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

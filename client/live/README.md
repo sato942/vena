@@ -1,6 +1,6 @@
 # Vena Personal 0.2.2 · Windows x64
 
-This experimental Blood client sends and receives **real SimpleX text messages**. The offline prototype and the Rook moderation app are independent.
+This experimental Blood client sends and receives **real SimpleX text messages**. The offline prototype and Guard run independently.
 
 **Upgrading?** Quit the older Vena Personal window and open the new build from its own folder. Keep the new `core` folder beside the executable. Existing Vena profiles reopen normally.
 
@@ -35,6 +35,10 @@ Use **+** for another conversation or to create a group. Contact requests offer 
 
 These actions use your personal SimpleX identity. Guard's Preview setting applies only to the bot. In shared mode, manage the group in SimpleX Desktop.
 
+### Guard inbox
+
+Open a group you moderate and press **Ctrl G** or choose the shield. [Connect Guard](../../docs/guide.md#connect-vena-personal) using a private room code. This panel acts through the separate bot identity. Check the group, access level and Preview or Live label before deciding. The bot needs no connection to your personal database. Close the panel to return to your draft.
+
 ## Personal settings
 
 Select your name below the chat list or press **Ctrl + comma**. On a narrow window, open the chat list first.
@@ -63,7 +67,7 @@ Only one Vena instance can open this profile. The client uses the bundled Simple
 
 ## Current scope
 
-This unsigned local preview supports one Windows identity and text messaging. There is no phone linking, backup wizard, file transfer in chats, calling, OS notification service, complete group administration or bot integration. Media and some system messages are omitted or reduced to labels. Check [migration tests and limits](MIGRATION.md) and the [earlier measurements](RESULTS.md).
+This unsigned local preview supports one Windows identity and text messaging. There is no phone linking, backup wizard, file transfer in chats, calling, OS notification service or complete group administration. Media and some system messages are omitted or reduced to labels. Check [migration tests and limits](MIGRATION.md) and the [earlier measurements](RESULTS.md).
 
 ## Build from source
 
@@ -82,3 +86,5 @@ $env:BLOOD_CC = (Get-Command clang.exe).Source
 The personal client is AGPL-3.0-only. The local build includes the Vena sources, SimpleX core binaries, yyjson, miniz and their notices. This is a private evaluation build. Review corresponding upstream source and redistribution requirements before any public release.
 
 From this directory, run `python -B lab/move.py PATH_TO_CORE PATH_TO_YYJSON PATH_TO_MINIZ --people` to build a separate, hidden test client. It uses a fresh disposable store and checks both themes, finding yourself, preserving a draft, renaming a group, refusing an outdated confirmation and leaving. Replace `--people` with `--people-network` to also exercise links, an invitation between two disposable profiles, role changes, blocking, unblocking and removal. That option makes real relay connections. Omitting the flag runs the separate [migration test](MIGRATION.md).
+
+Use `--guard-network` in the combined repository to test the room inbox over loopback. Install Guard's Python requirements first and set `SIMPLEX_LIBS_DIR` to the directory of the Guard SDK's core DLLs (7.1.3.0). Keep `PATH_TO_CORE` on 7.1.7.0 for Personal. The test creates two temporary profiles and two groups on real relays. It leaves Guard in Preview and uses synthetic review data. See [the results](RESULTS.md#guard-room-inbox).

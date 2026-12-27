@@ -9,10 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     ".gitignore", "LICENSE", "README.md", "CONTRIBUTING.md", "Start Vena.cmd", "Start Rook.cmd", "requirements.txt",
     "app.py", "desk.py", "disguises.py", "group_control.py", "members.py", "moderation.py", "posting_wait.py", "raid_protection.py",
-    "name_protection.py", "project.py", "replies.py", "rules.py", "rook_access.py", "rook_runtime.py",
+    "name_protection.py", "project.py", "replies.py", "rules.py", "rook_access.py", "room_access.py", "rook_runtime.py",
     ".dockerignore", "Dockerfile", "compose.yaml", "compose.remote.yaml", "pyproject.toml",
     "test_automation.py", "test_desk.py", "test_group_control.py", "test_rook.py",
-    "test_rules.py", "test_startup.py", "test_names.py", "test_access.py",
+    "test_rules.py", "test_startup.py", "test_names.py", "test_access.py", "test_room_access.py",
     "web/controls.js", "web/desk.js", "web/groups.js", "web/index.html",
     "web/rook-profile.png", "web/rook.css", "web/rook.js", "web/rook.svg", "web/tools.js",
     "web/app.webmanifest", "web/sw.js", "web/login.html", "web/login.js", "web/offline.html",

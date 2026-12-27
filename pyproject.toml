@@ -23,7 +23,7 @@ pattern = 'VERSION = "(?P<version>[^"]+)"'
 only-include = [
     "app.py", "desk.py", "disguises.py", "group_control.py", "members.py",
     "moderation.py", "name_protection.py", "posting_wait.py", "raid_protection.py", "project.py", "replies.py",
-    "rook_runtime.py", "rook_access.py", "rules.py",
+    "rook_runtime.py", "rook_access.py", "room_access.py", "rules.py",
 ]
 
 [tool.hatch.build.targets.wheel.force-include]

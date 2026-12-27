@@ -151,7 +151,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     }
     if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
     if d.box!=0 {
-        if d.box>=50 {item_input(mut d,id)}
+        if d.box>=60 {guard_input(mut d,id)}
+        else if d.box>=50 {item_input(mut d,id)}
         else if d.box>=40 {settings_input(mut d,id)}
         else if d.box>=24 {people_input(mut d,id)}
         else if id==21 {popup(mut d,11)}
@@ -179,7 +180,11 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         }
         return
     }
-    if id==68 && !d.shared && d.waiting==0 {
+    if id==66 && !d.drawer && d.waiting==0 && i<d.rooms.len() && with_guard(d,d.rooms[i]) {
+        popup(mut d,60)
+        guard_load(mut d,60)
+    }
+    else if id==68 && !d.shared && d.waiting==0 {
         popup(mut d,40)
         submit(mut d,40,"","","")
     }

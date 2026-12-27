@@ -1,5 +1,11 @@
 # Vena Personal verification
 
+## Guard room inbox
+
+The Windows `--guard-network` lab connected two disposable profiles using real SimpleX relays, with core 7.1.7.0 in Personal and 7.1.3.0 in Guard. Personal refused a grant for a different group, retrieved the correct group's synthetic review over loopback, kept the post in Preview and restored the local draft after disconnecting. Both themes were checked at 420 pixels. Guard's web pairing controls were checked in Edge at 320, 370 and 1280 pixels.
+
+`test_room_access.py` also covers a temporary HTTPS server with a Python client, role changes, expiry, restricted routes, pagination and stale confirmations. Live removal uses a mocked moderator in that test. Remote Windows pairing and a real Live removal through the room inbox remain unverified.
+
 ## Chat list refresh
 
 Windows x64, Blood 0.0.23 release build. The disposable Windows lab delivers the same rotating snapshots to the live client's list handler, with one warm-up and 60 measured refreshes per size. Each turn checks that the draft, reply and scroll position stay with the same chat. The first run used the linear search in `51ee3df`. The second reused a key-to-row index throughout the session.

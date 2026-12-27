@@ -272,6 +272,9 @@ body.welcome {display:grid;grid-template-columns:minmax(0,1fr);min-height:100dvh
 #panel .pair bdi {display:block;font-weight:600}
 .groupActions,.buttonRow,.inlineAction,.inviteActions,.pagination {display:flex;flex-wrap:wrap;gap:10px}
 .groupActions {margin-top:16px}
+.roomGrant label {display:grid;gap:6px;margin-top:14px;font-weight:600;font-size:14px}
+.roomGrant select {width:100%}
+#personalCode {flex:1;min-width:0}
 .groupActions:empty,.buttonRow:empty,.memberTools:empty,#pageMore:empty {display:none}
 .groupActions button {flex:1 1 112px;padding:0 10px;min-height:40px}
 .inviteActions button {padding:0 10px}

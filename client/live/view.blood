@@ -225,7 +225,8 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
     if x==0 {button(t,10,13,15,13,false)}
     icon(t.pen+(if member(r.key) {0} else {10}),a,18,22)
     let people= !d.shared && member(r.key) && r.access<2 && d.loaded==d.key
-    let edge=if people {w-40} else {w}
+    let guard=with_guard(d,r)
+    let edge=if guard {w-80} else if people {w-40} else {w}
     let space=edge-a-(if r.manage {149} else {85})
     label(a+33,14,space,119,t.ink,r.name)
     let size=measure(119,r.name)
@@ -234,6 +235,7 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
         mid(edge-112,19,62,114,t.accent,"Invite")
         Win.hit(edge-112,10,62,39,17)
     }
+    if guard {button(t,w-128,13,66,20,d.box>=60 && d.box<=64)}
     if people {button(t,w-88,13,7,3,d.panel)}
     button(t,w-48,13,5,4,false)
     Win.rect(x,57,w-x,1,0,t.line)
@@ -335,7 +337,7 @@ pub fn frame(d:Desk) needs { Win } {
     if d.phase!=2 {intro(t,d,w,h);Win.end();return}
     let i=selected(d)
     let active= !d.drawer && d.box==0 && !(d.panel && floating(w))
-    if !has_field(d.box) && (!active || i==d.rooms.len() || d.rooms[i].access!=0 || d.loaded!=d.key) {Win.field(0,0,0,0,0,0)}
+    if d.box!=61 && !has_field(d.box) && (!active || i==d.rooms.len() || d.rooms[i].access!=0 || d.loaded!=d.key) {Win.field(0,0,0,0,0,0)}
     if left(w)>0 {side(t,d,h)}
     if i<d.rooms.len() {conversation(t,d,d.rooms[i],w,h,active)} else {home(t,d,w,h)}
     if d.panel && i<d.rooms.len() {member_panel(t,d,w,h)}
@@ -346,6 +348,11 @@ pub fn frame(d:Desk) needs { Win } {
         side(t,d,h)
     }
     if d.box!=0 {sheet(t,d,w,h)}
+    else if Win.hover()==66 && !d.drawer {
+        let a=room_edge(d,w)-202
+        Win.rect(a,52,172,34,7,t.rail)
+        mid(a,59,172,114,t.ink,"Moderation    Ctrl G")
+    }
     else if Win.hover()==7 && !d.drawer {
         let a=room_edge(d,w)-171
         Win.rect(a,52,156,34,7,t.rail)

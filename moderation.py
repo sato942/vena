@@ -233,6 +233,7 @@ class Moderator:
         self.rules = Rules(inbox.db)
         self.groups = {}
         self.live = {}  # group ID -> arm time. Never persisted.
+        self.live_session = {}  # A confirmation belongs to exactly one Live window.
         self.before_live = {}  # Arrivals already known when the clock ties or moves back.
         self.rename_waits = {}  # (group, member) -> (case, deadline), only during this Live session
         self.recent = {}
@@ -252,6 +253,7 @@ class Moderator:
     def disarm(self, gid):
         self.cancel_rename(gid)
         self.live.pop(gid, None)
+        self.live_session.pop(gid, None)
         self.before_live.pop(gid, None)
         self.reset_window(gid)
 
@@ -272,6 +274,7 @@ class Moderator:
         self.before_live[gid] = {row[0] for row in self.inbox.db.execute(
             "SELECT mid FROM arrivals WHERE gid=? AND joined>=?", (gid, start))}
         self.live[gid] = start
+        self.live_session[gid] = object()
 
     def prune(self):
         self.inbox.prune()

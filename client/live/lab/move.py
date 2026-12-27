@@ -23,7 +23,8 @@ if __name__ != "__main__":
 scripts = pathlib.Path(__file__).resolve().parent
 live = scripts.parent
 base = live.parent
-people = sys.argv[-1] in ("--people", "--people-network", "--list-bench")
+guard = sys.argv[-1] == "--guard-network"
+people = guard or sys.argv[-1] in ("--people", "--people-network", "--list-bench")
 if len(sys.argv) != 4 + int(people):
     raise SystemExit("Expected path to libs, yyjson and miniz")
 libs, yyjson, miniz = [pathlib.Path(s).resolve() for s in sys.argv[1:4]]
@@ -70,6 +71,8 @@ def build(root):
                 "account.blood",
                 "item.hpp",
                 "item.blood",
+                "guard.hpp",
+                "guard.blood",
                 "package.blood",
                 "session.blood",
                 "view.blood",
@@ -96,7 +99,7 @@ def build(root):
         "main.blood",
         code(live / "main.blood").split("pub fn main()")[0]
         + "\n"
-        + code(scripts / ("people.blood" if people else "driver.blood")),
+        + code(scripts / ("guard.blood" if guard else "people.blood" if people else "driver.blood")),
     )
     cpp = code(base / "window.cpp")
     assert "headless=false;" in cpp
@@ -142,7 +145,13 @@ if people:
     with tempfile.TemporaryDirectory(prefix="VenaMembers-") as workspace:
         root = pathlib.Path(workspace)
         build(root)
-        test_people(root)
+        if guard:
+            import asyncio
+            sys.path.insert(0, str(base.parent))
+            from guard_test import exercise
+            asyncio.run(exercise(root))
+        else:
+            test_people(root)
     raise SystemExit(0)
 
 

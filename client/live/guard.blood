@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct Review {
+    id:str
+    author:str
+    reason:str
+    body:str
+    version:str
+    keep:bool
+    remove:bool
+    copies:i32
+}
+pub struct GuardInbox {
+    busy:bool=false
+    live:bool=false
+    review:bool=false
+    full:bool=false
+    more:bool=false
+    page:bool=false
+    error:bool=false
+    note:str=""
+    rows:Vec<Review>=Vec.new<Review>()
+    index:u64=0
+    offset:i32=0
+}
+pub fn with_guard(d:Desk,r:Channel) -> bool {
+    !d.shared && member(r.key) && r.key==d.loaded && r.access==0 &&
+        (r.role=="moderator" || r.role=="admin" || r.role=="owner")
+}
+pub fn guard_load(mut d:Desk,op:i32) needs { Win,Chat } {
+    if d.guard.busy {return}
+    let key=d.key.clone()
+    let id=""
+    let body=""
+    if op>=63 && op<=65 {
+        let i=d.guard.index
+        if i>=d.guard.rows.len() {return}
+        id=d.guard.rows[i].id.clone()
+        let version=d.guard.rows[i].version.clone()
+        body=if d.guard.full {"1$version"} else {"0$version"}
+    }
+    if op==61 {
+        if Chat.guard_pair(std.bytes.of_str(key))==0 {
+            d.guard.note="Paste a code from Guard."
+            return
+        }
+        Win.field(0,0,0,0,0,0)
+    } else if !command(mut d,op,key,body,id) {return}
+    d.box=60
+    d.info=""
+    d.guard=GuardInbox {busy:true,page:op==65}
+}
+pub fn guard_update(mut d:Desk) needs { Win,Chat } {
+    if d.box!=60 || !d.guard.busy || read(mut d.buffer,0)!=d.key {return}
+    let state=Chat.number(0)
+    let page=d.guard.page
+    d.guard=GuardInbox {page:page,error:state<0,note:read(mut d.buffer,1)}
+    if state<0 {return}
+    if state==0 {d.box=61;return}
+    d.guard.live=Chat.number(1)==1
+    d.guard.review=Chat.number(2)==1
+    d.guard.full=Chat.number(3)==1
+    d.guard.more=Chat.number(4)==1
+    d.guard.note=read(mut d.buffer,2)
+    for i in 0..Chat.rows().to_u64() {
+        Chat.row(i.to_i32())
+        d.guard.rows.push(Review {id:read(mut d.buffer,0),author:read(mut d.buffer,1),reason:read(mut d.buffer,2),
+            body:read(mut d.buffer,3),version:read(mut d.buffer,4),keep:Chat.number(0)==1,
+            remove:Chat.number(1)==1,copies:Chat.number(2)})
+    }
+}
+pub fn guard_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.guard.busy {return}
+    if d.box==61 {
+        if id==3 || id==800 {guard_load(mut d,61)}
+        return
+    }
+    if d.box>=62 {
+        if id==808 {d.box=60}
+        else if id==807 {
+            let op:i32=if d.box==62 {63} else if d.box==63 {64} else {62}
+            guard_load(mut d,op)
+        }
+        return
+    }
+    if id==801 {guard_load(mut d,60);return}
+    if id==802 {d.box=64;return}
+    if id==809 {d.box=61;d.guard=GuardInbox {};return}
+    let i=d.guard.index
+    if i>=d.guard.rows.len() {return}
+    if id==803 && d.guard.rows[i].keep {d.box=62}
+    else if id==804 && d.guard.rows[i].remove {d.box=63}
+    else if (id==805 || id==25) && i+1<d.guard.rows.len() {
+        d.guard.index+=1
+        d.guard.offset=0
+    } else if (id==805 || id==25) && d.guard.more {guard_load(mut d,65)}
+    else if (id==806 || id==24) && i>0 {d.guard.index-=1;d.guard.offset=0}
+    else if id==4 {
+        let width=smaller(488,Win.width()-28)-68
+        let height=Win.text(0,0,width,215,-1,std.bytes.of_str(d.guard.rows[i].body))
+        d.guard.offset=larger(0,smaller(height-89,d.guard.offset-Win.wheel()))
+    }
+}
+priv fn guard_chip(t:Paint,x:i32,y:i32,w:i32,id:i32,text:str) needs { Win } {
+    if Win.hover()==id {Win.rect(x,y,w,34,7,t.field)}
+    mid(x,y+6,w,114,t.accent,text)
+    Win.hit(x,y,w,34,id)
+}
+priv fn guard_confirm(t:Paint,d:Desk,x:i32,y:i32,w:i32) needs { Win } {
+    let k=d.box
+    let i=d.guard.index
+    let message="Disconnect this group from Guard. Chat and the bot will keep running."
+    let caption="Disconnect"
+    if k!=64 && i<d.guard.rows.len() {
+        let copies=d.guard.rows[i].copies
+        let what=if copies>1 {"$copies posts"} else {"this post"}
+        label(x,y+73,w,116,t.ink,d.guard.rows[i].author)
+        if k==62 {
+            message="Close this Guard review and leave the post in the group."
+            caption="Keep post"
+        } else {
+            caption="Remove"
+            message=if d.guard.full {"Guard will request full deletion of $what. People may still have copies."}
+                else {"Guard will mark $what as deleted. Members can still reveal the original."}
+        }
+    }
+    label(x,y+107,w,215,t.body,message)
+    action(t,x,y+214,87,808,"Cancel",false)
+    action(t,x+97,y+214,w-97,807,caption,true)
+}
+pub fn guard_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let room=selected(d)
+    if room>=d.rooms.len() {return}
+    let g=d.guard
+    let bw=smaller(488,w-28)
+    let bh:i32=if d.box>=62 {274} else if d.box==61 {347} else {434}
+    let a=(w-bw)/2
+    let x=a+22
+    let y=(h-bh)/2
+    let len=bw-44
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(a,y,bw,bh,14,t.bg)
+    Win.hit(a,y,bw,bh,99)
+    icon(t.hot+20,x,y+18,22)
+    let title=match d.box {61=>"Connect Guard",62=>"Keep post?",63=>"Remove post?",64=>"Disconnect Guard?",_=>"Moderation"}
+    label(x+31,y+13,len-60,120,t.ink,title)
+    button(t,a+bw-46,y+12,2,14,false)
+    label(x,y+48,len,114,t.accent,d.rooms[room].name)
+    if d.box>=62 {guard_confirm(t,d,x,y,len);return}
+    if d.box==61 {
+        label(x,y+84,len,215,t.body,"In Guard, open SimpleX settings → Connect Vena Personal. Choose this group and copy its private code.")
+        input_box(t,x,y+177,len,"Private code",32,"")
+        let hint=if g.note.is_empty() {"Use a code from a Guard you trust."} else {g.note.clone()}
+        label(x,y+231,len,214,t.soft,hint)
+        action(t,x,y+284,len,800,"Connect",true)
+        return
+    }
+    if g.busy {mid(x,y+193,len,116,t.soft,"Checking Guard…");return}
+    if g.error {
+        label(x,y+137,len,216,t.body,g.note)
+        action(t,x,y+234,len,801,"Retry",true)
+        action(t,x,y+289,len,809,"Use a new code",false)
+        return
+    }
+    let status=if g.live {"Live"} else {"Preview"}
+    label(x,y+82,len-147,113,t.soft,if g.review {"$status · Review"} else {"$status · Read only"})
+    guard_chip(t,x+len-151,y+75,70,801,"Refresh")
+    guard_chip(t,x+len-81,y+75,85,802,"Disconnect")
+    Win.rect(x,y+115,len,1,0,t.line)
+    let n=g.rows.len()
+    let i=g.index
+    if i>=n {
+        icon(t.hot+20,x+len/2-18,y+186,36)
+        mid(x,y+240,len,118,t.ink,"No pending reviews")
+        if !g.note.is_empty() {mid(x,y+277,len,14,t.soft,g.note)}
+        return
+    }
+    let pos=i+1
+    label(x,y+132,len-111,117,t.ink,g.rows[i].author)
+    let count=if g.more {"$pos / $n+"} else {"$pos / $n"}
+    label(x+len-95,y+134,94,14,t.soft,if g.page {"More · $pos"} else {count})
+    Win.clip(x,y+162,len,43)
+    label(x,y+162,len,214,t.soft,g.rows[i].reason)
+    Win.unclip()
+    Win.rect(x,y+211,len,109,8,t.field)
+    let height=Win.text(0,0,len-24,215,-1,std.bytes.of_str(g.rows[i].body))
+    let off=larger(0,smaller(g.offset,height-89))
+    Win.clip(x,y+221,len,89)
+    label(x+12,y+221-off,len-24,215,t.body,g.rows[i].body)
+    Win.unclip()
+    if height>89 {
+        let bar=larger(10,89*89/height)
+        Win.rect(x+len-6,y+221+off*(89-bar)/(height-89),3,bar,1,t.dim)
+    }
+    if i>0 {guard_chip(t,x-5,y+325,83,806,"Previous")}
+    else if g.page {guard_chip(t,x-5,y+325,72,801,"Newest")}
+    if i+1<n || g.more {guard_chip(t,x+len-66,y+325,70,805,"Next")}
+    if g.rows[i].remove {
+        let half=(len-10)/2
+        action(t,x,y+373,half,803,"Keep",false)
+        action(t,x+half+10,y+373,half,804,"Remove",true)
+    } else if g.rows[i].keep {
+        action(t,x,y+373,len,803,"Keep post",false)
+    } else {mid(x,y+381,len,14,t.soft,if g.review {"Review this in Guard"} else {"Read only"})}
+}

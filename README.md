@@ -8,7 +8,7 @@
 | Moderate a group | [Vena Guard](docs/guide.md) | Working local inbox, with desktop, Docker and Python options. |
 | Run chat and file servers | [Hosting](https://github.com/sato942/vena/blob/main/docs/proposals/README.md#hosting-in-settings) | Planned SMP and XFTP setup and management. |
 
-The [product plan](https://github.com/sato942/vena/blob/main/docs/proposals/README.md) starts with personal chat. Moderators will open **Room → Moderation** and operators will open **Settings → Hosting**. Today the chat client and Guard have separate interfaces and identities. Guard can stay online independently.
+The current source lets moderators [open a group’s Guard inbox](docs/guide.md#connect-vena-personal) from Vena Personal. The two identities stay separate. Guard can stay online independently. The [product plan](https://github.com/sato942/vena/blob/main/docs/proposals/README.md) also includes **Settings → Hosting**.
 
 ## Personal chat
 

@@ -363,6 +363,13 @@ function settings() {
   const link=state.link ? `<div class="pair"><input id="link" aria-label="One-time invitation" readonly value="${esc(state.link)}">${button("copy","Copy")}</div>` :
     button("invite",state.contacts.length?"New one-time link":"Create one-time link");
   const options=state.contacts.map(c=>`<option value="${c.id}" ${c.id===state.recipient?"selected":""}>${esc(c.name)} · #${c.id}</option>`).join("");
+  const eligible=state.groups.filter(g=>g.eligible);
+  const rooms=state.roomAccess && eligible.length ? `<details class="more roomGrant"><summary>Connect Vena Personal</summary>
+    <p>Give a moderator access to one group’s inbox. A new code replaces the previous connection.</p>
+    <label>Group<select id="roomGrant">${eligible.map(g=>`<option value="${g.id}">${esc(g.name)} · #${g.id}</option>`).join("")}</select></label>
+    <label>Access<select id="roomScope"><option value="read">Read only</option><option value="review">Keep posts and remove in Live</option></select></label>
+    ${state.access.canPair?'<label>Connection<select id="roomEndpoint"><option value="local">This PC</option><option value="remote">Remote HTTPS</option></select></label>':""}
+    <div class="groupActions">${button("roomCode","Create code")}${button("roomRevoke","Disconnect","plain")}</div></details>` : "";
   dialog("SimpleX settings",`
     <h3>Pair your profile</h3>
     <p>Open the link privately in SimpleX. Invite <strong>${nameOf(state.profileName||"Vena Guard")}</strong>${state.profileName && state.profileName!=="Vena Guard"?" (your moderation bot)":""} to your group as a moderator.</p>${link}
@@ -370,7 +377,7 @@ function settings() {
     ${groups||"<p>Waiting for a group invitation.</p>"}
     <div class="groupActions">${state.requires?.profile?button("newGroup","Create group"):""}${state.desk?button("joinLink","Join by link"):""}</div>
     ${state.departed?.length?'<details class="more"><summary>Past groups</summary>'+state.departed.map(g=>'<div class="pair"><div>'+nameOf(g.name)+'</div>'+button("forgetGroup","Delete local copy","danger",g.id)+'</div>').join("")+'</details>':""}
-    ${roleGuide}<hr>
+    ${rooms}${roleGuide}<hr>
     <h3>Private alerts</h3>
     <p>Get a SimpleX reminder when a review arrives, at most once a minute. No message content is shared.</p>
     ${options?`<div class="pair"><select id="contact" aria-label="Private alert recipient">${selectLabel}<option value="">Off</option>${options}</select>${button("alerts","Apply")}</div>`:"<p>Connect your profile first.</p>"}
@@ -411,6 +418,23 @@ async function rookFetch(path, options) {
     throw new Error("Sign in again.");
   }
   return response;
+}
+async function roomCode(id,review,remote){
+  const g=findGroup(id);
+  if(!g?.eligible)return showProblem("Check Guard’s role in this group.");
+  try{
+    const pairing=await query("pairRoom",id,{review,remote,confirm:true});
+    dialog("Connect Vena Personal",`<p>${nameOf(g.name)} · #${id} · ${review?"Review posts":"Read only"}</p>
+      <p>In Vena Personal, open this group and select the shield. Paste this code within 5 minutes.</p>
+      <div class="pair"><input id="personalCode" aria-label="Private pairing code" type="password" readonly autocomplete="off">${button("copyRoom","Copy code")}</div>
+      <p>Keep it private. Access lasts up to 12 hours or until Guard restarts.</p>
+      <div class="end">${button("roomRevoke","Disconnect","plain",id)}${button("settings","Done","primary")}</div>`);
+    const el=$("personalCode");
+    el.value=pairing.url+" "+pairing.code;
+    const clear=()=>{el.value="";el.placeholder="Code expired"};
+    modal.addEventListener("close",clear,{once:true});
+    setTimeout(clear,pairing.seconds*1000);
+  }catch(e){showProblem(e.message)}
 }
 async function pairDevice(){
   try{
@@ -531,6 +555,28 @@ document.addEventListener("click",async e=>{
       if(!groupView()||!joinedGroups().some(g=>g.id===id))return;
       resetTools();toolGroup=String(id);render();$(tab).focus();break;
     case "settings": settings();break;
+    case "roomCode":
+      b.disabled=true;
+      await roomCode(Number($("roomGrant").value),$("roomScope").value==="review",$("roomEndpoint")?.value==="remote");
+      b.disabled=false;break;
+    case "copyRoom":{
+      const field=$("personalCode");
+      if(!field.value)return showProblem("Create a new code.");
+      try{await navigator.clipboard.writeText(field.value);b.textContent="Copied"}
+      catch{field.type="text";field.select();showProblem("Copy the selected code manually.")}
+      break;
+    }
+    case "roomRevoke":{
+      const gid=id||Number($("roomGrant").value),g=findGroup(gid);
+      if(!g)return showProblem("Choose a group.");
+      dialog("Disconnect Personal?",`<p>End access to ${nameOf(g.name)} · #${gid} and cancel any unused code.</p>
+        <div class="end">${button("settings","Cancel","plain")}${button("roomRevokeNow","Disconnect","danger",gid)}</div>`);
+      break;
+    }
+    case "roomRevokeNow":
+      try{await query("revokeRoom",id,{confirm:true});settings();toast("Personal disconnected")}
+      catch(e){showProblem(e.message)}
+      break;
     case "install":{
       const offer=installation;
       installation=null;b.hidden=true;

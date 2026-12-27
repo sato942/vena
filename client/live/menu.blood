@@ -79,6 +79,7 @@ pub fn transfer_page(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
 pub fn sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let k=d.box
     if k==18 {migration_guide(t,d.desktop,w,h);return}
+    if k>=60 {guard_sheet(t,d,w,h);return}
     if k>=50 {item_sheet(t,d,w,h);return}
     if k>=40 {settings_sheet(t,d,w,h);return}
     if k>=24 {people_sheet(t,d,w,h);return}

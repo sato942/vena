@@ -139,7 +139,7 @@ class DeviceTests(IsolatedAsyncioTestCase):
             self.assertTrue(data["access"]["remote"])
             self.assertFalse(data["access"]["canPair"])
             self.assertEqual(response.headers["Cache-Control"],"no-store")
-        for op in ("quit","pairDevice","revokeDevices"):
+        for op in ("quit","pairDevice","revokeDevices","pairRoom","revokeRoom"):
             async with await call("/api/action",{"op":op,"confirm":True},Cookie=cookie,**headers) as response:
                 self.assertEqual(response.status,403)
         async with await call("/api/action",{"op":"reset"},Cookie=cookie) as response:
