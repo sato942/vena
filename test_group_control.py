@@ -50,6 +50,20 @@ class Controls(unittest.IsolatedAsyncioTestCase):
                  changes=values,confirm=True,revision=snap["revision"])
         await self.s.action({**req,**kwargs})
 
+    async def test_picture_format_at_the_core_and_browser_boundaries(self):
+        await self.arm()
+        browser = "data:image/jpeg;base64,/9j/AA=="
+        core = "data:image/jpg;base64,/9j/AA=="
+        await self.change("profile", {"image": browser})
+        self.assertEqual(self.group["groupProfile"]["image"], core)
+        self.assertEqual((await self.read("profile"))["values"]["image"], browser)
+        self.person["memberProfile"] = {"image": core}
+        self.assertEqual((await self.s.desk.profile(self.group, self.person))["image"], browser)
+        with self.assertRaises(ReviewError):
+            await self.change("profile", {"image": "data:image/jpeg;base64,AAAA"})
+        await self.change("profile", {"image": ""})
+        self.assertNotIn("image", self.group["groupProfile"])
+
     async def test_read_without_writes_or_secret_in_poll(self):
         self.api.api_get_group_link.return_value={"groupLinkId":"123","acceptMemberRole":"member",
                                                  "connLinkContact":{"connFullLink":"private-invite"}}

@@ -57,10 +57,12 @@ def photo(value):
         raw = base64.b64decode(encoded, validate=True)
     except ValueError:
         raise ReviewError("Choose a JPEG or PNG image.") from None
-    valid((prefix == "data:image/jpeg;base64" and raw.startswith(b"\xff\xd8\xff")) or
+    valid((prefix in {"data:image/jpeg;base64", "data:image/jpg;base64"} and raw.startswith(b"\xff\xd8\xff")) or
           (prefix == "data:image/png;base64" and raw.startswith(b"\x89PNG\r\n\x1a\n")),
           "Choose a JPEG or PNG image.")
-    return value
+    # A browser canvas emits jpeg. The SimpleX 7.1 cores accept that command
+    # but persist an empty image unless the wire format uses jpg.
+    return value.replace("data:image/jpeg;", "data:image/jpg;", 1)
 
 
 def commands(values, depth=0):
@@ -143,7 +145,10 @@ def edit_profile(info, section, changes):
 def profile_view(info, section):
     profile, full = info["groupProfile"], info["fullGroupPreferences"]
     if section == "profile":
-        return {k:profile.get(k, "") for k in SECTIONS[section]}
+        data = {k:profile.get(k, "") for k in SECTIONS[section]}
+        if data["image"]:
+            data["image"] = data["image"].replace("data:image/jpg;", "data:image/jpeg;", 1)
+        return data
     data = {}
     for k in SECTIONS[section]:
         if k == "review":

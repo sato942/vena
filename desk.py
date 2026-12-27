@@ -422,8 +422,8 @@ class Desk:
         data.update(full=p.get("fullName",""),bio=p.get("shortDescr",""),status=m["memberStatus"],
                     connection=connection_status(conn),verified=bool(conn.get("connectionCode")))
         pic=p.get("image","")
-        if pic and len(pic)<25000 and re.fullmatch(r"data:image/(?:jpeg|png);base64,[a-zA-Z0-9+/=]+",pic):
-            data["image"]=pic
+        if pic and len(pic)<25000 and re.fullmatch(r"data:image/(?:jpe?g|png);base64,[a-zA-Z0-9+/=]+",pic):
+            data["image"]=pic.replace("data:image/jpg;", "data:image/jpeg;", 1)
         if info["membership"]["memberRole"] not in ROLE_LEVEL:
             return data
         for direct in (False,True):
