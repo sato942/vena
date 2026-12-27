@@ -182,17 +182,35 @@ static void reviewRoom(Job job,Directory group){
     auth.target=std::move(prior);
     return finish(1);
  }
- if(job.op==66||job.op==67){
+ if(job.op==66||job.op==67||job.op==132){
     if(level(group.me.role)<5)return finish(-1,"Rule changes require Admin or Owner.");
     string body="{\"op\":\"policy\""+member+"}";
+    auto ticket=[](const string& v){return v.size()==22&&v.find_first_not_of(
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")==string::npos;};
+    if(job.op==132){
+       if(!ticket(job.item)||job.body.size()>5||(job.body!="0"&&!digits(job.body)))return finish(-1,"Check the limit.");
+       body="{\"op\":\"previewLimit\""+member+",\"choice\":"+json(job.item)+",\"value\":"+job.body+"}";
+    }
     if(job.op==67){
-       if(job.item.size()!=22||job.item.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")!=string::npos||
-          (job.body!="0"&&job.body!="1"))return finish(-1,"Check the rule again.");
+       if(!ticket(job.item)||(job.body!="0"&&job.body!="1"))return finish(-1,"Check the rule again.");
        body="{\"op\":\"applyPolicy\""+member+",\"choice\":"+json(job.item)+",\"confirm\":true,\"live\":"+(job.body=="1"?"true":"false")+"}";
     }
     GuardReply reply;
     auto result=reply.fetch(auth,body);
     if(reply.status==409)return finish(-1,"Rules or permissions changed. Refresh and review again.");
+    if(job.op==132){
+       if(!result)return problem(reply.status,false);
+       auto option=get(result,"option");
+       h.text[3]=field(result,"source");
+       h.text[4]=field(option,"label");
+       h.text[5]=field(option,"hint");
+       h.text[6]=field(option,"token");
+       h.num[1]=flag(result,"live");h.num[2]=flag(option,"current");
+       if(h.text[3]!=job.item||!yyjson_is_bool(get(result,"live"))||!yyjson_is_bool(get(option,"current"))||
+          h.text[4].empty()||h.text[5].empty()||(!h.text[6].empty()&&(!ticket(h.text[6])||h.num[2])))
+          return finish(-1,"Review the limit again.");
+       return finish(1);
+    }
     if(!result||!yyjson_is_arr(get(result,"rules"))||!yyjson_is_bool(get(result,"live"))){
        if(reply.status==401||reply.status==403)return problem(reply.status,false);
        return finish(-1,job.op==67?"Change unconfirmed. Check Guard before retrying.":"Could not load rules.");
@@ -204,6 +222,7 @@ static void reviewRoom(Job job,Directory group){
       if(!yyjson_is_arr(rules))return finish(-1,"Unexpected rule data.");
       size_t i,n;J rule;
       yyjson_arr_foreach(rules,i,n,rule){
+       auto range=get(rule,"limit");
        size_t j,m;J option;
        yyjson_arr_foreach(get(rule,"choices"),j,m,option){
           Row r;
@@ -213,6 +232,18 @@ static void reviewRoom(Job job,Directory group){
           r.num[0]=flag(option,"current");
           if(i>=96||j>=24||r.text[0].empty()||r.text[1].empty()||r.text[2].empty()||r.text[3].empty())
              return finish(-1,"Unexpected rule data.");
+          // Older Guard versions only offer presets.
+          if(j==0&&range){
+             auto low=get(range,"low"),high=get(range,"high");
+             auto a=yyjson_get_uint(low),b=yyjson_get_uint(high);
+             if(!yyjson_is_uint(low)||!yyjson_is_uint(high)||b==0||b>99999||a>b||
+                field(range,"unit").empty()||!ticket(field(range,"token")))return finish(-1,"Unexpected rule range.");
+             Row custom=r;
+             custom.text[3]="Custom…";custom.text[4]=field(range,"token");
+             custom.text[5]=to_string(a)+"–"+to_string(b)+" "+field(range,"unit");
+             custom.num[0]=0;custom.num[1]=(int)a;custom.num[2]=(int)b;
+             e.rows.push_back(std::move(custom));
+          }
           e.rows.push_back(std::move(r));
        }
       }

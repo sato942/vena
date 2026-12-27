@@ -150,8 +150,10 @@ async def exercise(root):
         assert r.mod.inbox.get(private)["status"] == "pending"
         saved, revision = r.mod.rules.get(gid)
         assert saved["links_action"] == "warn"
-        assert revision == (1 if actions else 6)
+        assert revision == (1 if actions else 7)
         if not actions:
+            assert saved["wait_minutes"] == 17
+            print("PASS: one custom posting wait saved after review in Preview")
             assert saved["escalate"] and saved["escalation_mode"] == "per_rule"
             assert saved["escalation_warn"] == ["links"] and not saved["escalation_skip"]
             assert saved["escalation_custom"] == {"links": ["warn", "ban_86400", "repeat"]}

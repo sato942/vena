@@ -160,6 +160,10 @@ A separate Windows run used the native SSH worker with test-only identity, port 
 
 ## Guard room inbox
 
+The `--guard-network` lab tested custom numbers over loopback in a temporary group on real relays. Personal rejected a fractional wait and a number above 43,200 minutes. The Admin reviewed seven minutes, went back and saved 17 minutes in Preview. Enter did not save from the review screen. Re-entering 17 offered no further update. Guard’s store showed one new revision, no change in the other group and no Live session.
+
+The disposable HTTP tests in `test_room_access.py` cover both ends of all 15 numeric ranges, invalid types, permission changes, replaced offers, stale revisions and a replaced Live session. They exercise the save path in Live with a synthetic roster. The relay test kept the custom limit in Preview.
+
 The Windows `--guard-actions-network` lab paired an Admin with both rule and member access and joined a second disposable Personal profile as an ordinary member. In Preview the picker excluded staff and the record exposed no actions. The harness then enabled Live in that temporary group only. The Admin window received Guard's public warning on the real group thread. The test recorded a strike, applied a five-minute posting block, read back the block and lifted it. Guard's activity contained exactly those four member actions. The final roster showed the member unblocked. The room session was disconnected and Live was disabled. The test did not wait for automatic expiry.
 
 Before disabling Live, the owner changed reporting, admin support, session and file roles, comment duration, disappearing messages and signing through Guard. The 7.1.3.0 SDK core returned the new settings after each save and the original effective choices after restoration. This checks the owner's group state. Other devices' enforcement of each feature remains unverified.

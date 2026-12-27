@@ -54,6 +54,51 @@ priv fn custom_steps(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if !d.guard.section.is_empty() || !d.guard.subject.is_empty() || d.box!=66 {return 92}
     0
 }
+priv fn custom_limit(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,69)
+    dispatch(mut d,824)
+    if d.box!=66 || d.guard.area!="New members" {return 93}
+    dispatch(mut d,820)
+    if d.box!=67 || d.guard.rule!="Wait before posting" {return 94}
+    dispatch(mut d,820)
+    if d.box!=150 || d.guard.options[d.guard.picked].high!=43200 {return 95}
+    frame(mut d)
+    let _=Lab.step(310)
+    put("43201")
+    dispatch(mut d,3)
+    if d.box!=150 || d.info.is_empty() || d.guard.busy {return 96}
+    put("7.5")
+    dispatch(mut d,1450)
+    if d.box!=150 || d.info.is_empty() || d.guard.busy {return 97}
+    put("7")
+    dispatch(mut d,3)
+    settle(mut d)
+    if d.box!=68 || d.guard.proposal!="7 min" || d.guard.proposalToken.is_empty() {return 98}
+    dispatch(mut d,3)
+    if d.guard.busy {return 99}
+    dispatch(mut d,69)
+    dispatch(mut d,820)
+    put("17")
+    dispatch(mut d,1450)
+    settle(mut d)
+    if d.box!=68 || d.guard.proposal!="17 min" || d.guard.proposalToken.is_empty() {return 100}
+    let _=Lab.step(311)
+    dispatch(mut d,813)
+    settle(mut d)
+    if d.box!=66 || d.guard.live || d.guard.note!="Saved" {return 101}
+    if d.guard.options[d.guard.menu[0]].value!="17 min" {return 102}
+    dispatch(mut d,820)
+    dispatch(mut d,820)
+    put("17")
+    dispatch(mut d,3)
+    settle(mut d)
+    if d.box!=68 || !d.guard.proposalCurrent || !d.guard.proposalToken.is_empty() {return 103}
+    dispatch(mut d,813)
+    if d.guard.busy {return 104}
+    dispatch(mut d,69)
+    dispatch(mut d,69)
+    0
+}
 priv fn open_record(mut d:Desk) -> bool needs { Win,Chat,Lab } {
     dispatch(mut d,814)
     settle(mut d)
@@ -261,6 +306,8 @@ priv fn check_guard(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.step(7)==0 {
         let code=custom_steps(mut d)
         if code!=0 {return code}
+        let check=custom_limit(mut d)
+        if check!=0 {return check}
     }
     dispatch(mut d,69)
     dispatch(mut d,69)

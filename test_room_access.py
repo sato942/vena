@@ -228,6 +228,95 @@ class RoomTests(IsolatedAsyncioTestCase):
         await self.room(key, "applyPolicy", 409, **change)
         self.assertFalse(self.r.mod.live)
 
+    async def test_custom_limit_preview_is_scoped_and_save_requires_latest_offer(self):
+        from room_rules import LIMITS
+        from rules import RULE_BOUNDS
+
+        read_only = await self.pair(True)
+        await self.room(read_only, "previewLimit", 403, choice="wait_minutes", value=17)
+        key = await self.pair(True, True)
+        policy = await self.room(key, "policy")
+        limits = {row["label"]: row["limit"] for row in policy["rules"] if "limit" in row}
+        self.assertEqual(len(limits), len(LIMITS))
+        for name, (title, _, unit) in LIMITS.items():
+            offered = limits[title]
+            self.assertEqual((offered["low"], offered["high"]), RULE_BOUNDS[name])
+            self.assertEqual(offered["unit"], unit)
+            self.assertNotEqual(offered["token"], name)
+            for value in RULE_BOUNDS[name]:
+                preview = await self.room(key, "previewLimit", choice=offered["token"], value=value)
+                self.assertEqual(preview["source"], offered["token"])
+                self.assertFalse(preview["live"])
+                self.assertTrue(preview["option"]["hint"])
+        ticket = limits["Wait before posting"]["token"]
+        await self.room(key, "previewLimit", 400, choice=ticket, value=17, gid=92)
+        before = self.r.mod.rules.get(91)[0]
+        first = await self.room(key, "previewLimit", choice=ticket, value=13)
+        second = await self.room(key, "previewLimit", choice=ticket, value=17)
+        self.assertEqual(second["option"]["label"], "17 min")
+        self.assertTrue(first["option"]["token"] and second["option"]["token"])
+        self.assertEqual(self.r.mod.rules.get(91), (before, 0))
+        await self.room(key, "applyPolicy", 409, choice=first["option"]["token"], confirm=True, live=False)
+        self.assertEqual(self.r.mod.rules.get(91), (before, 0))
+        policy = await self.room(key, "policy")
+        ticket = next(r["limit"]["token"] for r in policy["rules"] if r["label"] == "Wait before posting")
+        preview = await self.room(key, "previewLimit", choice=ticket, value=17)
+        change = dict(choice=preview["option"]["token"], confirm=True, live=False)
+        await self.room(key, "applyPolicy", 400, value=30, **change)
+        await self.room(key, "applyPolicy", **change)
+        await self.room(key, "applyPolicy", 409, **change)
+        # A posting wait replaces the legacy newcomer filter during validation.
+        self.assertEqual(self.r.mod.rules.get(91), (dict(before, wait_minutes=17, new_action="off"), 1))
+        self.assertEqual(self.r.mod.rules.get(92)[1], 0)
+        self.assertFalse(self.r.mod.live)
+
+    async def test_custom_limit_rejects_wrong_type_range_role_and_stale_state(self):
+        key = await self.pair(True, True)
+
+        async def ticket():
+            policy = await self.room(key, "policy")
+            return next(r["limit"]["token"] for r in policy["rules"] if r["label"] == "Cooldown")
+
+        for invalid in (False, 45.0, "45", {}, -1, 29, 3601):
+            await self.room(key, "previewLimit", 409, choice=await ticket(), value=invalid)
+        await self.room(key, "applyPolicy", 409, choice=await ticket(), confirm=True, live=False)
+        old = await ticket()
+        await self.room(key, "policy")
+        await self.room(key, "previewLimit", 409, choice=old, value=47)
+        old = await ticket()
+        self.r.mod.rules.save(91, dict(links_action="warn"), 0)
+        await self.room(key, "previewLimit", 409, choice=old, value=47)
+        old = await ticket()
+        self.r.mod.api.api_list_members.return_value[0]["memberRole"] = "moderator"
+        await self.room(key, "previewLimit", 403, choice=old, value=47)
+        self.assertEqual(self.r.mod.rules.get(91)[1], 1)
+
+    async def test_custom_wait_checks_bot_role_and_live_session(self):
+        key = await self.pair(True, True)
+        mod = self.r.mod
+        bot = mod.api.api_get_chat.return_value["chatInfo"]["groupInfo"]["membership"]
+
+        async def preview():
+            policy = await self.room(key, "policy")
+            ticket = next(r["limit"]["token"] for r in policy["rules"] if r["label"] == "Wait before posting")
+            return (await self.room(key, "previewLimit", choice=ticket, value=17))["option"]
+
+        bot["memberRole"] = "moderator"
+        denied = await preview()
+        self.assertFalse(denied["token"])
+        self.assertIn("Admin", denied["hint"])
+        bot["memberRole"] = "admin"
+        mod.arm(91)
+        offer = await preview()
+        self.assertTrue(offer["token"])
+        mod.arm(91)
+        await self.room(key, "applyPolicy", 409, choice=offer["token"], confirm=True, live=True)
+        self.assertEqual(mod.rules.get(91)[1], 0)
+        offer = await preview()
+        updated = await self.room(key, "applyPolicy", choice=offer["token"], confirm=True, live=True)
+        self.assertTrue(updated["live"])
+        self.assertEqual(mod.rules.get(91)[0]["wait_minutes"], 17)
+
     async def test_scoped_escalation_edits_keep_other_steps_and_counts(self):
         key = await self.pair(True, True)
         mod = self.r.mod

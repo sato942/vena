@@ -258,6 +258,16 @@ def validate_steps(steps):
     return steps.copy()
 
 
+RULE_BOUNDS = {
+    "limit": (0, 200), "seconds": (1, 300), "hours": (0, 720), "wait_minutes": (0, 43200), "max_mb": (0, 10240),
+    "repeat_count": (2, 20), "repeat_seconds": (1, 300),
+    "similar_count": (2, 20), "similar_seconds": (1, 300),
+    "raid": (0, 200), "raid_seconds": (1, 300), "raid_minutes": (1, 1440),
+    "raid_wait": (0, 43200), "expire_days": (0, 365), "offense_days": (0, 365),
+    "offense_seconds": (30, 3600),
+}
+
+
 def validate(raw):
     if not isinstance(raw, dict):
         raise ReviewError("Check your rule settings.")
@@ -265,12 +275,6 @@ def validate(raw):
     if raw.keys() - DEFAULTS.keys():
         raise ReviewError("Unknown rule. Refresh and try again.")
     result = {**DEFAULTS, **raw}
-    bounds = {"limit": (0, 200), "seconds": (1, 300), "hours": (0, 720), "wait_minutes": (0, 43200), "max_mb": (0, 10240),
-              "repeat_count": (2, 20), "repeat_seconds": (1, 300),
-              "similar_count": (2, 20), "similar_seconds": (1, 300),
-              "raid": (0,200), "raid_seconds": (1,300), "raid_minutes": (1,1440),
-              "raid_wait": (0,43200), "expire_days": (0,365), "offense_days": (0,365),
-              "offense_seconds": (30,3600)}
     for key, default in DEFAULTS.items():
         val = result[key]
         if type(val) is not type(default):
@@ -288,8 +292,8 @@ def validate(raw):
             if len(val)>len(STEP_RULES) or any(not isinstance(k,str) or k not in STEP_RULES for k in val):
                 raise ReviewError("Check which rules count.")
             result[key]=list(dict.fromkeys(val))
-        elif key in bounds:
-            lo, hi = bounds[key]
+        elif key in RULE_BOUNDS:
+            lo, hi = RULE_BOUNDS[key]
             if not lo <= val <= hi:
                 raise ReviewError(f"Choose a value from {lo} to {hi}.")
         elif isinstance(default, str):

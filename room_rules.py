@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Offer specific changes to a paired group. Never accept a client-supplied policy."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field as data_field
 import secrets
 
 from moderation import REQUIRED_ROLES, full_delete, role_issue
 from rules import (
-    DURATIONS, NAME_ACTIONS, POST_ACTIONS, STEP_RULES, ReviewError, block_length,
+    DURATIONS, NAME_ACTIONS, POST_ACTIONS, RULE_BOUNDS, STEP_RULES, ReviewError, block_length,
     counts_for_escalation, escalation_rules, post_duration, rule_role, steps_for, wait_duration,
 )
 
@@ -56,6 +56,12 @@ AREAS = {
 }
 
 
+def limit_label(key, value):
+    if not value:
+        return "Never" if key in ("offense_days", "expire_days") else "Off"
+    return f"{value} {LIMITS[key][2]}"
+
+
 def fields(config):
     for area, keys in AREAS.items():
         for key in keys:
@@ -66,10 +72,8 @@ def fields(config):
                 values = POST_ACTIONS
             elif key in LIMITS:
                 field = key
-                label, presets, unit = LIMITS[key]
-                values = {v: f"{v} {unit}" if v else "Off" for v in sorted({*presets, config[key]})}
-                if 0 in values and key in ("expire_days", "offense_days"):
-                    values[0] = "Never"
+                label, presets, _ = LIMITS[key]
+                values = {v: limit_label(key, v) for v in sorted({*presets, config[key]})}
             else:
                 field = key
                 label, values = OTHER[key]
@@ -207,12 +211,44 @@ def escalation_fields(config):
 class PolicyReview:
     state: tuple
     choices: dict
+    limits: dict = data_field(default_factory=dict)
+    pending: str = ""
 
     @staticmethod
     def snapshot(mod, group, actor):
         gid = group["groupId"]
         return (gid, mod.rules.get(gid)[1], gid in mod.live, mod.live_session.get(gid),
                 group["membership"]["memberRole"], actor["memberRole"], full_delete(group))
+
+    def option(self, config, key, field, value, title, hint):
+        selected = config[field] == value
+        proposed = {**config, field: value}
+        required = rule_role(proposed)
+        issue = role_issue(self.state[4], required)
+        why = inactive_reason(proposed, key)
+        if issue and not why and not selected:
+            why = "Guard needs " + REQUIRED_ROLES[required].capitalize() + "."
+        token = ""
+        if not selected and not why:
+            token = secrets.token_urlsafe(16)
+            self.choices[token] = (field, value)
+        return dict(label=title, token=token, current=selected,
+                    hint=why or hint or consequence(proposed, key, value, self.state[-1]))
+
+    def preview_limit(self, mod, group, actor, request):
+        # The caller can propose a number only for a range in its last review.
+        # Keep one outstanding proposal and require a separate, ordinary save.
+        ticket = request.get("choice")
+        key = self.limits.get(ticket) if isinstance(ticket, str) else None
+        value = request.get("value")
+        if (not key or self.state != self.snapshot(mod, group, actor)
+                or type(value) is not int or not RULE_BOUNDS[key][0] <= value <= RULE_BOUNDS[key][1]):
+            raise ReviewError("Reopen the rules and check the limit.")
+        config, _ = mod.rules.get(group["groupId"])
+        self.choices.pop(self.pending, None)
+        option = self.option(config, key, key, value, limit_label(key, value), "")
+        self.pending = option["token"]
+        return dict(live=self.state[2], source=ticket, option=option)
 
     @classmethod
     def build(cls, mod, group, actor):
@@ -222,23 +258,17 @@ class PolicyReview:
 
         def offer(area, key, field, label, options, **navigation):
             choices = []
-            selected = config[field]
             selected_label = ""
             for value, title, hint in options:
-                if value == selected:
+                choice = review.option(config, key, field, value, title, hint)
+                if choice["current"]:
                     selected_label = title
-                proposed = {**config, field: value}
-                required = rule_role(proposed)
-                issue = role_issue(group["membership"]["memberRole"], required)
-                why = inactive_reason(proposed, key)
-                if issue and not why and value != selected:
-                    why = "Guard needs " + REQUIRED_ROLES[required].capitalize() + "."
-                token = ""
-                if value != selected and not why:
-                    token = secrets.token_urlsafe(16)
-                    review.choices[token] = (field, value)
-                choices.append(dict(label=title, token=token, current=value == selected,
-                                    hint=why or hint or consequence(proposed, key, value, current[-1])))
+                choices.append(choice)
+            if key in LIMITS:
+                token = secrets.token_urlsafe(16)
+                review.limits[token] = key
+                low, high = RULE_BOUNDS[key]
+                navigation["limit"] = dict(token=token, low=low, high=high, unit=LIMITS[key][2])
             return dict(area=area, label=label, value=selected_label, choices=choices, **navigation)
 
         rows = []

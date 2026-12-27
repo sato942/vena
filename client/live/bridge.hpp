@@ -701,7 +701,7 @@ static bool handle(const Job& job){
  if((op>=16&&op<=19)||op==131)return peopleAction(job);
  if((op>=40&&op<=51)||op==126)return accountAction(job);
  if(op==15||(op>=52&&op<=54))return inspectItem(job);
- if((op>=60&&op<=69)||op==79)return guardRequest(job);
+ if((op>=60&&op<=69)||op==79||op==132)return guardRequest(job);
  if((op>=70&&op<=78)||op==112||op==113)return hostingRequest(job);
  if(op>=80&&op<=86)return attachmentAction(job);
  if(op==87||op==88)return shareAction(job);

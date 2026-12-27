@@ -12,6 +12,8 @@ pub struct Review {
     copies:i32
 }
 pub struct PolicyChoice {
+    low:i32=0
+    high:i32=0
     area:str
     section:str
     subject:str
@@ -24,6 +26,10 @@ pub struct PolicyChoice {
     current:bool
 }
 pub struct GuardInbox {
+    proposal:str=""
+    proposalHint:str=""
+    proposalToken:str=""
+    proposalCurrent:bool=false
     op:i32=0
     edit:bool=false
     manage:bool=false
@@ -76,7 +82,8 @@ pub fn guard_load(mut d:Desk,op:i32) needs { Win,Chat } {
         if !d.guard.edit || row>=d.rooms.len() || !d.rooms[row].manage {return}
         if op==67 {
             if d.box!=68 || d.guard.picked>=d.guard.options.len() {return}
-            id=d.guard.options[d.guard.picked].token.clone()
+            let entry=d.guard.options[d.guard.picked]
+            id=if entry.high>0 {d.guard.proposalToken.clone()} else {entry.token.clone()}
             if id.is_empty() {return}
             body=if d.guard.live {"1"} else {"0"}
         }
@@ -108,6 +115,21 @@ pub fn guard_update(mut d:Desk) needs { Win,Chat } {
     let op=Chat.number(6)
     if op!=d.guard.op {return}
     let state=Chat.number(0)
+    if op==132 && state==1 {
+        let n=d.guard.picked
+        if n>=d.guard.options.len() || d.guard.options[n].high==0 || read(mut d.buffer,3)!=d.guard.options[n].token ||
+            (Chat.number(1)==1)!=d.guard.live {
+            d.guard=GuardInbox {error:true,note:"Reopen the rules."}
+            return
+        }
+        d.guard.proposal=read(mut d.buffer,4)
+        d.guard.proposalHint=read(mut d.buffer,5)
+        d.guard.proposalToken=read(mut d.buffer,6)
+        d.guard.proposalCurrent=Chat.number(2)==1
+        d.guard.busy=false
+        d.box=68
+        return
+    }
     let page=d.guard.page
     let saved=d.guard.note.clone()
     let area=d.guard.area.clone()
@@ -137,7 +159,7 @@ pub fn guard_update(mut d:Desk) needs { Win,Chat } {
             Chat.row(i.to_i32())
             d.guard.options.push(PolicyChoice {area:read(mut d.buffer,0),rule:read(mut d.buffer,1),
                 value:read(mut d.buffer,2),label:read(mut d.buffer,3),token:read(mut d.buffer,4),
-                hint:read(mut d.buffer,5),current:Chat.number(0)==1,
+                hint:read(mut d.buffer,5),current:Chat.number(0)==1,low:Chat.number(1),high:Chat.number(2),
                 section:read(mut d.buffer,6),subject:read(mut d.buffer,7),summary:read(mut d.buffer,8)})
         }
         policy_page(mut d,if op==67 {66} else {65})
@@ -218,8 +240,39 @@ priv fn policy_page(mut d:Desk,k:i32) {
         d.guard.menu.push(i)
     }
 }
+priv fn limit_value(text:str) -> i32 {
+    if text.is_empty() || text.len()>5 || (text.len()>1 && text.byte(0)==48) {return -1}
+    let value:i32=0
+    for i in 0..text.len() {
+        let digit=text.byte(i).to_i32()-48
+        if digit<0 || digit>9 {return -1}
+        value=value*10+digit
+    }
+    value
+}
 priv fn policy_input(mut d:Desk,id:i32) needs { Win,Chat } {
     let k=d.box
+    if k==150 {
+        if id==69 {popup(mut d,67);return}
+        if (id!=3 && id!=1450) || d.guard.picked>=d.guard.options.len() {return}
+        let row=d.guard.options[d.guard.picked]
+        let text=d.field.trim()
+        let value=limit_value(text)
+        if row.high==0 || value<row.low || value>row.high {
+            d.info="Enter a whole number in range."
+            return
+        }
+        let key=d.key.clone()
+        let ticket=row.token.clone()
+        if command(mut d,132,key,text,ticket) {
+            Win.field(0,0,0,0,0,0)
+            d.guard.busy=true
+            d.guard.op=132
+            d.guard.proposalToken=""
+            popup(mut d,60)
+        }
+        return
+    }
     if id==69 {
         if k==65 {guard_load(mut d,60)}
         else if k==68 {d.box=67}
@@ -259,7 +312,7 @@ priv fn policy_input(mut d:Desk,id:i32) needs { Win,Chat } {
             }
         } else {
             d.guard.picked=idx
-            d.box=68
+            if d.guard.options[idx].high>0 {popup(mut d,150)} else {d.box=68}
         }
     }
 }
@@ -267,7 +320,7 @@ priv fn policy_sheet(t:Paint,d:Desk,w:i32,h:i32,room:u64) needs { Win } {
     let g=d.guard
     let k=d.box
     let bw=smaller(460,w-28)
-    let bh:i32=if k==68 {369} else {452}
+    let bh:i32=if k==150 {304} else if k==68 {369} else {452}
     let bx=(w-bw)/2
     let y=(h-bh)/2
     let x=bx+21
@@ -279,21 +332,35 @@ priv fn policy_sheet(t:Paint,d:Desk,w:i32,h:i32,room:u64) needs { Win } {
     button(t,bx+bw-46,y+8,2,14,false)
     guard_chip(t,x-9,y+9,52,69,"Back")
     let scope=if !g.subject.is_empty() {g.subject} else if !g.section.is_empty() {g.section} else {g.area}
-    let title=if k==65 {"Rules"} else if k==66 {scope} else if k==67 {g.rule}
+    let title=if k==65 {"Rules"} else if k==66 {scope} else if k==67 || k==150 {g.rule}
         else if !g.section.is_empty() {scope} else {"Review rule"}
     label(x+52,y+12,len-81,118,t.ink,title)
     label(x,y+57,len-89,115,t.ink,d.rooms[room].name)
     label(x+len-61,y+58,65,114,if g.live {t.accent} else {t.soft},if g.live {"Live"} else {"Preview"})
     Win.rect(bx,y+92,bw,1,0,t.line)
+    if k==150 {
+        if g.picked>=g.options.len() {return}
+        let row=g.options[g.picked]
+        let current=row.value
+        label(x,y+107,len,114,t.soft,"Current · $current")
+        label(x,y+137,len,115,t.ink,row.hint)
+        input_box(t,x,y+164,len,"Enter a number",150,d.field)
+        label(x,y+215,len,13,t.accent,d.info)
+        action(t,x,y+244,len,1450,"Review change",true)
+        return
+    }
     if k==68 {
         if g.picked>=g.options.len() {return}
         let row=g.options[g.picked]
         let old=row.value
-        let next=row.label
+        let next=if row.high>0 {g.proposal} else {row.label}
+        let current=if row.high>0 {g.proposalCurrent} else {row.current}
+        let hint=if row.high>0 {g.proposalHint} else {row.hint}
+        let locked=if row.high>0 {g.proposalToken.is_empty()} else {row.token.is_empty()}
         label(x,y+109,len,116,t.ink,row.rule)
-        label(x,y+139,len,215,t.accent,if row.current {"$old · Current"} else {"$old → $next"})
-        label(x,y+185,len,214,t.body,row.hint)
-        if row.token.is_empty() {action(t,x,y+306,len,69,"Back to options",false)}
+        label(x,y+139,len,215,t.accent,if current {"$old · Current"} else {"$old → $next"})
+        label(x,y+185,len,214,t.body,hint)
+        if locked {action(t,x,y+306,len,69,"Back to options",false)}
         else {
             let note=if g.live {"Takes effect now. Resets recent spam counts."} else {"Guard will stay in Preview."}
             label(x,y+253,len,213,t.soft,note)

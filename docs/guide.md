@@ -37,7 +37,9 @@ The current source builds of Guard and Vena Personal support a group inbox in th
 2. Select **This PC** or, if configured, **Remote HTTPS**. Choose **Create code** and copy it privately. Use a code only from a Guard you trust. It expires in five minutes. Anyone holding the code may try to redeem it, so never post it in a chat. Clear it from clipboard history.
 3. In the matching Vena Personal group, select the shield or press **Ctrl G**. Paste the code and choose **Connect**. Use **Refresh** to see changes, **Previous** and **Next** to move between reviews, and **Esc** to return to your draft.
 
-With rule access, choose **Rules** and a category. Select an option to see its effect before saving. Changes apply to one setting in the displayed group and reset recent spam counts. Live changes take effect immediately. If a role, rule or Live session changes, reopen the rules. Use Guard's full editor for lists, custom limits and simulations.
+With rule access, choose **Rules** and a category. Select an option to see its effect before saving. For numeric settings, **Custom** lets you enter a whole number in the range shown. For example, open **New members → Wait before posting → Custom**, enter **17** and select **Review change**. The next screen shows the current and proposed wait. Only the final save changes Guard.
+
+Changes apply to the displayed group and reset recent spam counts. Live changes take effect immediately. If a role, rule or Live session changes, reopen the rules. Older Guard versions offer preset numbers only. Use Guard's full editor for lists and simulations.
 
 In Personal, use **Rules → Escalation → Default steps** to set the three penalties. **Rules that count** lists eligible Warn and Remove rules. To give links a different penalty, set **Count offenses → Per rule**, turn on counting for **All links** and choose **Steps → Custom**. Change the second offense there. **Timing** controls the shared cooldown and expiration. You can set up steps before turning on escalation.
 

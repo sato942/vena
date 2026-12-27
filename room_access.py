@@ -126,11 +126,13 @@ class RoomAccess:
             if not grant.manage or not grant.review:
                 raise web.HTTPForbidden()
             fields.update(("choice", "live", "confirm", "reason") if op == "applyMember" else ("target",))
-        elif op in ("policy", "applyPolicy"):
+        elif op in ("policy", "previewLimit", "applyPolicy"):
             if not grant.edit or not grant.review:
                 raise web.HTTPForbidden()
             if op == "applyPolicy":
                 fields.update(("choice", "live", "confirm"))
+            elif op == "previewLimit":
+                fields.update(("choice", "value"))
         elif op in ("keep", "remove"):
             fields.update(("id", "version", "confirm", "fullDelete"))
             if not grant.review:
@@ -174,9 +176,15 @@ class RoomAccess:
         if op == "inbox":
             grant.policy = None
             return self.inbox(g, grant, data.get("before"))
-        if op in ("policy", "applyPolicy"):
+        if op in ("policy", "previewLimit", "applyPolicy"):
             grant.visible.clear()
             previous, grant.policy = grant.policy, None
+            if op == "previewLimit":
+                if not previous:
+                    raise ReviewError("Review the rules first.")
+                result = previous.preview_limit(self.rook.mod, g, actor, data)
+                grant.policy = previous
+                return result
             if op == "applyPolicy":
                 if not previous:
                     raise ReviewError("Review the rules first.")
