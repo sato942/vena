@@ -71,7 +71,45 @@ def ready(s):
     raise RuntimeError(s.kind + " failed to start")
 
 
-def exercise(guard=False):
+def test_delivery():
+    # Only the two temporary servers share this network with the SDK probe.
+    # No host mount, no Docker socket and no route to a fallback provider.
+    image = agent.load("guard").label + ":local"
+    project = agent.load("guard").project
+    net = agent.docker("network", "create", "--internal", project + "_probe")
+    peers = []
+    try:
+        servers = {}
+        for kind in ("smp", "xftp"):
+            s = agent.load(kind)
+            row = s.inspect()
+            agent.docker("network", "connect", net, row["Id"])
+            peers.append(row["Id"])
+            address = s.inspect()["NetworkSettings"]["Networks"][project + "_probe"]["IPAddress"]
+            servers[kind] = s.address().split("@")[0] + "@" + address
+        source = Path(__file__).with_name("delivery.py").read_text(encoding="utf8")
+        result = agent.docker("run", "--rm", "-i", "--read-only", "--cap-drop", "ALL",
+                              "--security-opt", "no-new-privileges:true", "--network", net,
+                              "--tmpfs", "/tmp:mode=1777,nosuid,nodev", "--log-driver", "none",
+                              "--entrypoint", "python", image, "-B", "-c", source,
+                              spec=servers, timeout=140, error="SDK probe failed")
+        for line in result.splitlines():
+            if line.startswith("failed ") and len(line) < 100:
+                print("SDK probe", line, flush=True)
+            if line in ("protocol xftp", "protocol XFTP", "protocol SMP", "protocol smp"):
+                print("SDK offer", line, flush=True)
+        check("configured" in result.splitlines(), "Server readback failed")
+        check("delivered" in result.splitlines(), "Message delivery failed")
+        print("smp sample delivered", flush=True)
+        check("matched" in result.splitlines(), "File transfer failed")
+        print("xftp sample matched byte for byte", flush=True)
+    finally:
+        for peer in peers:
+            agent.docker("network", "disconnect", net, peer)
+        agent.docker("network", "rm", net)
+
+
+def exercise(guard=False, delivery=False):
     with tempfile.TemporaryDirectory(prefix="vena-lab-") as folder:
         agent.HOME = Path(folder) / "operator"
         reserved = {}
@@ -107,6 +145,8 @@ def exercise(guard=False):
                 for other, identity in services.items():
                     check(ready(agent.load(other)) == identity, "Service changed on restart")
                 print(kind, "independent restart passed", flush=True)
+            if delivery:
+                test_delivery()
         finally:
             for sock in reserved.values():
                 sock.close()
@@ -129,4 +169,6 @@ def exercise(guard=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--include-guard", action="store_true")
-    exercise(parser.parse_args().include_guard)
+    parser.add_argument("--delivery", action="store_true")
+    args = parser.parse_args()
+    exercise(args.include_guard or args.delivery, args.delivery)

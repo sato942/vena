@@ -37,6 +37,8 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 
 ## Verification boundaries
 
+- [Hosting delivery lab](../hosting/delivery.py) verified two temporary Python SDK profiles on isolated SMP and XFTP servers. The running 7.1.3 core returned `xftp` in `fileProtocol` while the generated type lists `XFTP`. Use completion events and byte comparisons for transfer tests. Server changes required the chat controller to be running. These checks do not establish a Personal attachment workflow.
+
 - [Membership lab](../client/live/lab/people.blood) exercises actual UI dispatch and a standalone native worker against temporary stores. The two-account relay run covers a direct invitation, a group invitation and join, role changes, blocking, unblocking, removal, a group rename and link lifecycle. It does not exercise every role or pending-approval combination.
 - The same lab edits profile fields, toggles member contacts and group invitations, creates a personal address, changes its visibility and request policy, and deletes it. On the pinned Windows core, `/user` returned stale acceptance flags after `cmdOk`. The worker checks the current user's record via `/users`. Saved settings and actual incoming request delivery are separate checks.
 - The message checks compare two versions of an edited post, delete only its local copy and confirm it disappears. The network run receives another profile's post, adds and removes a thumbs-up, reads back both reaction states and confirms a moderation command. It does not verify erasure on another device.
