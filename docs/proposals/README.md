@@ -113,11 +113,11 @@ Under **Settings**, provide updates with rollback guidance, storage limits, acce
 
 ## Network settings in Vena Guard
 
-Place **Network** under the selected profile's **SimpleX settings**. Label the profile **Personal** or **Vena Guard** before presenting any choices. Leave it collapsed when everything works. Start by showing the bot's configured servers, which profile they belong to and any available connection errors.
+Guard now has a read-only [Network view](../guide.md#guard-network) in **SimpleX settings**. The profile’s saved hosts load on demand. Personal has its own network settings. Connection diagnostics and server changes are still proposed.
 
 | Proposed control | Evidence or work still needed |
 | --- | --- |
-| View servers | The pinned Python SDK declares `APIGetUserServers`. Validate the response and mask secrets. |
+| View servers | Verified `APIGetUserServers` on a temporary 7.1.3 profile. The browser receives only first hostnames and configuration flags. Operator and server settings both affect the enabled count. |
 | Check connection | Distinguish saved settings, network reachability and confirmed message or file delivery. Require consent before sending test traffic. |
 | Add, change or restore servers | The SDK declares `APIGetNetworkConfig` and `APISetNetworkConfig`. These do not establish that it can replace a server list. Verify the native command, read back changes and test rollback on a disposable profile first. |
 | Import, export or share | Preview changes, warn about embedded passwords and support private transfer. Verify actual import formats with each supported client. |

@@ -20,6 +20,12 @@ Vena follows your device’s theme until you use the sun or moon button next to 
 
 Start with a private test group. Vena sees messages received by its own profile. It does not scan old conversations on startup. The interface shows local SDK state. It cannot prove delivery to every group device.
 
+## Guard network
+
+Open **SimpleX settings → Network** to see the bot’s saved servers. Expand **Messages**, **Files** or **Channel relays**. Each entry shows the first host and whether it is enabled. **Custom** marks a server added outside the defaults. A disabled operator turns off its servers.
+
+**Refresh** reads this bot’s settings again. It sends no test traffic and changes no settings. Enabled servers may be offline. Passwords, fingerprints and alternate addresses stay out of the page. Check the servers used by your chat profile separately in Vena Personal.
+
 ## Connect Vena Personal
 
 The current source builds of Guard and Vena Personal support a group inbox in the Windows client. Older Rook releases and shared Desktop windows do not offer this connection. Both the bot and the person using Vena need an active Moderator, Admin or Owner role in the same regular group.

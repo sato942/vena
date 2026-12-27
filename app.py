@@ -9,6 +9,7 @@ import json
 import logging
 import os
 from pathlib import Path
+import re
 import secrets
 import signal
 import time
@@ -99,6 +100,55 @@ def samples():
                   text, list(range(age, age + count)), kind, why, now - age, planned=kind == "flood")
     inbox.db.execute("UPDATE cases SET report_id=1002 WHERE kind='report'")
     return inbox
+
+
+def server_host(address, scheme):
+    """Keep just the first host. Never return a connection string on failure."""
+    prefix = scheme + "://"
+    if not isinstance(address, str) or not address.startswith(prefix):
+        return None
+    authority = re.split(r"[/#?]", address[len(prefix):], maxsplit=1)[0]
+    if scheme != "https":
+        if authority.count("@") != 1:
+            return None
+        authority = authority.split("@", 1)[1]
+    elif "@" in authority:
+        return None
+    host = authority.split(",", 1)[0].split(":", 1)[0]
+    if len(host) <= 253 and re.fullmatch(r"[A-Za-z0-9.-]+", host):
+        return host
+    return None
+
+
+def guard_servers(data, uid):
+    """Project the SDK response to an explicit allowlist for the settings dialog."""
+    unavailable = "Could not read Guard’s servers. Refresh and try again."
+    if (not isinstance(data, dict) or data.get("type") != "userServers"
+            or not isinstance(data.get("user"), dict) or type(data["user"].get("userId")) is not int
+            or data["user"]["userId"] != uid or not isinstance(data.get("userServers"), list)):
+        raise ReviewError(unavailable)
+    rows = {"smpServers": [], "xftpServers": [], "chatRelays": []}
+    for group in data["userServers"]:
+        if not isinstance(group, dict):
+            raise ReviewError(unavailable)
+        operator = group.get("operator", {"enabled": True})
+        if not isinstance(operator, dict) or type(operator.get("enabled")) is not bool:
+            raise ReviewError(unavailable)
+        for key, scheme in (("smpServers", "smp"), ("xftpServers", "xftp"), ("chatRelays", "https")):
+            if not isinstance(group.get(key), list):
+                raise ReviewError(unavailable)
+            for server in group[key]:
+                if not isinstance(server, dict) or type(server.get("deleted")) is not bool:
+                    raise ReviewError(unavailable)
+                if server["deleted"]:
+                    continue
+                if type(server.get("enabled")) is not bool:
+                    raise ReviewError(unavailable)
+                address = server.get("address" if scheme == "https" else "server")
+                rows[key].append(dict(host=server_host(address, scheme),
+                                      enabled=operator["enabled"] and server["enabled"],
+                                      custom=server.get("preset") is False))
+    return rows
 
 
 class Rook:
@@ -378,6 +428,16 @@ class Rook:
             self.shutdown.set()
         elif op == "connect":
             self.connect()
+        elif op == "guardServers":
+            if (self.demo or self.mode != "preview" or self.mod.api is None
+                    or type(self.uid) is not int or self.uid <= 0):
+                raise ReviewError("Connect Guard to SimpleX first.")
+            uid = self.uid
+            try:
+                data = await self.mod.api.send_chat_cmd(f"/_servers {uid}")
+            except Exception:
+                raise ReviewError("Could not read Guard’s servers. Refresh and try again.") from None
+            return guard_servers(data, uid)
         elif op == "reset" and self.demo:
             self.reset_inbox()
         elif op=="digestPreview":

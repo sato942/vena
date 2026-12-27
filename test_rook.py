@@ -45,6 +45,50 @@ class Moderation(unittest.IsolatedAsyncioTestCase):
         self.api.api_list_members.return_value = [message(1)["chatItem"]["chatDir"]["groupMember"]]
         self.api.api_delete_member_chat_item.side_effect = delete
 
+    async def test_network_read_masks_credentials_checks_uid_and_skips_deleted(self):
+        self.rook.uid = 7
+        self.rook.mode = "preview"
+        reply = dict(type="userServers", user=dict(userId=7, profile={"secret": "private"}), userServers=[
+            dict(smpServers=[
+                dict(server="smp://key:private@relay.example,hidden.onion:5303/#/?auth=private", enabled=True,
+                     preset=False, deleted=False),
+                dict(server="smp://private", enabled=False, deleted=False),
+                dict(server="smp://key@private.example", enabled=True, deleted=True)],
+                 xftpServers=[], chatRelays=[]),
+            dict(operator=dict(enabled=False, tradeName="private"), smpServers=[],
+                 xftpServers=[dict(server="xftp://key:private@files.example:443", enabled=True, deleted=False)],
+                 chatRelays=[dict(address="https://channels.example/private?private", enabled=True, deleted=False),
+                             dict(address="https://private@channels.example", enabled=True, deleted=False)])])
+        self.api.send_chat_cmd.return_value = reply
+        action = dict(op="guardServers", id=91, userId=91)
+        rows = await self.rook.action(action)
+        self.api.send_chat_cmd.assert_awaited_once_with("/_servers 7")
+        self.assertEqual(rows["smpServers"], [
+            dict(host="relay.example", enabled=True, custom=True), dict(host=None, enabled=False, custom=False)])
+        self.assertEqual(rows["xftpServers"], [dict(host="files.example", enabled=False, custom=False)])
+        self.assertEqual([s["host"] for s in rows["chatRelays"]], ["channels.example", None])
+        self.assertNotIn("private", str(rows))
+        self.assertNotIn("hidden.onion", str(rows))
+        self.assertNotIn("relay.example", str(self.rook.state()))
+        reply["user"]["userId"] = 8
+        with self.assertRaises(ReviewError):
+            await self.rook.action(action)
+        reply["user"]["userId"] = 7
+        reply["userServers"][0]["smpServers"][0]["enabled"] = "false"
+        with self.assertRaises(ReviewError):
+            await self.rook.action(action)
+
+    async def test_network_requires_connected_guard_and_hides_sdk_failures(self):
+        with self.assertRaises(ReviewError):
+            await self.rook.action(dict(op="guardServers"))
+        self.api.send_chat_cmd.assert_not_awaited()
+        self.rook.uid = 1
+        self.rook.mode = "preview"
+        self.api.send_chat_cmd.side_effect = RuntimeError("smp://private@relay.example")
+        with self.assertRaises(ReviewError) as error:
+            await self.rook.action(dict(op="guardServers"))
+        self.assertNotIn("private", str(error.exception))
+
     async def feed(self, *entries):
         self.records.update({e["chatItem"]["meta"]["itemId"]: e for e in entries})
         await self.rook.event({"type": "newChatItems", "chatItems": entries})

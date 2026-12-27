@@ -373,7 +373,7 @@ function settings() {
     ${state.access.canPair?'<label>Connection<select id="roomEndpoint"><option value="local">This PC</option><option value="remote">Remote HTTPS</option></select></label>':""}
     <div class="groupActions">${button("roomCode","Create code")}${button("roomRevoke","Disconnect","plain")}</div></details>` : "";
   dialog("SimpleX settings",`
-    <h3>Pair your profile</h3>
+    <div class="pair"><h3>Pair your profile</h3>${button("guardServers","Network","plain")}</div>
     <p>Open the link privately in SimpleX. Invite <strong>${nameOf(state.profileName||"Vena Guard")}</strong>${state.profileName && state.profileName!=="Vena Guard"?" (your moderation bot)":""} to your group as a moderator.</p>${link}
     <hr><div class="pair"><h3>Groups</h3>${button("refresh","Refresh","plain")}</div>
     ${groups||"<p>Waiting for a group invitation.</p>"}
@@ -385,6 +385,32 @@ function settings() {
     ${options?`<div class="pair"><select id="contact" aria-label="Private alert recipient">${selectLabel}<option value="">Off</option>${options}</select>${button("alerts","Apply")}</div>`:"<p>Connect your profile first.</p>"}
     ${"daily" in state?button("daily","Daily summary · "+(state.daily==null?"Off":String(state.daily).padStart(2,"0")+":00"),"plain"):""}
     <p>Live, replies and alerts turn off at restart.</p>`,"settings");
+}
+
+let networkRequest=0;
+async function guardNetwork(){
+  const request=++networkRequest, token=state.token;
+  const current=()=>request===networkRequest&&token===state.token&&modal.open&&dialogView==="guardNetwork";
+  const back=button("settings","Back");
+  dialog("Guard network",`<p role="status">Reading server settings…</p><div class="end">${back}</div>`,"guardNetwork");
+  try {
+    const servers=await query("guardServers",null);
+    if(!current())return;
+    const section=(label,group)=>{
+      const count=group.filter(row=>row.enabled).length;
+      const items=group.slice().sort((a,b)=>Number(b.enabled)-Number(a.enabled));
+      return `<details class="more serverList"><summary>${label} · ${count} enabled</summary>
+        ${items.map(row=>`<div class="serverEntry"><bdi>${esc(row.host||"Address hidden")}</bdi><small>${row.custom?"Custom · ":""}${row.enabled?"On":"Off"}</small></div>`).join("")||"<p>No servers configured.</p>"}
+        </details>`;
+    };
+    dialog("Guard network",`<h3>${nameOf(state.profileName||"Vena Guard")}</h3>
+      <p>Saved servers for this bot. Enabled servers may be offline.</p>
+      ${section("Messages",servers.smpServers)}${section("Files",servers.xftpServers)}${section("Channel relays",servers.chatRelays)}
+      <div class="end">${back}${button("guardServers","Refresh","primary")}</div>`,"guardNetwork");
+  }catch(e){
+    if(current())dialog("Guard network",`<p role="alert">${esc(e.message)}</p>
+      <div class="end">${back}${button("guardServers","Retry","primary")}</div>`,"guardNetwork");
+  }
 }
 
 function deletionText(full){
@@ -561,6 +587,7 @@ document.addEventListener("click",async e=>{
       if(!groupView()||!joinedGroups().some(g=>g.id===id))return;
       resetTools();toolGroup=String(id);render();$(tab).focus();break;
     case "settings": settings();break;
+    case "guardServers": await guardNetwork();break;
     case "roomCode":
       b.disabled=true;
       await roomCode(Number($("roomGrant").value),$("roomScope").value,$("roomEndpoint")?.value==="remote");
