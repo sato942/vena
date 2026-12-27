@@ -15,7 +15,7 @@ Vena is an experimental Windows client for [SimpleX Chat](https://simplex.chat/)
 
 **Moving your existing chats?** [Read the migration guide](live/README.md#move-your-chats-to-vena) before you start. Once Vena takes over, keep the old copy stopped. [SimpleX warns that running both copies can break message decryption](https://simplex.chat/docs/guide/managing-data.html#migrate-to-another-device). This preview has no built-in transfer back.
 
-Vena Personal supports direct and group text messages. Calls, media handling and complete group administration are still missing. [Vena Guard](../docs/guide.md) moderates groups. [Hosting](../docs/proposals/README.md#hosting-in-settings) is planned.
+Vena Personal supports direct and group text messages. The source also includes [group controls](live/README.md#group-controls). Calls, media handling and complete group administration are still missing. See [SDK coverage](../docs/sdk-parity.md) for the current gaps. [Vena Guard](../docs/guide.md) moderates groups. [Hosting](../docs/proposals/README.md#hosting-in-settings) is planned.
 
 ## Build from this checkout
 

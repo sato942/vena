@@ -1,0 +1,39 @@
+# SimpleX SDK coverage
+
+[Personal client](../client/live/README.md) · [Guard](guide.md) · [Product direction](proposals/README.md)
+
+Use the generated API in the [pinned Python SDK](../requirements.txt) as a reproducible contract. Version 7.1.3 declares 75 commands, 73 response tags and 54 event tags. [Vena Personal](../client/live/bridge.hpp) calls the native 7.1.7.0 core. Guard uses the Python package. Check both before relying on a wire format.
+
+The table describes **standalone Personal**. A Guard command, a Desktop-only feature or the presence of a core library never establishes a working Personal flow. “Available” covers the described path. “Partial” identifies missing behavior. “Open” means there is no corresponding flow yet. Tests cover subsets. Use `python -B tools/sdk_inventory.py` to compare this table to the installed SDK. This checks the inventory only.
+
+| Surface | State | Commands | Reachable behavior or gap |
+| --- | --- | --- | --- |
+| Session | Available | `ShowActiveUser` `StartChat` `APIStopChat` | Open, start and stop the personal controller. |
+| Profile creation | Partial | `CreateActiveUser` `ListUsers` | Create a first identity. Migration checks the number of users offline. No profile chooser. |
+| Identity | Open | `APISetActiveUser` `APIDeleteUser` `APIUpdateProfile` | Switching, deletion and profile editing. Keep hidden identities protected. |
+| Personal address | Open | `APICreateMyAddress` `APIDeleteMyAddress` `APIShowMyAddress` `APISetProfileAddress` `APISetUserDomain` `APISetAddressSettings` | Reusable addresses, profile visibility, domains and address policy. |
+| Invitations | Partial | `APIAddContact` `Connect` | One-time link and pasted links. Missing incognito and complete plan handling. |
+| Connection plans | Open | `APIConnectPlan` `APIConnect` `APIPrepareContact` `APIPrepareGroup` `APIConnectPreparedContact` `APIConnectPreparedGroup` `APIConnectContactViaAddress` | Preview, resolve and connect to prepared contacts and groups. |
+| Requests | Available | `APIAcceptContact` `APIRejectContact` | Accept or decline a direct request. Decline requires confirmation. |
+| Request defaults | Open | `APISetUserAutoAcceptMemberContacts` `APISetUserAutoAcceptGroupInvitations` | Configure per-profile acceptance. |
+| Conversations | Partial | `APIGetChats` `APIGetChat` `APIChatItemsRead` | Direct chats and main group threads, unread items and up to 700 recent items. Other chat types, arbitrary paging, filters and full-history search remain. |
+| Contacts | Partial | `APIListContacts` | Invite connected contacts. No complete contacts directory. |
+| Conversation details | Open | `APIContactInfo` `APIGetChatItemInfo` `APIListGroups` `APIDeleteChat` `APISetContactPrefs` | Inspect, configure and remove conversations. |
+| Messages | Partial | `APISendMessages` `APIUpdateChatItem` `APIDeleteChatItem` `APIChatItemReaction` | Single text messages, quotes, edits, broadcast deletion and hearts. Missing other content, bulk operations, deletion modes, signing, live and timed messages, mentions and other reactions. |
+| Message moderation | Open | `APIDeleteMemberChatItem` | Moderate other members’ messages as the current user. |
+| Sharing and attachments | Open | `APIShareMyAddress` `APIShareChatMsgContent` `ReceiveFile` `CancelFile` | Sharing, file requests, transfer and cancellation. Archive migration uses a different flow. |
+| Groups | Available | `APIListMembers` `APIJoinGroup` `APILeaveGroup` | Join, browse the roster and leave. |
+| Create and edit | Partial | `APINewGroup` `APIUpdateGroupProfile` | Create a regular group and rename it as owner. Missing incognito and most profile fields. |
+| Membership | Partial | `APIAddMember` `APIAcceptMember` `APIMembersRole` `APIBlockMembersForAll` `APIRemoveMembers` | Invite or approve as member. Single role, block and removal changes. No batch operations or removal with messages. |
+| Member contacts | Open | `APIAddMemberViaGroup` `APICreateMemberContact` `APISendMemberContactInvitation` | Cross-group invitations and direct contacts from another group. |
+| Group links | Available | `APICreateGroupLink` `APIGroupLinkMemberRole` `APIDeleteGroupLink` `APIGetGroupLink` | Inspect, create, change initial role and revoke. |
+| Channels and domains | Open | `APINewPublicGroup` `APIGetGroupRelays` `APIAddGroupRelays` `APIAllowRelayGroup` `APIVerifyGroupDomain` | Relay-backed channels and group domain verification. Previously deferred, still included in the inventory. |
+| Metadata and services | Open | `APISetGroupCustomData` `APISetContactCustomData` `APISendServiceResponse` | Integration data and service replies. |
+| Network | Open | `APIGetNetworkConfig` `APISetNetworkConfig` `APIGetUserServers` | Show servers and inspect and edit connection settings. |
+| Remote control | Open | `ConnectRemoteCtrl` `VerifyRemoteCtrlSession` | The local Desktop connector uses its own restricted protocol. |
+
+## Verification boundaries
+
+- [Membership lab](../client/live/lab/people.blood) exercises actual UI dispatch and a standalone native worker against temporary stores. The two-account relay run covers a direct invitation, a group invitation and join, role changes, blocking, unblocking, removal, a group rename and link lifecycle. It does not exercise every role or pending-approval combination.
+- [Earlier messaging checks](../client/live/RESULTS.md) and [migration evidence](../client/live/MIGRATION.md) apply to their stated builds. The [shared Desktop connector](../client/desktop/README.md) has its own permission boundary.
+- A command match is only the first layer. Verify argument variants, response data, errors, subscription and reconnect behavior, event handling, SDK convenience methods and native file helpers. Personal currently refreshes snapshots for many events. It cannot yet present every event or response. Keep unverified behaviors open.
