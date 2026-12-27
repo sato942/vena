@@ -46,7 +46,8 @@ Select your name below the chat list or press **Ctrl + comma**. On a narrow wind
 ## Conversations
 
 - Press **Enter** to send. A message can be queued before the recipient is reachable. The status beside your name comes from the SimpleX engine. A receipt is not proof someone read the text.
-- Hover over a message to reply or toggle a heart. Your own eligible messages also show **Edit** and **Delete**. Deleting asks SimpleX to remove it for everyone. Recipients may keep copies.
+- Hover over a message to reply or toggle a heart. Open **…** to browse available versions, choose another reaction or **Delete for me**. Local deletion leaves everyone else's history alone.
+- Your own eligible messages also show **Edit** and **Delete**. Deleting asks SimpleX to remove the post for everyone. Recipients may keep copies. For eligible posts by other group members, **… → Moderate** uses your personal role. The confirmation explains whether members may still see the original.
 - Use **Ctrl K** to find a chat and **Ctrl F** to search loaded messages. Type to narrow the results and press Enter for the first match. Search folds ASCII case. **Ctrl Up** and **Ctrl Down** switch chats. **Ctrl End** returns to the latest post.
 - Scroll to the top to load earlier history, 70 items at a time, up to 700 in this version. Switching conversations preserves drafts during the session. Closing the application discards unsent drafts.
 - **Ctrl L** changes the theme. On a narrow window, use the upper-left menu to open the chat list. **Refresh** reloads the active view and chat list.

@@ -74,5 +74,8 @@ FN int vena_peer(int step){
     bool ok=raw&&!*raw;if(raw)sx::releaseResult(raw);
     return ok;
  }
+ if(step==4&&peer){
+    return peerRequest("/_send #1 json [{\"msgContent\":{\"type\":\"text\",\"text\":\"Check this post\"},\"mentions\":{}}]")=="newChatItems";
+ }
  return 0;
 }

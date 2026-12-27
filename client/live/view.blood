@@ -142,13 +142,13 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
 pub fn letter_height(p:Letter,w:i32) -> i32 needs { Win } {
     let ht:i32=Win.text(0,0,w,216,-1,std.bytes.of_str(p.body))+46
     if !p.quote.is_empty() {ht+=24}
-    if p.hearts>0 {ht+=33}
+    if p.hearts>0 || !p.reactions.is_empty() {ht+=33}
     ht
 }
 priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,shared:bool) needs { Win } {
     let top=larger(y,59)
     let id=Win.hover()
-    let hover=id==1000000+i || (id>=10000 && id<50000 && id%10000==i)
+    let hover=id==1000000+i || (id>=10000 && id<60000 && id%10000==i)
     if hover {Win.rect(x,y,w+96,h,0,t.hover)}
     Win.hit(x,top,w+96,smaller(y+h,b)-top,1000000+i)
     let a=x+76
@@ -172,15 +172,25 @@ priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,sha
         label(a+35,sy+9,24,114,t.body,"$n")
         if !shared && can && sy+7>=59 {Win.hit(a,sy+7,60,smaller(26,b-sy-7),20000+i)}
     }
-    if hover && can && p.side!=2 && top+34<b {
+    if !p.reactions.is_empty() {
+        let shift:i32=if p.hearts>0 {67} else {0}
+        let size=smaller(w-shift,measure(414,p.reactions)+10)
+        Win.rect(a+shift,sy+7,size,26,8,t.field)
+        label(a+shift+9,sy+9,size-10,414,t.body,p.reactions)
+        if !shared && sy+7>=59 {Win.hit(a+shift,sy+7,size,smaller(26,b-sy-7),50000+i)}
+    }
+    if hover && (can || !shared) && p.side!=2 && top+34<b {
         if shared {
             Win.rect(a+w-38,top,42,34,7,t.nav)
             button(t,a+w-34,top+1,10000+i,15,false)
             return
         }
-        let width:i32=68+(if p.edit {52} else {0})+(if p.remove {65} else {0})
+        let width:i32=if can {102+(if p.edit {52} else {0})+(if p.remove {65} else {0})} else {34}
         let bx=a+w-width
         Win.rect(bx-4,top,width+8,34,7,t.nav)
+        mid(a+w-34,top+2,34,119,if id==50000+i {t.accent} else {t.ink},"…")
+        Win.hit(a+w-34,top,34,34,50000+i)
+        if !can {return}
         button(t,bx,top+1,10000+i,15,false)
         button(t,bx+34,top+1,20000+i,18,p.reacted)
         bx+=68

@@ -21,6 +21,7 @@ pub struct Letter {
     body:str
     quote:str
     status:str
+    reactions:str
     side:i32
     edit:bool
     remove:bool
@@ -44,6 +45,7 @@ pub struct Channel {
 pub struct Desk {
     profile:str=""
     settings:Settings=Settings {}
+    detail:Detail=Detail {}
     shared:bool=false
     desktop:bool=false
     light:bool=false
@@ -77,6 +79,7 @@ pub struct Desk {
     // 28 confirm group action, 29 grant ownership, 30 decline request
     // 33 choose initial link role, 34 revoke link, 35 edit link role, 36 rename group
     // 40 settings, 41 profile, 42 address, 43 requests, 44 confirm, 45 edit
+    // 50 message details, 51 delete for me, 52 moderate
     box:i32=0
     transferText:str=""
     field:str=""
@@ -118,6 +121,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.link=""
     d.linkRole=""
     d.settings=Settings {}
+    d.detail=Detail {}
     d.intent=""
     d.contacts.clear()
     let i=selected(d)
@@ -216,7 +220,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
         let p=Letter {id:read(mut d.buffer,0),name:read(mut d.buffer,1),stamp:read(mut d.buffer,2),
-            body:read(mut d.buffer,3),quote:read(mut d.buffer,4),status:read(mut d.buffer,5),
+            body:read(mut d.buffer,3),quote:read(mut d.buffer,4),status:read(mut d.buffer,5),reactions:read(mut d.buffer,6),
             side:Chat.number(0),edit:Chat.number(1)==1,remove:Chat.number(2)==1,hearts:Chat.number(3),reacted:Chat.number(4)==1}
         if d.rooms[k].offset>0 && after {delta+=letter_height(p,w)}
         if p.id==old {after=true}
@@ -287,6 +291,7 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
         }
     }
     d.submitted=""
+    if (op==53 || op==54 || op==8) && key==d.key && d.box>=50 && d.box<=52 {dismiss(mut d)}
     if (op>=18 && op<=20) || op==23 || op==24 {
         if d.key!=key {return}
         if d.intent=="leave" {d.panel=false;d.people.clear()}
@@ -321,6 +326,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
         else if kind==4 {messages(mut d)}
         else if kind==10 || kind==11 {directory_update(mut d,kind)}
         else if kind==12 {account_update(mut d)}
+        else if kind==13 {item_update(mut d)}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

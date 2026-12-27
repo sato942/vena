@@ -305,6 +305,8 @@ static bool messageRow(Row& r,J item,const string& contact){
    if(symbol=="\xe2\x9d\xa4"||symbol=="\xe2\x9d\xa4\xef\xb8\x8f"){
       r.num[3]=(int)yyjson_get_uint(get(reaction,"totalReacted"));
       r.num[4]=flag(reaction,"userReacted");
+   }else if(!symbol.empty()&&symbol.size()<=12&&r.text[6].size()<90){
+      r.text[6]+=symbol+" "+number(reaction,"totalReacted")+"    ";
    }
  }
  return true;
@@ -357,6 +359,9 @@ static bool validLink(const string& link){
  if(link.empty()||link.size()>4095||link.find_first_of(" \r\n\t")!=string::npos)return false;
  return link.find("simplex:/")==0||link.find("https://simplex.chat/")==0||link.find("https://smp")==0;
 }
+#ifndef VENA_SHARED
+#include "item.hpp"
+#endif
 static bool handle(const Job& job){
  int op=job.op;
  const auto& ref=job.ref;const auto& body=job.body;const auto& id=job.item;
@@ -368,6 +373,7 @@ static bool handle(const Job& job){
 #else
  if(op>=16&&op<=19)return peopleAction(job);
  if(op>=40&&op<=51)return accountAction(job);
+ if(op>=52&&op<=54)return inspectItem(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return renameRoom(job);
  if(op==20){
@@ -449,7 +455,12 @@ static bool handle(const Job& job){
     return success("");
  }
  if(op==8&&!id.empty()){
-    Answer react("/_reaction "+ref+" "+id+(body=="on"?" on ":" off ")+"{\"type\":\"emoji\",\"emoji\":\"\xe2\x9d\xa4\"}");
+    string symbol="\xe2\x9d\xa4";
+#ifndef VENA_SHARED
+    if(body.size()>3&&body.back()>='0'&&body.back()<='5')symbol=symbols[body.back()-'0'];
+    if(ref!=selected)return reject("Reopen this chat.");
+#endif
+    Answer react("/_reaction "+ref+" "+id+(body=="on"||body.find("on:")==0?" on ":" off ")+"{\"type\":\"emoji\",\"emoji\":"+json(symbol)+"}");
     if(react.tag!="chatItemReaction")return reject("Reaction unavailable.");
     return success("");
  }

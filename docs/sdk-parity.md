@@ -20,9 +20,10 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Request defaults | Available | `APISetUserAutoAcceptMemberContacts` `APISetUserAutoAcceptGroupInvitations` | Configure per-profile acceptance. Read back the saved profile after both changes. |
 | Conversations | Partial | `APIGetChats` `APIGetChat` `APIChatItemsRead` | Direct chats and main group threads, unread items and up to 700 recent items. Other chat types, arbitrary paging, filters and full-history search remain. |
 | Contacts | Partial | `APIListContacts` | Invite connected contacts. No complete contacts directory. |
-| Conversation details | Open | `APIContactInfo` `APIGetChatItemInfo` `APIListGroups` `APIDeleteChat` `APISetContactPrefs` | Inspect, configure and remove conversations. |
-| Messages | Partial | `APISendMessages` `APIUpdateChatItem` `APIDeleteChatItem` `APIChatItemReaction` | Single text messages, quotes, edits, broadcast deletion and hearts. Missing other content, bulk operations, deletion modes, signing, live and timed messages, mentions and other reactions. |
-| Message moderation | Open | `APIDeleteMemberChatItem` | Moderate other members’ messages as the current user. |
+| Conversation details | Open | `APIContactInfo` `APIListGroups` `APIDeleteChat` `APISetContactPrefs` | Inspect, configure and remove conversations. |
+| Message details | Partial | `APIGetChatItemInfo` | Browse versions and timestamps. Delivery breakdowns, forwarding context and file servers remain. |
+| Messages | Partial | `APISendMessages` `APIUpdateChatItem` `APIDeleteChatItem` `APIChatItemReaction` | Single text messages, quotes, edits, local and broadcast deletion and six reaction choices. Missing other content, bulk operations, other deletion modes, signing, live and timed messages and mentions. |
+| Message moderation | Partial | `APIDeleteMemberChatItem` | Moderate one eligible post as the current user. Bulk selection remains. |
 | Sharing and attachments | Open | `APIShareMyAddress` `APIShareChatMsgContent` `ReceiveFile` `CancelFile` | Sharing, file requests, transfer and cancellation. Archive migration uses a different flow. |
 | Groups | Available | `APIListMembers` `APIJoinGroup` `APILeaveGroup` | Join, browse the roster and leave. |
 | Create and edit | Partial | `APINewGroup` `APIUpdateGroupProfile` | Create a regular group and rename it as owner. Missing incognito and most profile fields. |
@@ -38,5 +39,6 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 
 - [Membership lab](../client/live/lab/people.blood) exercises actual UI dispatch and a standalone native worker against temporary stores. The two-account relay run covers a direct invitation, a group invitation and join, role changes, blocking, unblocking, removal, a group rename and link lifecycle. It does not exercise every role or pending-approval combination.
 - The same lab edits profile fields, toggles member contacts and group invitations, creates a personal address, changes its visibility and request policy, and deletes it. On the pinned Windows core, `/user` returned stale acceptance flags after `cmdOk`. The worker checks the current user's record via `/users`. Saved settings and actual incoming request delivery are separate checks.
+- The message checks compare two versions of an edited post, delete only its local copy and confirm it disappears. The network run receives another profile's post, adds and removes a thumbs-up, reads back both reaction states and confirms a moderation command. It does not verify erasure on another device.
 - [Earlier messaging checks](../client/live/RESULTS.md) and [migration evidence](../client/live/MIGRATION.md) apply to their stated builds. The [shared Desktop connector](../client/desktop/README.md) has its own permission boundary.
 - A command match is only the first layer. Verify argument variants, response data, errors, subscription and reconnect behavior, event handling, SDK convenience methods and native file helpers. Personal currently refreshes snapshots for many events. It cannot yet present every event or response. Keep unverified behaviors open.

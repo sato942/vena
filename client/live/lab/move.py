@@ -68,6 +68,8 @@ def build(root):
                 "people.blood",
                 "account.hpp",
                 "account.blood",
+                "item.hpp",
+                "item.blood",
                 "package.blood",
                 "session.blood",
                 "view.blood",

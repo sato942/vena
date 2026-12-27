@@ -143,7 +143,8 @@ FN int vena_text(int x,int y,int w,int style,int c,const char *s,size_t n){
  unsigned h=2166136261u;
  for(size_t k=0;k<n;k++)h=(h^(unsigned char)s[k])*16777619u;
  Layout& a=cache[(h^(w*31u+style*101u))%1024];
- const int size=style%100,bold=style/100%2,wrap=style>=200;
+ // 400-series styles use the theme ink for reaction controls and counts.
+ const int size=style%100,bold=style/100%2,wrap=style>=200&&style<400;
  if(!a.text||a.n!=n||style!=a.style||a.width!=w||memcmp(a.key,s,n)){
   drop(a.text);free(a.key);a.key=(char*)malloc(n);memcpy(a.key,s,n);a.width=w;a.n=n;a.style=style;
   auto &face=faces[size][bold];if(!face){
@@ -158,7 +159,7 @@ FN int vena_text(int x,int y,int w,int style,int c,const char *s,size_t n){
    ink->SetColor(D2D1::ColorF(c,1.f));
    bool clip=a.w>w;
    if(clip)vena_clip(x,y,w,(int)ceilf(a.h)+2);
-   rt->DrawTextLayout(D2D1::Point2F(x,y),a.text,ink,D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+   rt->DrawTextLayout(D2D1::Point2F(x,y),a.text,ink,style>=400?D2D1_DRAW_TEXT_OPTIONS_NONE:D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
    if(clip)vena_unclip();
  }
  return (int)ceilf(wrap?a.h:a.w);

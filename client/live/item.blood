@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct ItemPart {
+    text:str
+    stamp:str
+    mine:bool
+    count:i32
+}
+pub struct Detail {
+    rows:Vec<ItemPart>=Vec.new<ItemPart>()
+    author:str=""
+    ticket:str=""
+    moderate:bool=false
+    full:bool=false
+    react:bool=false
+    page:u64=6
+    offset:i32=0
+}
+pub fn item_update(mut d:Desk) needs { Chat } {
+    if d.waiting==52 {d.waiting=0}
+    if d.box!=50 || read(mut d.buffer,0)!=d.key || read(mut d.buffer,1)!=d.target {return}
+    d.detail=Detail {author:read(mut d.buffer,3),ticket:read(mut d.buffer,2),
+        moderate:Chat.number(1)==1,full:Chat.number(2)==1,react:Chat.number(3)==1}
+    for i in 0..Chat.rows().to_u64() {
+        Chat.row(i.to_i32())
+        d.detail.rows.push(ItemPart {text:read(mut d.buffer,0),stamp:read(mut d.buffer,1),
+            mine:Chat.number(0)==1,count:Chat.number(1)})
+    }
+}
+pub fn item_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.waiting!=0 || d.detail.rows.len()<7 {return}
+    let key=d.key.clone()
+    let item=d.target.clone()
+    if d.box!=50 {
+        if id==69 {popup(mut d,50)}
+        else if id==73 {
+            let op:i32=if d.box==52 {54} else {53}
+            let ticket=d.detail.ticket.clone()
+            submit(mut d,op,key,ticket,item)
+        }
+        return
+    }
+    if id>=700 && id<=705 && d.detail.react {
+        let k=id-700
+        let toggle=if d.detail.rows[k.to_u64()].mine {"off:$k"} else {"on:$k"}
+        submit(mut d,8,key,toggle,item)
+    } else if id==710 && d.detail.page+1<d.detail.rows.len() {
+        d.detail.page+=1
+        d.detail.offset=0
+    } else if id==711 && d.detail.page>6 {
+        d.detail.page-=1
+        d.detail.offset=0
+    } else if id==712 {popup(mut d,51)}
+    else if id==713 && d.detail.moderate {popup(mut d,52)}
+    else if id==4 {
+        let width=smaller(474,Win.width()-28)-68
+        let height=Win.text(0,0,width,215,-1,std.bytes.of_str(d.detail.rows[d.detail.page].text))
+        d.detail.offset=larger(0,smaller(height-93,d.detail.offset-Win.wheel()))
+    }
+}
+priv fn react_bar(t:Paint,s:Detail,x:i32,y:i32,len:i32) needs { Win } {
+    let width=(len-25)/6
+    for i in 0..6 {
+        let id=700+i.to_i32()
+        let a=x+i.to_i32()*(width+5)
+        let n=s.rows[i].count
+        let mine=s.rows[i].mine
+        Win.rect(a,y,width,51,9,if mine {t.tint} else if Win.hover()==id {t.select} else {t.field})
+        mid(a,y+3,width,419,if mine {t.accent} else {t.ink},s.rows[i].text)
+        mid(a,y+27,width,113,if mine {t.accent} else {t.soft},if n>0 {"$n"} else {"+"})
+        Win.hit(a,y,width,51,id)
+    }
+}
+pub fn item_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let s=d.detail
+    let i=selected(d)
+    if i>=d.rooms.len() {return}
+    let bw=smaller(474,w-28)
+    let len=bw-44
+    let bh:i32=if d.box==50 {397} else {276}
+    let x=(w-bw)/2
+    let a=x+22
+    let y=(h-bh)/2
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(x,y,bw,bh,14,t.bg)
+    Win.hit(x,y,bw,bh,99)
+    let title=match d.box {51=>"Delete for me?",52=>"Moderate post?",_=>"Message details"}
+    label(a,y+13,len-32,120,t.ink,title)
+    button(t,x+bw-48,y+10,2,14,false)
+    label(a,y+49,len,114,t.accent,d.rooms[i].name)
+    if s.rows.len()<7 {
+        mid(a,y+155,len,15,t.soft,if d.waiting==52 {"Loading…"} else {"Reopen the message to retry."})
+        return
+    }
+    if d.box!=50 {
+        label(a,y+77,len,115,t.ink,s.author)
+        let text=if d.box==51 {"Delete this message from your history. Other people keep their copies."}
+            else if s.full {"Use your personal moderator role to remove this post from the group. People may still have copies."}
+            else {"Mark this post as moderated for the group. Members may still see the original."}
+        label(a,y+109,len,215,t.body,text)
+        action(t,a,y+215,82,69,"Cancel",false)
+        let caption=if d.waiting!=0 {"Please wait…"} else if d.box==51 {"Delete for me"} else {"Moderate post"}
+        action(t,a+92,y+215,len-92,73,caption,true)
+        return
+    }
+    let p=s.page
+    label(a,y+78,len-135,116,t.ink,s.author)
+    label(a+len-133,y+82,135,13,t.soft,s.rows[p].stamp)
+    Win.rect(a,y+109,len,115,8,t.field)
+    let text=s.rows[p].text.clone()
+    let height=Win.text(0,0,len-24,215,-1,std.bytes.of_str(text))
+    let offset=larger(0,smaller(s.offset,height-93))
+    Win.clip(a,y+120,len,93)
+    label(a+12,y+120-offset,len-24,215,t.body,if text.is_empty() {"Attachment"} else {text})
+    Win.unclip()
+    if height>93 {
+        let bar=larger(10,93*93/height)
+        Win.rect(a+len-6,y+120+offset*(93-bar)/(height-93),3,bar,1,t.dim)
+    }
+    let total=s.rows.len()-6
+    if total>1 {
+        let n=s.rows.len()-p
+        let tag=if p==6 {"Latest"} else if n==1 {"Original"} else {"Edit"}
+        label(a,y+235,len-151,114,t.soft,"$tag  ·  $n / $total")
+        if p+1<s.rows.len() {mid(a+len-139,y+235,65,114,t.accent,"Older");Win.hit(a+len-139,y+226,65,36,710)}
+        if p>6 {mid(a+len-67,y+235,67,114,t.accent,"Newer");Win.hit(a+len-67,y+226,67,36,711)}
+    } else {label(a,y+235,len,14,t.soft,"Original message")}
+    if s.react {react_bar(t,s,a,y+268,len)}
+    if s.moderate {
+        let half=(len-10)/2
+        action(t,a,y+338,half,712,"Delete for me",false)
+        action(t,a+half+10,y+338,half,713,"Moderate",false)
+    } else {action(t,a,y+338,len,712,"Delete for me",false)}
+}

@@ -40,10 +40,17 @@ priv fn reset_edit(mut r:Channel) needs { Win } {
 }
 priv fn interact(mut d:Desk,id:i32,i:u64) needs { Win,Chat } {
     let idx=(id%10000).to_u64()
-    if idx>=d.posts.len() || d.waiting!=0 || d.loaded!=d.key || d.rooms[i].access!=0 {return}
+    if idx>=d.posts.len() || d.waiting!=0 || d.loaded!=d.key {return}
     let op=id/10000
     let key=d.key.clone()
     let msg=d.posts[idx].id.clone()
+    if op==5 && !d.shared && d.posts[idx].side!=2 {
+        popup(mut d,50)
+        d.target=msg.clone()
+        submit(mut d,52,key,"",msg)
+        return
+    }
+    if d.rooms[i].access!=0 {return}
     if op==1 {
         reset_edit(mut d.rooms[i])
         let name=d.posts[idx].name.clone()
@@ -123,7 +130,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     let i=selected(d)
     let key=d.key.clone()
     if id==25 && d.box!=24 && d.box!=25 {d.info="";return}
-    if d.box>=40 && (id==2 || id==69) {
+    if d.box>=40 && d.box<50 && (id==2 || id==69) {
         if d.box==40 || id==2 {dismiss(mut d);d.info=""}
         else {settings_back(mut d)}
         return
@@ -144,7 +151,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     }
     if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
     if d.box!=0 {
-        if d.box>=40 {settings_input(mut d,id)}
+        if d.box>=50 {item_input(mut d,id)}
+        else if d.box>=40 {settings_input(mut d,id)}
         else if d.box>=24 {people_input(mut d,id)}
         else if id==21 {popup(mut d,11)}
         else if id==22 {popup(mut d,12)}
@@ -200,7 +208,7 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
         else if id==40 && d.rooms[i].access==3 {popup(mut d,30)}
         else if id==19 {reset_edit(mut d.rooms[i])}
         else if id==24 {let _=command(mut d,14,key,"","")}
-        else if id>=10000 && id<50000 {interact(mut d,id,i)}
+        else if id>=10000 && id<60000 {interact(mut d,id,i)}
         else if id==3 && d.rooms[i].access==0 && d.loaded==key && d.waiting==0 {
             let text=d.rooms[i].draft.trim()
             if text.is_empty() {return}

@@ -119,6 +119,40 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     if d.loaded!="#1" {return 4}
     frame(d)
+    put("First version")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    for wait in 0..150 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if !d.posts.is_empty() {break}
+    }
+    if d.posts.len()!=1 || !d.posts[0].edit {return 60}
+    dispatch(mut d,30000)
+    put("Second version")
+    dispatch(mut d,3)
+    wait_update(mut d)
+    dispatch(mut d,50000)
+    wait_update(mut d)
+    if d.box!=50 || d.detail.rows.len()!=8 || d.detail.rows[6].text!="Second version" {return 61}
+    if d.detail.moderate {return 62}
+    dispatch(mut d,710)
+    if d.detail.page!=7 || d.detail.rows[7].text!="First version" {return 63}
+    frame(d)
+    let _=Lab.step(67)
+    dispatch(mut d,711)
+    dispatch(mut d,712)
+    dispatch(mut d,3)
+    if d.waiting!=0 || d.box!=51 {return 64}
+    dispatch(mut d,73)
+    wait_update(mut d)
+    if d.info!="Deleted for you." {return 65}
+    for wait in 0..150 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.posts.is_empty() {break}
+    }
+    if !d.posts.is_empty() {return 66}
     put("Save this draft")
     dispatch(mut d,7)
     for i in 0..350 {
@@ -214,6 +248,31 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         }
         if d.people.len()!=2 || d.people[1].access!=2 {return 15}
         if d.people[1].name!="Linden" {return 16}
+        if Lab.peer(4)!=1 {return 67}
+        for turn in 0..1600 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if !d.posts.is_empty() && d.posts[0].body=="Check this post" {break}
+        }
+        if d.posts.is_empty() || d.posts[0].body!="Check this post" {return 68}
+        dispatch(mut d,50000)
+        wait_update(mut d)
+        if !d.detail.moderate {return 69}
+        dispatch(mut d,700)
+        wait_update(mut d)
+        if d.box!=0 {return 70}
+        dispatch(mut d,50000)
+        wait_update(mut d)
+        if !d.detail.rows[0].mine || d.detail.rows[0].count!=1 {return 71}
+        dispatch(mut d,700)
+        wait_update(mut d)
+        dispatch(mut d,50000)
+        wait_update(mut d)
+        if d.detail.rows[0].mine || d.detail.rows[0].count!=0 {return 72}
+        dispatch(mut d,713)
+        dispatch(mut d,73)
+        wait_update(mut d)
+        if d.info!="Moderation sent." {return 73}
         dispatch(mut d,2000001)
         dispatch(mut d,41)
         frame(d)
