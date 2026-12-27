@@ -95,10 +95,49 @@ class Controls(unittest.IsolatedAsyncioTestCase):
         await self.change("admission",{"review":False})
         self.assertNotIn("memberAdmission", self.group["groupProfile"])
 
+    async def test_permission_roles_reports_and_optional_limits(self):
+        await self.arm()
+        changes = dict(reports=False, support=False, sessions="author", files="member",
+                       signMessages=True, timedMessages="on", comments=600)
+        self.group["groupProfile"]["groupPreferences"] = {
+            "comments": {"enable":"off", "future":True}
+        }
+        await self.change("permissions", changes)
+        prefs = self.group["groupProfile"]["groupPreferences"]
+        self.assertEqual(prefs["comments"], {"enable":"on", "duration":600, "future":True})
+        self.assertEqual(prefs["sessions"], {"enable":"on", "role":"author"})
+        self.assertEqual(prefs["files"], {"enable":"on", "role":"member"})
+        values = profile_view(self.group, "permissions")
+        self.assertEqual({k:values[k] for k in changes}, changes)
+        await self.change("permissions", dict(comments="on", timedMessages=120, sessions="on"))
+        prefs = self.group["groupProfile"]["groupPreferences"]
+        self.assertNotIn("duration", prefs["comments"])
+        self.assertNotIn("role", prefs["sessions"])
+        self.assertEqual(prefs["timedMessages"], {"enable":"on", "ttl":120})
+        self.assertEqual(prefs["reports"]["enable"], "off")
+        await self.change("permissions", dict(comments=0, timedMessages=0))
+        values = profile_view(self.group, "permissions")
+        self.assertEqual((values["comments"], values["timedMessages"]), (0, 0))
+
+    async def test_missing_preferences_and_permission_gates(self):
+        del self.group["fullGroupPreferences"]["sessions"]
+        self.assertNotIn("sessions", (await self.read("permissions"))["values"])
+        with self.assertRaisesRegex(ReviewError, "Live"):
+            await self.change("permissions", dict(support=False))
+        await self.arm()
+        with self.assertRaisesRegex(ReviewError, "unavailable"):
+            await self.change("permissions", dict(sessions="member"))
+        self.group["membership"]["memberRole"] = "admin"
+        with self.assertRaisesRegex(ReviewError, "Owner"):
+            await self.change("permissions", dict(reports=False))
+        self.api.api_update_group_profile.assert_not_awaited()
+
     async def test_bad_fields_and_missing_confirmation(self):
         await self.arm()
         for section,changes in [("profile",{"publicGroup":"X"}),("profile",{"image":"not an image"}),
                                 ("permissions",{"files":"unknown"}),("permissions",{"timedMessages":-2}),
+                                ("permissions",{"comments":True}),("permissions",{"comments":2147483648}),
+                                ("permissions",{"sessions":"relay"}),("permissions",{"reports":"on"}),
                                 ("advanced",{"commands":[{"type":"unknown","label":"a"}]}),
                                 ("alias",{"alias":"line\n/_delete #9"}),("tags",{"tags":[-1]})]:
             self.api.send_chat_cmd.return_value={"type":"chatTags","userTags":[]}

@@ -5,12 +5,14 @@ const names={
   chatLayout:"Group chat layout",image:"Group image",directMessages:"Direct messages",fullDelete:"Delete for everyone",
   timedMessages:"Disappearing messages",reactions:"Reactions",voice:"Voice messages",files:"Files & media",
   simplexLinks:"SimpleX links",reports:"Member reports",support:"Chat with admins",history:"Show recent history to new members",
+  sessions:"Start sessions",comments:"Keep comments open",signMessages:"Sign messages by default",
   review:"Review everyone joining by link",
   commands:"Command menu",favorite:"Add to Vena’s favorites",notifications:"Notify Vena about",receipts:"Send delivery receipts",retention:"Keep messages for",
   alias:"Nickname for this group",tags:"Chat lists",layout:"Chat layout",theme:"Chat colors"
 };
 const layout={"":"Default",classic:"Classic",terminal:"Terminal"};
-const audience={off:"Off",on:"All members",moderator:"Moderators and above",admin:"Admins and owners",owner:"Owners only"};
+const audience={off:"Off",on:"Everyone",author:"Authors and above",member:"Members and above",moderator:"Moderators and above",admin:"Admins and owners",owner:"Owners only"};
+const unlimited={timedMessages:"On, no default timer",comments:"On, no time limit"};
 const preferenceHelp={
   local:"These settings belong to Vena’s SimpleX profile. Your private review alerts stay the same.",
   alias:"Only Vena uses this name. Members still see the group’s original name.",
@@ -21,7 +23,7 @@ const preferenceHelp={
 const order={
   profile:["displayName","fullName","shortDescr","description","chatLayout","image"],
   admission:["review","history"],
-  permissions:["directMessages","voice","files","simplexLinks","timedMessages","fullDelete","reactions","reports","support"],
+  permissions:["directMessages","voice","files","simplexLinks","timedMessages","fullDelete","reactions","signMessages","reports","support","sessions","comments"],
   advanced:["commands"],
   local:["notifications","receipts","favorite"],appearance:["layout","theme"],
   alias:["alias"],retention:["retention"],tags:["tags"]
@@ -30,7 +32,7 @@ const choices={
   theme:{custom:"Custom…",keep:"Keep current",leaf:"Leaf",amber:"Amber",default:"Reset colors and wallpaper"},
   notifications:{all:"All messages",mentions:"Mentions only",none:"Muted"},
   receipts:{default:"Profile default",on:"On",off:"Off"},chatLayout:layout,layout,
-  directMessages:audience,voice:audience,files:audience,simplexLinks:audience
+  directMessages:audience,voice:audience,files:audience,simplexLinks:audience,sessions:audience
 };
 const commonTimes={0:"Off",60:"1 minute",300:"5 minutes",3600:"1 hour",28800:"8 hours",86400:"1 day",604800:"1 week",2592000:"30 days"};
 const warning={
@@ -50,6 +52,7 @@ const area=(key,v,count=4)=>`<textarea id="f-${key}" dir="auto" rows="${count}" 
 function timing(k,v){
   const list={...commonTimes};
   if(k==="retention")Object.assign(list,{"-1":"Profile default",0:"Forever",7776000:"3 months",31536000:"1 year"});
+  if(unlimited[k])list.on=unlimited[k];
 
   if(!Object.hasOwn(list,v))list[v]=v+" seconds";
   list.custom="Custom…";
@@ -58,7 +61,6 @@ function timing(k,v){
 function renderField(k,v,all){
   if(k==="receipts")return all.large?'<p>Delivery receipts are off for groups over 20 members.</p>':
     field(names[k],choice(k,v,choices.receipts))+'<p>When on, senders can see that Vena received their messages.</p>';
-  if(k==="reports"||k==="support")return v===undefined?"":'<div class="pair">'+names[k]+'<small>'+(v?"On":"Off")+' · Read only</small></div>';
   if(k==="tags")return all.available.length?all.available.map(t=>check("tag"+t.id,esc(t.name),v.includes(t.id))).join(""):'<p>Vena has no chat lists yet.</p>';
   if(k==="theme")return field(names[k],choice(k,"keep",choices.theme))+themeEditor(all);
   if(v===undefined)return "";
@@ -68,7 +70,7 @@ function renderField(k,v,all){
     ${v?check("removeImage","Remove current image",false):""}</div>`;
   if(k==="commands")return '<div id="f-commands" dir="auto"></div>';
   if(k==="description")return field(names[k],area(k,v));
-  if(["timedMessages","retention"].includes(k))return timing(k,v);
+  if(unlimited[k]||k==="retention")return timing(k,v);
   if(choices[k]){
     const list={...choices[k]};
     if(!Object.hasOwn(list,v))list[v]=roleName(v);
@@ -306,7 +308,12 @@ export async function open(gid,section,snap){
   const enabled=can(section)&&!missingMenu;
   const extra=section==="admission"?"<p>Review applies to people who use a group link.</p>":
     section==="advanced"?'<p>A <strong>Group rules</strong> button lets members send <code>/rules</code> in the group. Set the answer in <strong>Automatic replies</strong>. Publishing buttons does not turn replies on.</p>':"";
-  show(groupLabelsUI[section],local+extra+note(section)+`<fieldset ${enabled?"":"disabled"}>${missingMenu?"<p>Menu unavailable in SimpleX.</p>":fields.map(k=>renderField(k,v[k],v)).join("")}</fieldset>`+
+  const sections=section==="permissions"?["sessions","comments"]:[];
+  const render=keys=>keys.map(k=>renderField(k,v[k],v)).join("");
+  const more=render(sections);
+  const editor=missingMenu?"<p>Menu unavailable in SimpleX.</p>":render(fields.filter(k=>!sections.includes(k)))+
+    (more?`<details class="more"><summary>Sessions and comments</summary>${more}</details>`:"");
+  show(groupLabelsUI[section],local+extra+note(section)+`<fieldset ${enabled?"":"disabled"}>${editor}</fieldset>`+
        end(enabled&&(section!=="tags"||v.available.length)?act("Review changes"):""));
   let photo,loading=false,picture;
   if(section==="tags"&&enabled){
@@ -391,9 +398,17 @@ export async function open(gid,section,snap){
       }else if(key==="tags"){
         val=v.available.filter(t=>el("f-tag"+t.id).checked).map(t=>t.id);
       }else if(control.type==="checkbox")val=control.checked;
-      else if(typeof v[key]==="number"){
-        if(control.value==="custom"&&!el("f-"+key+"Seconds").reportValidity())return;
-        val=control.value==="custom"?el("f-"+key+"Seconds").valueAsNumber:Number(control.value);
+      else if(unlimited[key]||typeof v[key]==="number"){
+        if(control.value==="custom"){
+          const seconds=el("f-"+key+"Seconds");
+          if(!seconds.checkValidity()){
+            const details=seconds.closest("details");
+            if(details)details.open=true;
+            seconds.reportValidity();
+            return;
+          }
+          val=seconds.valueAsNumber;
+        }else val=control.value==="on"?"on":Number(control.value);
       }else val=control.value;
       if(key==="theme"&&val==="keep"||JSON.stringify(val)===JSON.stringify(v[key]))continue;
       if(key==="theme"&&val==="custom"){
@@ -414,6 +429,7 @@ export async function open(gid,section,snap){
         if(key==="commands")return commandSummary(x);
         if(key==="tags")return v.available.filter(t=>x.includes(t.id)).map(t=>t.name).join(", ")||"None";
         if(typeof x==="boolean")return x?"On":"Off";
+        if(x==="on"&&unlimited[key])return unlimited[key];
         if(typeof x==="number")return Array.from(control.options).find(o=>o.value===String(x))?.text||x+" seconds";
         return choices[key]?.[x]||x||"Empty";
       };

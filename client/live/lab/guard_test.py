@@ -12,6 +12,23 @@ from app import Rook, make_app
 from rook_access import Access
 
 
+async def owner_permissions(guard, gid):
+    """Round-trip a connected disposable group's settings through the SDK."""
+    read = dict(op="groupRead", id=gid, section="permissions")
+    initial = await guard.action(read)
+    choices = dict(reports=False, support=False, sessions="author", files="member",
+                   comments=600, timedMessages="on", signMessages=True)
+    original = {key: initial["values"][key] for key in choices}
+    current = initial
+    for changes in (choices, dict(comments="on", timedMessages=600), original):
+        await guard.action(dict(op="groupApply", id=gid, section="permissions", action="permissions",
+                                revision=current["revision"], changes=changes, confirm=True))
+        current = await guard.action(read)
+        assert all(current["values"][key] == value for key, value in changes.items())
+    assert current["values"] == initial["values"]
+    print("PASS: group owner permissions changed and restored through Guard", flush=True)
+
+
 async def exercise(root):
     actions = sys.argv[-1] == "--guard-actions-network"
     lab = root / "fixture"
@@ -118,6 +135,7 @@ async def exercise(root):
             raise RuntimeError(f"Guard lab failed at {result}")
         if actions:
             async with r.lock:
+                await owner_permissions(r, gid)
                 await r.action(dict(op="disable", id=gid))
                 mid = subject["groupMemberId"]
                 row = r.members.find(gid, mid)

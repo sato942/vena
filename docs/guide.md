@@ -73,7 +73,7 @@ Open a section to read the current values from Vena’s SimpleX profile. Reopen 
 | Section | Controls |
 | --- | --- |
 | Profile & welcome | Name, full name, short description, welcome message, photo and group chat layout |
-| Permissions | Direct messages, voice, files and media, SimpleX links, disappearing messages, deletion for everyone, reactions, reports and chats with admins |
+| Permissions | Direct messages, voice, files and media, SimpleX links, disappearing messages, deletion for everyone, reactions, signing, reports, chats with admins, sessions and comments |
 | Joining & history | Review new members joining by link and share recent history |
 | Manage members | Requests, invitations, roles, hide for Vena, block or unblock for everyone, remove with or without messages |
 | Invite someone | Select up to 50 contacts or eligible members of another group that allows direct messages |
@@ -87,7 +87,9 @@ Open a section to read the current values from Vena’s SimpleX profile. Reopen 
 
 This integration targets ordinary SimpleX groups. Channels, business chats and other profiles’ device settings, contacts, invitation links and wallpaper files remain separate. Local changes affect the bot profile only. Changing retention or clearing its chat can remove originals needed for pending reviews. Group deletion is irreversible. A posting ban hides posts while the member stays. Removal does not impose a timed rejoin restriction.
 
-Member reports and Chat with admins show their current state as read-only. Receipts are unavailable over the client’s 20-member limit. Choose **Advanced → Chat appearance → Custom** to change profile colors or upload a wallpaper. Vena uses a warm monochrome copy in the profile’s `wallpapers/` folder. Old copies can remain there after replacement. Changes to chat list names, order or deletion apply across Vena’s profile.
+**Permissions** shows the settings available for your group. Changes require Live and Owner. Pick the lowest role allowed to use a feature. Other group restrictions still apply. **Sessions and comments** lets you choose who can start sessions and how long comments stay open. Choose **On, no default timer** to allow disappearing messages without setting a group timer.
+
+Receipts are unavailable over the client’s 20-member limit. Choose **Advanced → Chat appearance → Custom** to change profile colors or upload a wallpaper. Vena uses a warm monochrome copy in the profile’s `wallpapers/` folder. Old copies can remain there after replacement. Changes to chat list names, order or deletion apply across Vena’s profile.
 
 In Settings you can also create an incognito group, decline an invitation, check a group link before joining, or delete the local conversation for a past group. These setup actions are separate from moderation. Joining or creating a group starts it in Preview. Deleting the group can also remove Vena’s local conversation. **Save text copy** in the deletion dialog downloads available message text first, excluding files, deleted posts, reports and support chats. Check the file before deleting.
 

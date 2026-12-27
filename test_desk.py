@@ -127,8 +127,10 @@ class DeskTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(9,self.s.mod.live)
         self.api.api_block_members_for_all.assert_not_awaited()
 
-    async def test_locked_controls_and_large_groups(self):
+    async def test_unavailable_controls_and_large_groups(self):
         self.s.mod.arm(9)
+        for feature in ("reports", "support"):
+            self.info["fullGroupPreferences"].pop(feature)
         self.api.api_list_members.return_value=[dict(self.m,groupMemberId=i,memberId=str(i)) for i in range(1,22)]
         for section,changes in (("local",dict(receipts="on")),("permissions",dict(reports=False)),
                                 ("permissions",dict(support=False)),("advanced",dict(comments=120))):

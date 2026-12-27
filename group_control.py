@@ -17,12 +17,12 @@ ROLES = ("observer", "author", "member", "moderator", "admin", "owner")
 PENDING = {"pending_review", "pending_approval"}
 INACTIVE = {"left", "deleted", "removed", "rejected", "unknown"}
 PEOPLE = {"approve", "kick", "role", "hide", "block"}
-ROLE_FEATURES = {"directMessages", "voice", "files", "simplexLinks"}
+ROLE_FEATURES = {"directMessages", "voice", "files", "simplexLinks", "sessions"}
+LIMITS = {"timedMessages": "ttl", "comments": "duration"}
 SECTIONS = {
     "profile": {"displayName", "fullName", "shortDescr", "description", "image", "chatLayout"},
     "admission": {"review", "history"},
-    "permissions": {"directMessages", "voice", "files", "simplexLinks", "timedMessages",
-                    "fullDelete", "reactions", "reports", "support"},
+    "permissions": ROLE_FEATURES | set(LIMITS) | {"fullDelete", "reactions", "reports", "support", "signMessages"},
     "advanced": {"commands"},
 }
 LOCAL = {"alias", "local", "retention", "appearance", "tags"}
@@ -88,7 +88,6 @@ def edit_profile(info, section, changes):
     p = deepcopy(info["groupProfile"])
     full = info["fullGroupPreferences"]
     valid(changes and changes.keys() <= SECTIONS[section])
-    valid(not changes.keys() & {"reports","support"}, "This setting is read-only in SimpleX.")
     for key, value in changes.items():
         if section == "profile":
             if key == "image":
@@ -117,19 +116,22 @@ def edit_profile(info, section, changes):
             if key == "commands":
                 prefs[key] = commands(value)
                 continue
-            pref = deepcopy(full[key])
+            pref = {**deepcopy(full[key]), **deepcopy(prefs.get(key, {}))}
             if key in ROLE_FEATURES:
-                valid(value in ("on", "off", "moderator", "admin", "owner"))
+                valid(value in ("on", "off", *ROLES))
                 pref["enable"] = "off" if value == "off" else "on"
-                if value in ROLE_LEVEL:
+                if value in ROLES:
                     pref["role"] = value
                 else:
                     pref.pop("role", None)
-            elif key == "timedMessages":
-                valid(type(value) is int)
+            elif key in LIMITS:
+                # Zero disables the feature. "on" enables it with no default limit.
+                valid(type(value) is int or value == "on")
                 pref["enable"] = "off" if value == 0 else "on"
-                if value:
-                    pref["ttl"] = seconds(value)
+                if value == "on":
+                    pref.pop(LIMITS[key], None)
+                elif value:
+                    pref[LIMITS[key]] = seconds(value)
             else:
                 valid(type(value) is bool)
                 pref["enable"] = "on" if value else "off"
@@ -152,8 +154,8 @@ def profile_view(info, section):
                 data[k] = pref
             elif k in ROLE_FEATURES:
                 data[k] = (pref.get("role") or "on") if pref["enable"] == "on" else "off"
-            elif k == "timedMessages":
-                data[k] = pref.get("ttl",86400) if pref["enable"]=="on" else 0
+            elif k in LIMITS:
+                data[k] = (pref.get(LIMITS[k]) or "on") if pref["enable"]=="on" else 0
             else:
                 data[k] = pref["enable"] == "on"
     return data

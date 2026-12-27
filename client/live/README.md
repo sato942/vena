@@ -175,4 +175,4 @@ Use `--files-network` for [file transfers](RESULTS.md#file-transfers) between tw
 
 Use `--guard-network` in the combined repository to test the room inbox over loopback. Install Guard's Python requirements first and set `SIMPLEX_LIBS_DIR` to the directory of the Guard SDK's core DLLs (7.1.3.0). Keep `PATH_TO_CORE` on 7.1.7.0 for Personal. The test creates temporary profiles and groups on real relays. It leaves Guard in Preview and uses synthetic review data.
 
-The separate `--guard-actions-network` test also enables Live in one newly created disposable group. It sends a real group warning, records a strike, blocks posting and lifts the block. See [the results](RESULTS.md#guard-room-inbox).
+The separate `--guard-actions-network` test also enables Live in one newly created disposable group. It sends a real group warning, records a strike, blocks posting, lifts the block and changes and restores group permissions. See [the results](RESULTS.md#guard-room-inbox).
