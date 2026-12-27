@@ -193,23 +193,11 @@ priv fn search_link(t:Paint,x:i32,y:i32,w:i32,id:i32,text:str) needs { Win } {
     mid(x,y,w,114,t.accent,text)
     Win.hit(x,y-4,w,30,id)
 }
-priv fn book_height(d:Desk) -> i32 {
-    if d.box==14 && !d.shared && d.bookTab!=3 {448} else {408}
-}
-pub fn redraw_book(t:Paint,d:Desk,w:i32,h:i32) -> bool needs { Win } {
-    let bw=smaller(466,w-28)
-    let bh=book_height(d)
-    // Leave the translucent rounded corners and backdrop untouched.
-    if Win.begin_area((w-bw)/2+7,(h-bh)/2+7,bw-14,bh-14,t.bg)!=1 {return false}
-    book_sheet(t,d,w,h)
-    Win.end()
-    true
-}
 pub fn book_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let common=d.bookTab==3
     let tabs=d.box==14 && !d.shared && !common
-    let bw=smaller(466,w-28)
-    let bh=book_height(d)
+    let bw=picker_width(14,w)
+    let bh=if tabs {picker_height(d)} else {408}
     let bx=(w-bw)/2
     let y=(h-bh)/2
     let x=bx+20

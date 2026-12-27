@@ -216,14 +216,15 @@ FN int vena_sample(int count,int turn){
  }
  if(count==0&&(turn==21||turn==22)){mouseX=175;mouseY=385;wheel=turn==21?120:-120;return 1;}
  if(count==0&&turn==8){started=now();return 1;}
- if(count==0&&(turn==9||turn==23||turn==31||turn==36)){
+ if(count==0&&(turn==9||turn==23||turn==31||turn==36||turn==45||turn==46)){
     samples.push_back(now()-started);
     if(samples.size()==61){
        samples.erase(samples.begin());
        std::sort(samples.begin(),samples.end());
        FILE* f=_wfopen(L"list.csv",L"a");
        if(!f)return 0;
-       const char* name=turn==23?"sidebar":turn==31?"refine":turn==36?"pictures":"search";
+       const char* name=turn==23?"sidebar":turn==31?"refine":turn==36?"pictures":
+                        turn==45?"members":turn==46?"select":"search";
        fprintf(f,"%s_5000,%.4f,%.4f,%.4f\n",name,samples[29],samples[56],samples.back());
        fclose(f);samples.clear();
     }

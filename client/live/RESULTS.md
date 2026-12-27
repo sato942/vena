@@ -218,6 +218,17 @@ All 15 offscreen PNGs matched byte for byte between builds, at five scroll posit
 
 ## Chat list refresh
 
+### Member search
+
+The Windows `--list-bench` lab used 5,000 synthetic group members at 1380 × 894. The baseline used `f89a299` with the same timed loops. Each run dropped the first sample and measured 60 warm iterations. The first row alternates up and down near the end of the 111 matches for `Lab 49`. The second measures only the filter change to `Lab 493` in **Members → Select**, leaving 11 matches.
+
+| Workload | Earlier median | New median | Earlier p95 | New p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Navigate and redraw results | 1.3934 ms | 0.3315 ms | 1.5214 ms | 0.4835 ms |
+| Extend a multi-select query | 0.0216 ms | 0.0011 ms | 0.0220 ms | 0.0015 ms |
+
+These offscreen measurements exclude device input, display presentation and network time. They measure these pickers only. Other workloads varied between runs. The optimized member search and multi-select frames each matched a forced full redraw in every RGB pixel. One check opened the expected name deep in the results. The `--people` fixture extended and shortened a query, then replaced the synthetic roster with a fresh core response. The old results disappeared and Enter did not open a stale row.
+
 ### Quick switcher
 
 **Ctrl K → Recent** shows unread counts, drafts and group roles. Type `@` or `#` to narrow the list before entering a name. Extending a query searches the previous matches. Replacing text, deleting characters or receiving a fresh list rebuilds the results. The first frame paints the backdrop. Further edits redraw the inside of the dialog until a resize, theme change, tab switch or data update calls for a full frame.

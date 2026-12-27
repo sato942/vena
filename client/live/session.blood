@@ -271,11 +271,14 @@ pub fn remember(mut d:Desk) needs { Win } {
     if d.phase==1 || has_field(d.box) {
         let value=buffered_input(mut d.buffer)
         let changed=value!=d.field
-        let refine=changed && d.box==14 && d.bookTab==0 && !d.field.is_empty() && value.starts_with(d.field)
+        let peers=d.box==24 || d.box==25 || d.box==38 || (d.box==69 && d.guard.record.step==0)
+        let refine=changed && (peers || d.box==140 || (d.box==14 && d.bookTab==0)) &&
+            !d.field.is_empty() && value.starts_with(d.field)
         if changed && d.box!=49 {d.choice=0}
         if changed && (d.box==36 || d.box==45 || d.box==48 || d.box==49 || d.box==69 || d.box==98 || d.box==113) {d.info=""}
         d.field=move value
-        if changed && d.box==140 {batch_filter(mut d)}
+        if changed && d.box==140 {batch_filter(mut d,refine);return}
+        if changed && peers {filter_people(mut d,refine);return}
         if changed && d.box==150 {d.info=""}
         if changed && d.box==115 && d.waiting==0 {menu_text(mut d)}
         if changed && d.box==16 {
@@ -594,6 +597,8 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
         if op==16 {
             if d.key!=key || !d.panel {return}
             d.people.clear()
+            d.multiReady=false
+            if d.box==24 {filter_people(mut d,false)}
             d.rosterReady=true
         }
         if op>=17 && op<=20 && d.key!=key {return}

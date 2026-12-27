@@ -15,12 +15,9 @@ pub struct MemberBatch {
     action:str=""
     offset:i32=0
 }
-pub fn batch_filter(mut d:Desk) {
+pub fn batch_filter(mut d:Desk,narrow:bool) {
     d.choice=0
-    d.batch.hits.clear()
-    for i in 0..d.batch.rows.len() {
-        if d.field.is_empty() || fits(d.batch.rows[i].name,d.field) {d.batch.hits.push(i)}
-    }
+    d.batch.hits=peer_hits(d.batch.rows,d.field,d.batch.hits,narrow)
 }
 pub fn open_batch(mut d:Desk) needs { Win } {
     let n=selected(d)
@@ -32,7 +29,7 @@ pub fn open_batch(mut d:Desk) needs { Win } {
     if batch.rows.len()<2 {return}
     d.batch=move batch
     popup(mut d,140)
-    batch_filter(mut d)
+    batch_filter(mut d,false)
 }
 priv fn batch_actions(mut d:Desk) needs { Win } {
     d.batch.review.clear()
@@ -70,7 +67,7 @@ pub fn batch_input(mut d:Desk,id:i32) needs { Win,Chat } {
     let k=d.box
     if id==2 {dismiss(mut d);return}
     if id==69 && k!=140 {
-        if k==141 {popup(mut d,140);batch_filter(mut d)}
+        if k==141 {popup(mut d,140);batch_filter(mut d,false)}
         else if k==142 || d.batch.action=="block" || d.batch.action=="unblock" || d.batch.action=="remove" {popup(mut d,141)}
         else {popup(mut d,142)}
         return
@@ -188,13 +185,13 @@ priv fn batch_confirm(t:Paint,d:Desk,x:i32,y:i32,w:i32,height:i32) needs { Win }
 pub fn batch_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let b=d.batch
     let k=d.box
-    let width=smaller(w-28,438)
+    let width=picker_width(140,w)
     let len=width-42
     let x=(w-width)/2+21
     let count=b.count
     let mixed=b.blocked!=0 && b.blocked!=count
     let hasRole= !b.roles.is_empty()
-    let height:i32=if k==140 {211+50*smaller(4,b.rows.len().to_i32())}
+    let height:i32=if k==140 {picker_height(d)}
         else if k==141 {195+(if hasRole {49} else {0})+(if b.manage {49} else {0})}
         else if k==142 {143+49*b.roles.len().to_i32()}
         else {247+smaller(count,3)*37+(if k==144 || b.action=="remove" {56} else {0})}

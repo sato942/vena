@@ -539,14 +539,37 @@ priv fn home(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     }
     migration_link(t,center,y+280,false)
 }
+// Keep the modal's translucent corners and the shaded chat unchanged while
+// navigating a stable picker. Popup changes and worker events force full frames.
+pub fn picker_width(k:i32,w:i32) -> i32 {
+    if k==14 {return smaller(466,w-28)}
+    if k==69 {return smaller(460,w-28)}
+    if k==140 {return smaller(438,w-28)}
+    smaller(416,w-32)
+}
+pub fn picker_height(d:Desk) -> i32 {
+    if d.box==14 {return if d.shared {408} else {448}}
+    if d.box==69 {return 452}
+    if d.box==140 {return 211+50*smaller(4,d.batch.rows.len().to_i32())}
+    421
+}
+priv fn redraw_picker(t:Paint,d:Desk,w:i32,h:i32) -> bool needs { Win } {
+    let bw=picker_width(d.box,w)
+    let bh=picker_height(d)
+    if Win.begin_area((w-bw)/2+7,(h-bh)/2+7,bw-14,bh-14,t.bg)!=1 {return false}
+    sheet(t,d,w,h)
+    Win.end()
+    true
+}
 pub fn frame(mut d:Desk) needs { Win } {
     let w=Win.width()
     let h=Win.height()
     let t=palette(d.light)
-    let quick=d.phase==2 && d.box==14 && d.bookTab==0 && !d.drawer
+    let quick=d.phase==2 && !d.drawer && ((d.box==14 && d.bookTab==0) || d.box==24 ||
+        d.box==25 || d.box==38 || d.box==140 || (d.box==69 && d.guard.record.step==0))
     let redraw=quick && d.findReady
     d.findReady=quick
-    if redraw && redraw_book(t,d,w,h) {return}
+    if redraw && redraw_picker(t,d,w,h) {return}
     if d.navOnly {Win.partial(left(w));d.navOnly=false}
     Win.begin(t.bg)
     if d.phase!=2 {intro(t,d,w,h);Win.end();return}

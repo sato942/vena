@@ -68,9 +68,9 @@ pub fn guard_members_input(mut d:Desk,id:i32) needs { Win,Chat } {
             let forward=if id==4 {Win.wheel()<0} else {id==25 || id==812}
             let advance:i32=if id==811 || id==812 {5} else {1}
             let next=larger(0,d.choice+(if forward {advance} else {-advance}))
-            if result_at(d.guard.record.peers,d.field,next)<d.guard.record.peers.len() {d.choice=next}
+            if result_at(d,d.guard.record.peers.len(),next)<d.guard.record.peers.len() {d.choice=next}
         } else if id==3 || (id>=600 && id<=604) {
-            let n=result_at(d.guard.record.peers,d.field,d.choice+(if id==3 {0} else {id-600}))
+            let n=result_at(d,d.guard.record.peers.len(),d.choice+(if id==3 {0} else {id-600}))
             if n>=d.guard.record.peers.len() {return}
             d.ticket=d.guard.record.peers[n].ticket.clone()
             guard_load(mut d,69)
@@ -89,8 +89,8 @@ pub fn guard_members_sheet(t:Paint,d:Desk,w:i32,h:i32,room:u64) needs { Win } {
     let g=d.guard
     let r=g.record
     let step=r.step
-    let bw=smaller(460,w-28)
-    let bh:i32=if step==3 {370} else if step==1 && !g.live {282} else {452}
+    let bw=picker_width(69,w)
+    let bh:i32=if step==3 {370} else if step==1 && !g.live {282} else {picker_height(d)}
     let bx=(w-bw)/2
     let y=(h-bh)/2
     let x=bx+21

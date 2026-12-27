@@ -221,6 +221,50 @@ priv fn bench_list(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.sample(0,26)!=1 {return 57}
     frame(mut d)
     if Lab.sample(0,27)!=1 || Lab.sample(0,37)!=1 {return 58}
+    d.key=d.rooms[0].key.clone()
+    d.loaded=d.key.clone()
+    d.panel=true
+    d.rosterReady=true
+    d.multiReady=true
+    for i in 1..5001 {
+        d.people.push(Peer {name:"Lab $i",ticket:"row$i",role:"member",access:1,blocked:false,state:""})
+    }
+    dispatch(mut d,39)
+    put("Lab 49")
+    remember(mut d)
+    for i in 0..104 {dispatch(mut d,25)}
+    if d.box!=24 || d.choice!=104 {return 61}
+    for turn in 0..61 {
+        let _=Lab.sample(0,8)
+        dispatch(mut d,if turn%2==0 {25} else {24})
+        frame(mut d)
+        if Lab.sample(0,45)!=1 || d.choice!=(if turn%2==0 {105} else {104}) {return 62}
+    }
+    if Lab.sample(0,32)!=1 {return 66}
+    d.findReady=false
+    frame(mut d)
+    if Lab.sample(0,33)!=1 {return 67}
+    dispatch(mut d,3)
+    if d.person!="Lab 4994" {return 63}
+    dispatch(mut d,2)
+    dispatch(mut d,1400)
+    for turn in 0..61 {
+        put("Lab 49")
+        remember(mut d)
+        if d.batch.hits.len()!=111 {return 64}
+        put("Lab 493")
+        let _=Lab.sample(0,8)
+        remember(mut d)
+        if Lab.sample(0,46)!=1 || d.batch.hits.len()!=11 {return 65}
+    }
+    frame(mut d)
+    dispatch(mut d,1401)
+    frame(mut d)
+    if Lab.sample(0,32)!=1 {return 68}
+    d.findReady=false
+    frame(mut d)
+    if Lab.sample(0,33)!=1 {return 69}
+    dispatch(mut d,2)
     0
 }
 priv fn bench_scroll(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
@@ -1470,7 +1514,6 @@ priv fn test_shortcuts(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
 }
 // Exercise several pages and a Moderator view without submitting any action.
 priv fn bulk_pages(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
-    let before=d.people.clone()
     for i in 0..9 {
         d.people.push(Peer {ticket:"row$i",name:"Workshop member $i",role:"member",access:1,
             state:if i==8 {"Blocked"} else {""},blocked:i==8})
@@ -1504,7 +1547,28 @@ priv fn bulk_pages(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     let _=Lab.step(307)
     if d.batch.offset!=2 || d.batch.review.len()!=5 {return 121}
     dispatch(mut d,2)
-    d.people=move before
+    dispatch(mut d,39)
+    put("workshop member")
+    dispatch(mut d,25)
+    if d.choice!=1 || d.matches.len()!=9 {return 122}
+    put("workshop member 8")
+    dispatch(mut d,99)
+    if d.choice!=0 || d.matches.len()!=1 {return 123}
+    put("work")
+    dispatch(mut d,99)
+    if d.matches.len()!=9 {return 124}
+    // Return to the core roster with the same query. No synthetic row may
+    // survive or be selected at an old position.
+    let key=d.key.clone()
+    if !command(mut d,16,key,"","") {return 125}
+    for j in 0..350 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.people.len()==1 {break}
+    }
+    dispatch(mut d,3)
+    if d.people.len()!=1 || d.box!=24 || !d.matches.is_empty() {return 126}
+    dispatch(mut d,2)
     d.multiReady=false
     0
 }
@@ -2054,7 +2118,6 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     }
     if d.people.len()!=1 || d.people[0].access!=6 || d.power!=6 {return 5}
     // A synthetic approval only exercises the review. No request goes to the core.
-    let savedPeers=d.people.clone()
     d.people.push(Peer {ticket:"placeholder",name:"Linden",role:"member",state:"Request",access:4,blocked:false})
     d.power=4
     dispatch(mut d,2000001)
@@ -2073,8 +2136,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,2)
     let pages=bulk_pages(mut d)
     if pages!=0 {return pages}
-    d.people=move savedPeers
-    d.power=6
+    if d.power!=6 || d.people[0].access!=6 {return 127}
     frame(mut d)
     let _=Lab.step(61)
     dispatch(mut d,39)
