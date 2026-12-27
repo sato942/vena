@@ -128,6 +128,22 @@ All 15 offscreen PNGs matched byte for byte between builds, at five scroll posit
 
 ## Chat list refresh
 
+### Group shortcuts and scrolling
+
+The Windows `--people` fixture supplies a mixed list of groups and direct chats, checks the category filters, hover and selection, checks group navigation at both ends and compares a sidebar redraw with a full redraw over a conversation. The offscreen RGB pixels matched. The compact light window was checked down to 345 × 490. A restricted redraw is used only for wheel navigation on a visible desktop sidebar. The narrow drawer, overlays and window resizes use full frames.
+
+The `--list-bench` fixture scrolled near the end of 5,000 groups at 1380 × 894. It measured wheel dispatch through offscreen drawing for 60 samples after warmup. The sidebar redraw also matched the full frame pixel for pixel. The prior UI had no group shortcuts. Both runs used the same workload on this PC.
+
+| Workload | Earlier median | With shortcuts | Earlier p95 | With shortcuts p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Sidebar scroll | 0.8632 ms | 0.6874 ms | 1.3002 ms | 0.8555 ms |
+| Apply 5,000 chats | 1.0152 ms | 1.0332 ms | 1.0828 ms | 1.1568 ms |
+| Filter and draw search | 1.1950 ms | 1.2813 ms | 1.4281 ms | 1.6515 ms |
+
+Scrolling improved in this comparison. Snapshot handling and search took slightly longer. Results vary with machine load and exclude display presentation, core work and network traffic. The list keeps one extra index per chat to avoid scanning all earlier rows when scrolling.
+
+### Earlier measurements
+
 Windows x64, Blood 0.0.23 release build. The disposable Windows lab delivers the same rotating snapshots to the live client's list handler, with one warm-up and 60 measured refreshes per size. Each turn checks that the draft, reply and scroll position stay with the same chat. The first run used the linear search in `51ee3df`. The second reused a key-to-row index throughout the session.
 
 | Chats | Median before | Median after | 95th percentile before | 95th percentile after |

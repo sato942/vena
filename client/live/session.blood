@@ -84,6 +84,10 @@ pub struct Desk {
     phase:i32=0
     rooms:Vec<Channel>
     indices:Map<str,u64>=Map.new<str,u64>()
+    groups:Vec<u64>=Vec.new<u64>()
+    directs:Vec<u64>=Vec.new<u64>()
+    railFirst:i32=0
+    navOnly:bool=false
     posts:Vec<Letter>
     // Cumulative pixel heights from the newest item up to the measured range.
     depths:Vec<i32>=Vec.new<i32>()
@@ -252,6 +256,8 @@ pub fn read(mut b:Vec<u8>,i:i32) -> str needs { Chat } {
 priv fn list_update(mut d:Desk) needs { Win,Chat } {
     let list:Vec<Channel>=[]
     let indices:Map<str,u64>=Map.new()
+    let groups:Vec<u64>=[]
+    let directs:Vec<u64>=[]
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
         let r=Channel {key:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),
@@ -259,14 +265,19 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
         if r.access==4 {r.origin=read(mut d.buffer,5)}
         let old=locate(d,r.key)
         if old<d.rooms.len() {
-            r.draft=d.rooms[old].draft.clone()
-            r.reply=d.rooms[old].reply.clone()
-            r.quote=d.rooms[old].quote.clone()
-            r.edit=d.rooms[old].edit.clone()
-            r.prior=d.rooms[old].prior.clone()
+            if !d.rooms[old].draft.is_empty() {r.draft=d.rooms[old].draft.clone()}
+            if !d.rooms[old].reply.is_empty() {
+                r.reply=d.rooms[old].reply.clone()
+                r.quote=d.rooms[old].quote.clone()
+            }
+            if !d.rooms[old].edit.is_empty() {
+                r.edit=d.rooms[old].edit.clone()
+                r.prior=d.rooms[old].prior.clone()
+            }
             r.offset=d.rooms[old].offset
         }
         indices.insert(r.key.clone(),j)
+        if member(r.key) {groups.push(j)} else {directs.push(j)}
         list.push(move r)
     }
     if d.shared && !d.desktop && d.rooms.is_empty() && d.key.is_empty() {
@@ -276,6 +287,8 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
     }
     d.rooms=move list
     d.indices=move indices
+    d.groups=move groups
+    d.directs=move directs
     if d.resumeDrafts {restore_composers(mut d)}
     if d.box==53 || d.box==15 {recheck_menu(mut d)}
     if d.box==14 && d.bookTab==0 {filter_results(mut d)}
@@ -286,6 +299,7 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
         let key=d.nextKey.clone()
         d.nextKey=""
         d.category=0
+        d.first=larger(0,locate(d,key).to_i32()-3)
         activate(mut d,key)
     }
 }
@@ -427,7 +441,8 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
             if key==d.key {d.info=msg.clone()}
             return
         }
-        if ((op==101 || op==103) && d.box!=26) || (op==102 && d.box!=37) || (op==104 && d.box!=39) {return}
+        let inviting=d.box==39 || (d.box==29 && d.admission==39)
+        if ((op==101 || op==103) && d.box!=26) || (op==102 && d.box!=37) || (op==104 && !inviting) {return}
         if kind==5 {
             dismiss(mut d)
             if op==101 || op==102 {d.nextKey=key.clone()}

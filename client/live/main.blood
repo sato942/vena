@@ -20,6 +20,20 @@ priv fn choose(mut d:Desk,idx:u64) needs { Win,Chat } {
     let key=d.rooms[idx].key.clone()
     activate(mut d,key)
 }
+// Group indices are always in chat order. Find the adjacent group even
+// when the current conversation is a direct message.
+pub fn next_group(d:Desk,row:u64,forward:bool) -> u64 {
+    let count=d.groups.len()
+    if count==0 {return 0}
+    if row>=d.rooms.len() {return if forward {0} else {count-1}}
+    let lo:u64=0
+    let hi=count
+    while lo<hi {
+        let mid=lo+(hi-lo)/2
+        if d.groups[mid]<row || (forward && d.groups[mid]==row) {lo=mid+1} else {hi=mid}
+    }
+    if forward {lo%count} else {(lo+count-1)%count}
+}
 priv fn search_pick(mut d:Desk,pos:i32) needs { Win,Chat } {
     let idx=lookup(d,pos)
     if d.box==14 {
@@ -130,9 +144,12 @@ priv fn scroll(mut d:Desk,i:u64) needs { Win,Chat } {
         let last=larger(0,d.people.len().to_i32()-peer_count(h))
         d.skipPeers=smaller(last,larger(0,d.skipPeers+(if delta>0 {-2} else {2})))
     } else if d.drawer || Win.x()<left(w) {
-        let n:i32=0
-        for j in 0..d.rooms.len() {if shown(d.rooms[j],d.category) {n+=1}}
-        let max=larger(0,n-(h-225)/57)
+        if Win.x()<72 && d.groups.len().to_i32()>rail_capacity(h) {
+            let cap=larger(0,d.groups.len().to_i32()-rail_capacity(h))
+            d.railFirst=smaller(cap,larger(0,d.railFirst+(if delta>0 {-2} else {2})))
+            return
+        }
+        let max=last_chat_offset(d,h)
         d.first=smaller(max,larger(0,d.first+(if delta>0 {-2} else {2})))
     } else if i<d.rooms.len() {
         let b=history_bottom(d,d.rooms[i],h)
@@ -146,6 +163,8 @@ priv fn scroll(mut d:Desk,i:u64) needs { Win,Chat } {
     }
 }
 pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
+    d.navOnly=id==4 && d.phase==2 && d.box==0 && !d.drawer && d.found.is_empty() &&
+        Win.x()>=0 && Win.x()<left(Win.width()) && !(d.panel && floating(Win.width()))
     // The native password control passes credentials directly to the worker.
     if d.phase!=1 || d.box<19 {remember(mut d)}
     if Win.width()>=765 {d.drawer=false}
@@ -283,6 +302,16 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     else if id==9 {let _=command(mut d,9,"","","");d.info=""}
     else if id==4 {scroll(mut d,i)}
     else if id>=100 && id<=102 {d.category=id-100;d.first=0}
+    else if id>=20000000 || id==1172 || id==1173 {
+        let pos=if id>=20000000 {id-20000000} else {next_group(d,i,id==1173).to_i32()}
+        if pos.to_u64()>=d.groups.len() {return}
+        let row=d.groups[pos.to_u64()]
+        if row>=d.rooms.len() || !member(d.rooms[row].key) {return}
+        d.category=2
+        d.first=larger(0,pos-3)
+        d.railFirst=larger(pos-rail_capacity(Win.height())+1,smaller(d.railFirst,pos))
+        choose(mut d,row)
+    }
     else if id>=10000000 {choose(mut d,(id-10000000).to_u64())}
     else if (id==12 || id==13) && !d.rooms.is_empty() {
         let n=d.rooms.len()

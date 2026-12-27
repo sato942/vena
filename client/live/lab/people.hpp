@@ -66,6 +66,27 @@ FN int vena_sample(int count,int turn){
        sx::serverHost("smp://secret",0).empty()&&sx::serverHost("smp://key@x@another",0).empty();
  }
  if(count==0&&turn==7)return sampleTranscript();
+ if(count==0&&turn==24){
+    sx::Event e{3};
+    int n=0;
+    for(auto name:{"Workshop","Linden","Print Club","Rowan","Atelier","Studio Nine","Sketchbook","Ash"}){
+       bool direct=n==1||n==3||n==7;
+       sx::Row r;r.text[0]=std::string(direct?"@":"#")+std::to_string(n+7);
+       r.text[1]=name;r.text[2]=direct?"Direct message":"member";
+       r.num[1]=n==2?3:n==7?1:0;e.rows.push_back(std::move(r));++n;
+    }
+    sx::publish(std::move(e));return 1;
+ }
+ if(count==0&&turn==25){mouseX=36;mouseY=220;wheel=-120;return 1;}
+ if(count==0&&(turn==26||turn==27)){
+    static std::vector<uint32_t> partial;
+    GdiFlush();
+    auto p=static_cast<uint32_t*>(pixels);
+    if(turn==26){partial.assign(p,p+bw*bh);return paintWidth==px(323);}
+    if(partial.size()!=size_t(bw*bh)||paintWidth!=bw)return 0;
+    for(size_t i=0;i<partial.size();i++)if((partial[i]^p[i])&0xffffff)return 0;
+    partial.clear();return 1;
+ }
  static double started;
  static std::vector<double> samples;
  static const bool scroll=arg(L"--scroll-bench");
@@ -97,15 +118,16 @@ FN int vena_sample(int count,int turn){
     return 1;
  }
  if(!arg(L"--list-bench"))return 0;
+ if(count==0&&(turn==21||turn==22)){mouseX=175;mouseY=385;wheel=turn==21?120:-120;return 1;}
  if(count==0&&turn==8){started=now();return 1;}
- if(count==0&&turn==9){
+ if(count==0&&(turn==9||turn==23)){
     samples.push_back(now()-started);
     if(samples.size()==61){
        samples.erase(samples.begin());
        std::sort(samples.begin(),samples.end());
        FILE* f=_wfopen(L"list.csv",L"a");
        if(!f)return 0;
-       fprintf(f,"search_5000,%.4f,%.4f,%.4f\n",samples[29],samples[56],samples.back());
+       fprintf(f,"%s_5000,%.4f,%.4f,%.4f\n",turn==23?"sidebar":"search",samples[29],samples[56],samples.back());
        fclose(f);samples.clear();
     }
     return 1;

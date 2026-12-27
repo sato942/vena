@@ -6,6 +6,7 @@ pub extern service Win {
     fn open() -> i32 = "vena_open"
     fn mode() -> i32 = "vena_mode"
     fn begin(bg:i32) = "vena_begin"
+    fn partial(width:i32) = "vena_partial"
     fn shade() = "vena_shade"
     fn end() = "vena_end"
     fn close() -> i32 = "vena_close"

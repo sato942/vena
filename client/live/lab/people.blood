@@ -7,13 +7,41 @@ pub extern service Lab {
 priv fn check_transcript() -> u8 needs { Win,Chat,Lab } {
     let d=Desk {rooms:[],posts:[],people:[],contacts:[],buffer:Vec.filled(16384,0),
         phase:2,profile:"Elm",light:Lab.step(3)==1,key:"#7",loaded:"#7"}
-    d.indices.insert("#7",0)
-    d.rooms.push(Channel {key:"#7",name:"Workshop",role:"member",access:0,unread:0,manage:false})
+    if Lab.sample(0,24)!=1 {return 136}
+    drain(mut d)
+    if d.groups.len()!=5 || d.directs.len()!=3 || d.groups[1]!=2 || d.directs[2]!=7 {return 137}
+    if next_group(d,0,false)!=4 || next_group(d,1,true)!=1 || next_group(d,1,false)!=0 ||
+        next_group(d,6,true)!=0 || next_group(d,5,true)!=4 {return 132}
     if Lab.sample(0,7)!=1 {return 140}
     drain(mut d)
     if d.posts.len()!=10 || d.posts[0].run!=2 || d.posts[1].run!=1 || d.posts[2].run!=0 {return 141}
     if d.posts[7].date.is_empty() || d.posts[7].run!=2 || d.posts[8].run!=3 || d.posts[9].run!=1 {return 142}
+    d.drawer=Win.width()<765
     frame(mut d)
+    if Win.click(20000001,1)!=20000001 {return 138}
+    frame(mut d)
+    let _=Lab.step(228)
+    if Win.click(20000000,0)!=20000000 {return 139}
+    dispatch(mut d,20000000)
+    if d.drawer || d.key!="#7" || d.category!=2 {return 130}
+    dispatch(mut d,101)
+    d.drawer=Win.width()<765
+    frame(mut d)
+    if Win.click(10000001,1)!=10000001 || Win.click(10000000,1)==10000000 {return 131}
+    dispatch(mut d,100)
+    d.drawer=false
+    frame(mut d)
+    if Win.width()>=765 {
+        let _=Lab.sample(0,25)
+        dispatch(mut d,4)
+        frame(mut d)
+        if Lab.sample(0,26)!=1 {return 133}
+        frame(mut d)
+        if Lab.sample(0,27)!=1 {return 134}
+        d.first=0
+        d.railFirst=0
+        frame(mut d)
+    }
     let _=Lab.step(120)
     if Win.click(1000008,1)!=1000008 {return 143}
     frame(mut d)
@@ -71,6 +99,27 @@ priv fn bench_list(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         }
     }
     d.phase=2
+    d.category=2
+    d.first=4978
+    frame(mut d)
+    for turn in 0..61 {
+        let _=Lab.sample(0,if turn%2==0 {21} else {22})
+        let _=Lab.sample(0,8)
+        dispatch(mut d,4)
+        frame(mut d)
+        if Lab.sample(0,23)!=1 || d.first!=(if turn%2==0 {4976} else {4978}) {return 47}
+    }
+    if Lab.sample(0,26)!=1 {return 49}
+    frame(mut d)
+    if Lab.sample(0,27)!=1 {return 50}
+    let _=Lab.step(227)
+    let _=Lab.sample(0,25)
+    dispatch(mut d,4)
+    frame(mut d)
+    if d.railFirst!=2 || d.first!=4976 || Win.click(20000002,1)!=20000002 {return 48}
+    d.railFirst=0
+    d.category=0
+    d.first=0
     popup(mut d,14)
     for turn in 0..61 {
         put(if turn%2==0 {"Lab 4"} else {"lab 2"})
@@ -694,6 +743,10 @@ priv fn member_contacts(mut d:Desk,incoming:bool) -> u8 needs { Win,Chat,Lab } {
     if d.box!=39 || d.startRole!=1 {return 62}
     let _=Lab.step(192)
     if incoming {
+        dispatch(mut d,1170)
+        dispatch(mut d,56)
+        if d.box!=29 || d.admission!=39 {return 63}
+        put("OWNER")
         d.intent="expired"
         dispatch(mut d,58)
         wait_update(mut d)

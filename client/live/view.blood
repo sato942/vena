@@ -6,8 +6,14 @@ pub fn floating(w:i32) -> bool {w<1080}
 pub fn room_edge(d:Desk,w:i32) -> i32 {if d.panel && !floating(w) {w-246} else {w}}
 pub fn content_width(d:Desk,w:i32) -> i32 {room_edge(d,w)-left(w)-96}
 pub fn member(key:str) -> bool {key.starts_with("#")}
-pub fn shown(r:Channel,category:i32) -> bool {
-    category==0 || (category==2 && member(r.key)) || (category==1 && !member(r.key))
+priv fn chat_count(d:Desk) -> u64 {
+    match d.category {1=>d.directs.len(),2=>d.groups.len(),_=>d.rooms.len()}
+}
+priv fn chat_capacity(h:i32) -> i32 {larger(1,(h-221)/53)}
+pub fn last_chat_offset(d:Desk,h:i32) -> i32 {larger(0,chat_count(d).to_i32()-chat_capacity(h))}
+pub fn rail_capacity(h:i32) -> i32 {larger(1,(h-325)/54)}
+priv fn chat_at(d:Desk,pos:u64) -> u64 {
+    match d.category {1=>d.directs[pos],2=>d.groups[pos],_=>pos}
 }
 pub fn fits(s:str,term:str) -> bool {
     if term.is_empty() {return true}
@@ -39,12 +45,35 @@ pub fn input_box(t:Paint,x:i32,y:i32,w:i32,cue:str,mode:i32,value:str) needs { W
     Win.cue(std.bytes.of_str(cue),t.soft)
     Win.field(x+14,y+12,w-28,t.field,t.ink,mode)
 }
+priv fn avatar_ink(name:str) -> i32 {
+    let k=if name.is_empty() {0} else {(name.byte(0).to_i32()+name.byte(name.len()-1).to_i32())%5}
+    match k {0=>0x834134,1=>0x68472f,2=>0x4b5839,3=>0x6b4056,_=>0x5c4c47}
+}
+priv fn first_glyph(name:str,start:u64) -> str {
+    if start>=name.len() {return ""}
+    let end=start+1
+    while end<name.len() && name.byte(end)>=128 && name.byte(end)<192 {end+=1}
+    std.text.from_utf8_slice(std.bytes.of_str(name)[start..end]) catch {std.Malformed=>"?"}
+}
+priv fn monogram(name:str) -> str {
+    if name.is_empty() {return "#"}
+    let first=first_glyph(name,0)
+    for i in 1..name.len() {
+        if name.byte(i-1)==32 && name.byte(i)!=32 {
+            if name.len()-i<=3 && name.byte(i)>=48 && name.byte(i)<=57 {
+                return std.text.from_utf8_slice(std.bytes.of_str(name)[i..name.len()]) catch {std.Malformed=>first.clone()}
+            }
+            let next=first_glyph(name,i)
+            return "$first$next"
+        }
+    }
+    first
+}
 pub fn face(t:Paint,x:i32,y:i32,size:i32,name:str,group:bool) needs { Win } {
-    let k=if name.is_empty() {0} else {name.byte(0).to_i32()%4}
-    let bg=match k {0=>0x774034,1=>0x5a4230,2=>0x485338,_=>0x5b4059}
+    let bg=avatar_ink(name)
     Win.rect(x,y,size,size,if group {10} else {size/2},bg)
     if group {icon(100,x+(size-20)/2,y+(size-20)/2,20)} else {
-        let letter=if !name.is_empty() && name.byte(0)<128 {std.text.from_utf8_slice(std.bytes.of_str(name)[0..1]) catch {std.Malformed=>"?"}} else {""}
+        let letter=first_glyph(name,0)
         if letter.is_empty() {icon(110,x+(size-18)/2,y+(size-18)/2,18)}
         else {mid(x,y+(size-25)/2,size,118,0xffeee5,letter)}
     }
@@ -77,6 +106,33 @@ priv fn intro(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         if d.phase==3 {label(x,y+145,width,216,t.soft,d.info)}
     }
 }
+priv fn group_rail(t:Paint,d:Desk,h:i32) needs { Win } {
+    let first=d.railFirst
+    let visible=smaller(rail_capacity(h),d.groups.len().to_i32()-first)
+    if visible>0 {Win.rect(19,200,34,2,1,t.line)}
+    let y:i32=if visible>0 {215} else {199}
+    for j in 0..visible.to_u64() {
+        let pos=first+j.to_i32()
+        let id=20000000+pos
+        let r=d.rooms[d.groups[pos.to_u64()]]
+        let active=r.key==d.key
+        let over=Win.hover()==id
+        if active || over || r.unread>0 {
+            let size=if active {35} else if over {20} else {8}
+            Win.rect(-4,y+(46-size)/2,8,size,4,t.ink)
+        }
+        let bg=if active || over {0xc23f2d} else {avatar_ink(r.name)}
+        Win.rect(13,y,46,46,if active || over {13} else {23},bg)
+        mid(15,y+11,42,117,0xffffff,monogram(r.name))
+        Win.hit(7,y-2,58,52,id)
+        y+=54
+    }
+    if !d.shared {
+        Win.rect(13,y,46,46,if Win.hover()==10 {13} else {23},if Win.hover()==10 {t.select} else {t.tint})
+        icon(t.hot+7,24,y+11,24)
+        Win.hit(10,y-2,52,50,10)
+    }
+}
 priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
     Win.rect(0,0,72,h,0,t.rail)
     Win.rect(72,0,251,h,0,t.nav)
@@ -92,11 +148,7 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
         Win.hit(7,y-3,58,52,100+k)
     }
     Win.rect(19,72,34,2,1,t.line)
-    if !d.shared {
-        Win.rect(13,199,46,46,23,if Win.hover()==10 {t.select} else {t.tint})
-        icon(t.hot+7,24,210,24)
-        Win.hit(10,197,52,50,10)
-    }
+    group_rail(t,d,h)
     mid(0,h-44,72,112,t.soft,"Refresh")
     Win.hit(6,h-54,60,38,9)
     label(91,16,179,119,t.ink,match d.category {1=>"Direct messages",2=>"Groups",_=>"All chats"})
@@ -108,24 +160,24 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
     label(254,81,51,13,t.dim,"Ctrl K")
     Win.hit(85,72,224,36,6)
     label(95,130,160,112,t.dim,"RECENT")
-    let count:i32=0
+    let count=chat_count(d)
+    let step=smaller(57,(h-221)/chat_capacity(h))
     let y:i32=155
     Win.clip(72,151,250,h-221)
-    for i in 0..d.rooms.len() {
-        if !shown(d.rooms[i],d.category) {continue}
-        count+=1
-        if count<=d.first {continue}
-        if y>=h-70 {break}
+    for pos in d.first.to_u64()..count {
+        if y+53>h-70 {break}
+        let i=chat_at(d,pos)
         let id=10000000+i.to_i32()
         let sel=d.rooms[i].key==d.key
         if sel || Win.hover()==id {Win.rect(82,y,231,53,9,if sel {t.select} else {t.hover})}
         face(t,93,y+9,35,d.rooms[i].name,member(d.rooms[i].key))
-        label(139,y+5,138,115,t.ink,d.rooms[i].name)
+        let unread=d.rooms[i].unread>0
+        label(139,y+5,if unread {138} else {163},115,if unread || sel {t.ink} else {t.body},d.rooms[i].name)
         let draft= !d.rooms[i].draft.is_empty()
-        label(139,y+27,143,13,if draft {t.accent} else {t.soft},if draft {"Draft"} else {d.rooms[i].role})
-        if d.rooms[i].unread>0 {badge(282,y+17,d.rooms[i].unread)}
+        label(139,y+27,143,13,if draft {t.accent} else {t.soft},if draft {"Draft"} else {role_text(d.rooms[i].role)})
+        if unread {badge(282,y+17,d.rooms[i].unread)}
         Win.hit(82,y,231,smaller(53,h-70-y),id)
-        y+=57
+        y+=step
     }
     Win.unclip()
     if count==0 {label(95,162,200,14,t.soft,"No chats yet")}
@@ -467,8 +519,11 @@ pub fn frame(mut d:Desk) needs { Win } {
     let w=Win.width()
     let h=Win.height()
     let t=palette(d.light)
+    if d.navOnly {Win.partial(left(w));d.navOnly=false}
     Win.begin(t.bg)
     if d.phase!=2 {intro(t,d,w,h);Win.end();return}
+    d.first=smaller(d.first,last_chat_offset(d,h))
+    d.railFirst=smaller(d.railFirst,larger(0,d.groups.len().to_i32()-rail_capacity(h)))
     let i=selected(d)
     if i<d.rooms.len() && d.loaded==d.key {
         let available=history_bottom(d,d.rooms[i],h)-59
@@ -508,6 +563,19 @@ pub fn frame(mut d:Desk) needs { Win } {
         let a=room_edge(d,w)-171
         Win.rect(a,52,156,34,7,t.rail)
         mid(a,59,156,114,t.ink,"Members    Ctrl U")
+    }
+    else if Win.hover()>=20000000 && (left(w)>0 || d.drawer) {
+        let pos=(Win.hover()-20000000).to_u64()
+        if pos<d.groups.len() {
+            let row=d.rooms[d.groups[pos]]
+            let title=row.name.clone()
+            let unread=row.unread
+            let name=if unread>0 {"$title · $unread unread"} else {title.clone()}
+            let y=larger(10,Win.y()-16)
+            let len=smaller(246,measure(114,name)+28)
+            Win.rect(74,y,len,34,7,t.rail)
+            label(88,y+7,len-28,114,t.ink,name)
+        }
     }
     else if Win.hover()>=100 && Win.hover()<=102 && (left(w)>0 || d.drawer) {
         let tip=match Win.hover() {100=>"All chats",101=>"Direct messages",_=>"Groups"}

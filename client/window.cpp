@@ -146,7 +146,8 @@ FN int vena_text(int x,int y,int w,int style,int c,const char *s,size_t n){
  // 400-series styles use the theme ink for reaction controls and counts.
  const int size=style%100,bold=style/100%2,wrap=style>=200&&style<400;
  if(!a.text||a.n!=n||style!=a.style||a.width!=w||memcmp(a.key,s,n)){
-  drop(a.text);free(a.key);a.key=(char*)malloc(n);memcpy(a.key,s,n);a.width=w;a.n=n;a.style=style;
+  drop(a.text);free(a.key);a.key=(char*)malloc(n);if(!a.key)ExitProcess(3);
+  memcpy(a.key,s,n);a.width=w;a.n=n;a.style=style;
   auto &face=faces[size][bold];if(!face){
     require(dw->CreateTextFormat(L"Segoe UI",nullptr,bold?DWRITE_FONT_WEIGHT_SEMI_BOLD:DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,(float)size,L"en-US",&face));
   }
@@ -200,10 +201,18 @@ FN void vena_put(const char*s,size_t len){
  SendMessage(edit,EM_SETSEL,-1,-1);
 }
 FN void vena_focus(){if(!headless)SetFocus(edit);}
+// A list-only wheel event can reuse the rest of the previously painted DIB.
+// Rebuild the full hit map even when the render target is narrower.
+static int requestedWidth,paintWidth;
+FN void vena_partial(int width){requestedWidth=width;}
 FN void vena_begin(int bg){
+ int width=bw;
+ if(requestedWidth>0&&requestedWidth<W&&drawn&&!dirty&&!bindSurface)width=px(requestedWidth);
+ requestedWidth=0;
  nh=0;dirty=0;
- if(bindSurface){
-   RECT area{0,0,bw,bh};require(rt->BindDC(mem,&area));
+ if(bindSurface||paintWidth!=width){
+   RECT area{0,0,width,bh};require(rt->BindDC(mem,&area));
+   paintWidth=width;
    rt->SetDpi(scale*96,scale*96);bindSurface=false;
  }
  rt->BeginDraw();
@@ -214,7 +223,8 @@ FN void vena_end(){
  require(rt->EndDraw());drawn=true;
  if(!headless){
   if(!liveFrame){ShowWindow(win,SW_SHOWNORMAL);liveFrame=true; if(focusMode>=0)SetFocus(edit);}
-  InvalidateRect(win,nullptr,FALSE);UpdateWindow(win);
+  RECT area{0,0,paintWidth,bh};
+  InvalidateRect(win,&area,FALSE);UpdateWindow(win);
  }else if(capture){
    screenshot(L"Vena.png");quit=true;
  }
@@ -241,6 +251,7 @@ static int key(WPARAM c){
  if(GetKeyState(VK_CONTROL)<0){
 #ifdef VENA_CONNECTED
    if(c=='P'&&GetKeyState(VK_SHIFT)<0)return 1129;
+   if(GetKeyState(VK_SHIFT)<0&&(c==VK_UP||c==VK_DOWN))return c==VK_UP?1172:1173;
    if(c=='M')return 26;
    if(c=='G')return 66;
    if(c=='I')return 948;
@@ -292,7 +303,9 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM a,LPARAM b){
 #endif
  case WM_CLOSE:ShowWindow(h,SW_HIDE);quit=true;return 0;
  case WM_ERASEBKGND:return 1;
- case WM_PAINT:{PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);if(drawn)BitBlt(dc,0,0,bw,bh,mem,0,0,SRCCOPY);EndPaint(h,&ps);return 0;}
+ case WM_PAINT:{PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);auto r=ps.rcPaint;
+   if(drawn)BitBlt(dc,r.left,r.top,r.right-r.left,r.bottom-r.top,mem,r.left,r.top,SRCCOPY);
+   EndPaint(h,&ps);return 0;}
  case WM_GETMINMAXINFO:((MINMAXINFO*)b)->ptMinTrackSize={px(365),px(530)};return 0;
  case WM_DPICHANGED:{
     scale=HIWORD(a)/96.f; setFont();RECT r=*(RECT*)b;
