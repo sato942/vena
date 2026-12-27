@@ -204,9 +204,11 @@ FN void vena_focus(){if(!headless)SetFocus(edit);}
 // A list-only wheel event can reuse the rest of the previously painted DIB.
 // Rebuild the full hit map even when the render target is narrower.
 static int requestedWidth,paintWidth;
+static uint64_t frameSerial=0;
 static RECT paintArea{};
 FN void vena_partial(int width){requestedWidth=width;}
 static void beginArea(RECT area,int bg){
+ ++frameSerial;
  requestedWidth=0;
  nh=0;dirty=0;
  if(bindSurface||!EqualRect(&area,&paintArea)){

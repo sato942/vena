@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct Picture {
+    key:str=""
+    name:str=""
+    original:str=""
+    ticket:str=""
+    current:i32=0
+    chosen:i32=0
+    present:bool=false
+}
+pub fn profile_face(t:Paint,x:i32,y:i32,size:i32,name:str,group:bool,photo:i32) needs { Win } {
+    if photo>0 && Win.avatar(photo,x,y,size,if group {size/4} else {size/2})==1 {return}
+    face(t,x,y,size,name,group)
+}
+pub fn picture_row(t:Paint,x:i32,y:i32,w:i32,name:str,group:bool,photo:i32) needs { Win } {
+    if Win.hover()==1300 {Win.rect(x-7,y,w+14,46,8,t.field)}
+    profile_face(t,x,y+5,36,name,group,photo)
+    label(x+48,y+11,w-69,115,t.ink,if group {"Group picture"} else {"Profile picture"})
+    label(x+w-13,y+6,16,120,t.soft,"›")
+    Win.hit(x-7,y,w+14,46,1300)
+}
+pub fn open_picture(mut d:Desk,group:bool) needs { Win } {
+    if d.waiting!=0 || d.shared {return}
+    if group {
+        let i=selected(d)
+        if d.power!=6 || d.groupTicket.is_empty() || i>=d.rooms.len() {return}
+        d.picture=Picture {key:d.key.clone(),name:d.rooms[i].name.clone(),original:d.groupTicket.clone(),
+            current:d.groupImage,present:d.groupHasImage}
+    } else {
+        if d.settings.ticket.is_empty() || d.settings.badge {return}
+        d.picture=Picture {name:d.profile.clone(),original:d.settings.ticket.clone(),
+            current:d.avatar,present:d.settings.hasImage}
+    }
+    popup(mut d,130)
+}
+pub fn picture_update(mut d:Desk) needs { Chat } {
+    if d.waiting!=123 {return}
+    d.waiting=0
+    d.submitted=""
+    if d.box!=130 || read(mut d.buffer,0)!=d.picture.key || read(mut d.buffer,2)!=d.picture.original {return}
+    d.picture.ticket=read(mut d.buffer,1)
+    d.picture.chosen=Chat.number(8)
+    d.info=""
+}
+pub fn picture_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.waiting!=0 {return}
+    let key=d.picture.key.clone()
+    let ticket=d.picture.ticket.clone()
+    let original=d.picture.original.clone()
+    if id==69 || id==2 {
+        if !ticket.is_empty() {let _=command(mut d,125,key,"",ticket)}
+        let page=if d.picture.key.is_empty() {41} else {31}
+        d.picture=Picture {}
+        if id==2 {dismiss(mut d)} else {popup(mut d,page)}
+    } else if id==1301 {
+        let pick=Chat.file_picker(123,std.bytes.of_str(key),std.bytes.of_str(original),
+            std.bytes.of_str(""),std.bytes.of_str(""))
+        if pick==1 {d.waiting=123;d.info=""}
+        else if pick<0 {d.info="Could not open this picture."}
+    } else if id==1302 && d.picture.present {
+        submit(mut d,123,key,"remove",original)
+    } else if id==1303 && !ticket.is_empty() {
+        submit(mut d,124,key,"",ticket)
+    }
+}
+pub fn picture_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let p=d.picture
+    let group= !p.key.is_empty()
+    let pending= !p.ticket.is_empty()
+    let removing=pending && p.chosen==0
+    let size=smaller(374,w-28)
+    let x=(w-size)/2
+    let height:i32=if !pending && p.present {386} else {336}
+    let y=(h-height)/2
+    let a=x+22
+    let len=size-44
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(x,y,size,height,14,t.bg)
+    Win.hit(x,y,size,height,99)
+    let title=if removing {"Remove picture?"} else if group {"Group picture"} else {"Profile picture"}
+    label(a,y+14,len-33,120,t.ink,title)
+    if d.waiting==0 {button(t,x+size-48,y+10,2,14,false)}
+    let photo=if pending {p.chosen} else {p.current}
+    let shown=photo>0 && Win.avatar(photo,w/2-54,y+55,108,if group {27} else {54})==1
+    if !shown {face(t,w/2-54,y+55,108,p.name,group)}
+    mid(a,y+172,len,116,t.ink,p.name)
+    let hint=if d.waiting==123 {"Preparing preview…"} else if d.waiting==124 {"Saving…"}
+        else if !d.info.is_empty() {d.info.clone()} else if pending && !removing && !shown {"Preview unavailable. Choose another image."}
+        else if pending && group {"Everyone in this group can see the change."}
+        else if pending {"Your contacts and groups can see the change."}
+        else {"PNG or JPEG up to 16 MB. Cropped to a square."}
+    label(a,y+207,len,214,if d.info.is_empty() {t.soft} else {t.accent},hint)
+    if d.waiting!=0 {return}
+    action(t,a,y+274,84,69,"Back",false)
+    if pending && (removing || shown) {
+        action(t,a+94,y+274,len-94,1303,if removing {"Remove picture"} else {"Save picture"},true)
+    } else {
+        action(t,a+94,y+274,len-94,1301,"Choose picture",true)
+        if !pending && p.present {action(t,a,y+324,len,1302,"Remove picture",false)}
+    }
+}

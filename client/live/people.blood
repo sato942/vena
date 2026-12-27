@@ -14,6 +14,7 @@ priv fn layout_text(value:str) -> str {
     "Default"
 }
 pub struct Peer {
+    avatar:i32=0
     ticket:str
     name:str
     role:str
@@ -41,6 +42,9 @@ pub fn directory_update(mut d:Desk,kind:i32) needs { Win,Chat } {
     if (kind==10 && !d.panel) || (kind==11 && d.box!=25) {return}
     if kind==10 {
         d.power=Chat.number(0)
+        d.groupTicket=read(mut d.buffer,7)
+        d.groupHasImage=Chat.number(6)==1
+        d.groupImage=Chat.number(8)
         d.groupFields.clear()
         if d.power==6 {
             for j in 0..5 {
@@ -59,7 +63,7 @@ pub fn directory_update(mut d:Desk,kind:i32) needs { Win,Chat } {
     let list:Vec<Peer>=[]
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
-        list.push(Peer {ticket:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),
+        list.push(Peer {ticket:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),avatar:Chat.number(8),
             state:read(mut d.buffer,3),access:Chat.number(0),blocked:Chat.number(1)==1,
             message:Chat.number(2),via:destination && Chat.number(3)==1})
     }
@@ -101,7 +105,7 @@ priv fn role_key(n:i32) -> str {
 }
 priv fn peer_row(t:Paint,p:Peer,x:i32,y:i32,w:i32,id:i32,focus:bool) needs { Win } {
     if Win.hover()==id || focus {Win.rect(x,y,w,47,8,t.select)}
-    face(t,x+9,y+6,35,p.name,false)
+    profile_face(t,x+9,y+6,35,p.name,false,p.avatar)
     label(x+55,y+2,w-69,115,t.ink,p.name)
     let role=role_text(p.role)
     let state=p.state.clone()
@@ -262,6 +266,8 @@ pub fn people_input(mut d:Desk,id:i32) needs { Win,Chat } {
         let ticket=d.ticket.clone()
         let op:i32=if d.box==33 {21} else {22}
         submit(mut d,op,key,role_key(id-50),ticket)
+    } else if d.box==31 && id==1300 {
+        open_picture(mut d,true)
     } else if d.box==31 && id>=1180 && id<=1184 && d.groupFields.len()==5 {
         let n=id-1180
         let entry=d.groupFields[n.to_u64()]
@@ -390,7 +396,7 @@ pub fn people_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let joining=d.admission!=0
     let limit=if joining {d.roleLimit} else {d.power}
     let removing=k==28 && d.intent=="remove" && n<d.people.len() && d.people[n].access==2
-    let bh:i32=if search {421} else if k==31 {374} else if k==32 {374} else if k==33 || k==35 {254} else if k==27 {117+(limit-1)*48} else if k==26 && n<d.people.len() {
+    let bh:i32=if search {421} else if k==31 {422} else if k==32 {374} else if k==33 || k==35 {254} else if k==27 {117+(limit-1)*48} else if k==26 && n<d.people.len() {
         let p=d.people[n]
         let extra:i32=(if p.message!=0 {50} else {0})+(if p.via {50} else {0})
         let size:i32=match p.access {2=>318,3=>270,5=>270,6=>if p.role=="owner" {320} else {222},_=>222}
@@ -414,14 +420,15 @@ pub fn people_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     label(a,y+48,len,114,t.accent,group)
     if k==31 {
         if d.groupFields.len()!=5 {label(a,y+98,len,214,t.soft,"Reopen Members to check your role.");return}
+        picture_row(t,a,y+83,len,group,true,d.groupImage)
         for j in 0..5 {
             let entry=d.groupFields[j]
             let value=if entry.locked {"Read only"} else if j==4 {layout_text(entry.value)}
                 else if entry.value.is_empty() {"Add"} else if j>=2 {"Edit"} else {entry.value.clone()}
-            setting_row(t,a,y+83+48*j.to_i32(),len,1180+j.to_i32(),group_label(j.to_i32()),value)
+            setting_row(t,a,y+131+48*j.to_i32(),len,1180+j.to_i32(),group_label(j.to_i32()),value)
         }
         let note=if d.info.is_empty() {"Changes are visible to the group."} else {d.info.clone()}
-        label(a,y+325,len,213,if d.info.is_empty() {t.soft} else {t.accent},note)
+        label(a,y+373,len,213,if d.info.is_empty() {t.soft} else {t.accent},note)
         return
     }
     if k==32 {

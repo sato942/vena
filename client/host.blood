@@ -9,6 +9,7 @@ pub extern service Win {
     fn partial(width:i32) = "vena_partial"
     fn begin_area(x:i32,y:i32,width:i32,height:i32,bg:i32) -> i32 = "vena_region"
     fn shade() = "vena_shade"
+    fn avatar(id:i32,x:i32,y:i32,size:i32,radius:i32) -> i32 = "vena_avatar"
     fn end() = "vena_end"
     fn close() -> i32 = "vena_close"
     fn next() -> i32 = "vena_next"

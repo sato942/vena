@@ -2,6 +2,7 @@
 namespace vena
 
 pub struct IdentityRow {
+    avatar:i32=0
     ticket:str
     name:str
     full:str
@@ -61,7 +62,7 @@ pub fn switch_identity(mut d:Desk) needs { Win,Chat } {
     Win.field(0,0,0,0,0,0)
     put("")
     d=Desk {rooms:[],posts:[],people:[],contacts:[],buffer:Vec.filled(16384,0),
-        phase:2,profile:move name,slot:move next,light:light,saved:move saved,resumeDrafts:true}
+        phase:2,profile:move name,slot:move next,avatar:Chat.number(8),light:light,saved:move saved,resumeDrafts:true}
 }
 pub fn identity_update(mut d:Desk) needs { Win,Chat } {
     let op=Chat.number(0)
@@ -79,7 +80,7 @@ pub fn identity_update(mut d:Desk) needs { Win,Chat } {
     for i in 0..Chat.rows().to_u64() {
         Chat.row(i.to_i32())
         d.profiles.rows.push(IdentityRow {ticket:read(mut d.buffer,0),name:read(mut d.buffer,1),
-            full:read(mut d.buffer,2),current:Chat.number(0)==1})
+            full:read(mut d.buffer,2),current:Chat.number(0)==1,avatar:Chat.number(8)})
     }
     put("")
     d.choice=0
@@ -176,7 +177,7 @@ pub fn identity_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
             let top=y+64+j.to_i32()*53
             let id=1140+j.to_i32()
             if Win.hover()==id || pos==d.choice {Win.rect(a-6,top,len+12,49,8,t.field)}
-            face(t,a+4,top+7,36,r.name,false)
+            profile_face(t,a+4,top+7,36,r.name,false,r.avatar)
             label(a+51,top+3,len-75,116,t.ink,r.name)
             let sub=if r.current {"Current profile"} else if r.full.is_empty() {"Switch profile"} else {r.full.clone()}
             label(a+51,top+26,len-53,13,if r.current {t.accent} else {t.soft},sub)
@@ -200,7 +201,7 @@ pub fn identity_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     }
     if d.choice<0 || d.choice>=count {return}
     let p=d.profiles.rows[d.choice.to_u64()]
-    face(t,a,y+71,40,p.name,false)
+    profile_face(t,a,y+71,40,p.name,false,p.avatar)
     label(a+52,y+77,len-54,118,t.ink,p.name)
     if k==47 {
         label(a,y+126,len,214,t.soft,"Your chats, drafts and Guard access stay with each profile.")

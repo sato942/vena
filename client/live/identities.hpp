@@ -4,6 +4,7 @@
 struct Identity {
  string id,stamp,name,full,ticket;
  bool current=false;
+ string image;
  bool same(const Identity& other)const{
     return id==other.id&&stamp==other.stamp&&name==other.name&&full==other.full&&current==other.current;
  }
@@ -36,7 +37,7 @@ struct IdentityBook {
           if(!active.empty())return false;
           active=id;
        }
-       rows.push_back({id,id+"/"+agent+"/"+cid,name,field(profile,"fullName"),"",current});
+       rows.push_back({id,id+"/"+agent+"/"+cid,name,field(profile,"fullName"),"",current,field(profile,"image")});
     }
     if(active.empty())return false;
     Answer who("/user");
@@ -52,6 +53,7 @@ struct IdentityBook {
        p.ticket=to_string(++serial);
        Row r;
        r.text[0]=p.ticket;r.text[1]=p.name;r.text[2]=p.full;r.num[0]=p.current;
+       r.num[8]=pictures::remember(p.image);
        e.rows.push_back(std::move(r));
     }
     publish(std::move(e));
@@ -63,6 +65,7 @@ static IdentityBook identities;
 // server authorization again and cannot resume an outstanding confirmation.
 static std::map<string,decltype(guardSessions)> parkedGuard;
 static void resetProfileState(const string& from,const string& to){
+ pictures::clear();pictureReview={};
  selected.clear();extraChat.clear();history={};lookup={};
  clearPeople();channels::clear();inviteGroups.clear();account={};inspected={};conversation={};
  connection.clear();shareReview.clear();reviewedFile={};pendingFile={};
@@ -142,6 +145,7 @@ static bool identityAction(const Job& job){
  resetProfileState(old->stamp,p->stamp);
  user=id;identities={};
  Event e{24};e.head.num[0]=job.op;e.head.text[0]=p->name;e.head.text[1]=p->stamp;
+ e.head.num[8]=pictures::remember(p->image);
  publish(std::move(e));
  return true;
 }

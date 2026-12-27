@@ -122,8 +122,11 @@ priv fn group_rail(t:Paint,d:Desk,h:i32) needs { Win } {
             Win.rect(-4,y+(46-size)/2,8,size,4,t.ink)
         }
         let bg=if active || over {0xc23f2d} else {avatar_ink(r.name)}
-        Win.rect(13,y,46,46,if active || over {13} else {23},bg)
-        mid(15,y+11,42,117,0xffffff,monogram(r.name))
+        let radius=if active || over {13} else {23}
+        if r.avatar<=0 || Win.avatar(r.avatar,13,y,46,radius)!=1 {
+            Win.rect(13,y,46,46,radius,bg)
+            mid(15,y+11,42,117,0xffffff,monogram(r.name))
+        }
         Win.hit(7,y-2,58,52,id)
         y+=54
     }
@@ -170,7 +173,7 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
         let id=10000000+i.to_i32()
         let sel=d.rooms[i].key==d.key
         if sel || Win.hover()==id {Win.rect(82,y,231,53,9,if sel {t.select} else {t.hover})}
-        face(t,93,y+9,35,d.rooms[i].name,member(d.rooms[i].key))
+        profile_face(t,93,y+9,35,d.rooms[i].name,member(d.rooms[i].key),d.rooms[i].avatar)
         let unread=d.rooms[i].unread>0
         label(139,y+5,if unread {138} else {163},115,if unread || sel {t.ink} else {t.body},d.rooms[i].name)
         let draft= !d.rooms[i].draft.is_empty()
@@ -186,7 +189,7 @@ priv fn side(t:Paint,d:Desk,h:i32) needs { Win } {
         if Win.hover()==68 {Win.rect(80,h-61,192,52,8,t.hover)}
         Win.hit(80,h-61,192,52,68)
     }
-    face(t,88,h-53,36,d.profile,false)
+    profile_face(t,88,h-53,36,d.profile,false,d.avatar)
     label(136,h-56,134,115,t.ink,d.profile)
     label(136,h-34,123,13,t.soft,if d.desktop {"SimpleX Desktop"} else if d.shared {"Shared test"} else {"Settings"})
     button(t,276,h-51,8,if d.light {12} else {11},false)
@@ -242,7 +245,7 @@ priv fn letter(t:Paint,p:Letter,i:i32,x:i32,y:i32,w:i32,h:i32,b:i32,can:bool,sha
     if compact {
         if hover {mid(x+8,sy+4,60,12,t.dim,p.stamp)}
     } else {
-        face(t,x+20,sy,41,p.name,false)
+        profile_face(t,x+20,sy,41,p.name,false,p.avatar)
         let length=smaller(measure(116,p.name),w/2)
         label(a,sy-3,length+1,116,if p.side==1 {t.accent} else {t.ink},p.name)
         let tag=if p.status.is_empty() {p.stamp.clone()} else {let stamp=p.stamp.clone();let state=p.status.clone();"$stamp  ·  $state"}
@@ -420,7 +423,7 @@ priv fn conversation(t:Paint,d:Desk,r:Channel,width:i32,h:i32,active:bool) needs
         }
     }
     if n==0 && !d.older && !d.posts.is_empty() && y>229 {
-        face(t,x+21,y-149,55,r.name,member(r.key))
+        profile_face(t,x+21,y-149,55,r.name,member(r.key),r.avatar)
         label(x+21,y-85,tw+47,124,t.ink,r.name)
         label(x+21,y-48,tw+47,14,t.soft,if r.broadcast {"Start of the channel"} else if member(r.key) {"Start of the group conversation"} else {"Start of your conversation"})
         Win.rect(x+21,y-14,tw+54,1,0,t.line)
@@ -595,7 +598,7 @@ pub fn frame(mut d:Desk) needs { Win } {
         Win.rect(74,y,len,34,7,t.rail)
         mid(74,y+7,len,114,t.ink,tip)
     }
-    if !d.info.is_empty() && d.box!=18 && d.box<80 && (d.box==0 || !has_field(d.box)) {
+    if !d.info.is_empty() && d.box!=18 && d.box!=31 && d.box<80 && (d.box==0 || !has_field(d.box)) {
         let edge=if d.box==0 {room_edge(d,w)} else {w}
         let start=if d.box==0 {left(w)} else {0}
         let width=smaller(measure(114,d.info)+55,edge-start-22)

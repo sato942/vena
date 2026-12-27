@@ -74,6 +74,9 @@ def build(root):
                 "permissions.hpp",
                 "permissions.blood",
                 "channels.hpp",
+                "pictures.hpp",
+                "picture_edit.hpp",
+                "pictures.blood",
                 "channels.blood",
                 "member_contact.hpp",
                 "identities.hpp",
@@ -175,6 +178,7 @@ def test_people(root):
         lab.mkdir()
         sample = secrets.token_bytes(384 * 1024)
         (lab / "Studio sample.bin").write_bytes(sample)
+        shutil.copyfile(base / "app.png", lab / "Portrait.png")
         shutil.copyfile(fixture / "test.exe", lab / "test.exe")
         shutil.copytree(fixture / "core", lab / "core")
         p = subprocess.run(

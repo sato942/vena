@@ -2,6 +2,8 @@
 namespace vena
 
 pub struct Settings {
+    hasImage:bool=false
+    badge:bool=false
     name:str=""
     full:str=""
     bio:str=""
@@ -18,7 +20,7 @@ pub struct Settings {
 priv fn settings_page(op:i32) -> i32 {
     if op==40 {return 40}
     if op==46 || op==47 {return 43}
-    if op>=48 && op<=50 {return 41}
+    if op>=48 && op<=50 || op==124 {return 41}
     42
 }
 pub fn account_update(mut d:Desk) needs { Chat } {
@@ -26,10 +28,13 @@ pub fn account_update(mut d:Desk) needs { Chat } {
     if op==d.waiting {d.waiting=0}
     d.submitted=""
     d.profile=read(mut d.buffer,0)
+    d.avatar=Chat.number(8)
+    if op==124 {d.picture=Picture {}}
     if d.box<40 {return}
     d.settings=Settings {name:d.profile.clone(),full:read(mut d.buffer,1),bio:read(mut d.buffer,2),
         address:read(mut d.buffer,3),ticket:read(mut d.buffer,4),domain:read(mut d.buffer,5),
-        members:Chat.number(1)==1,groups:Chat.number(2)==1,show:Chat.number(3)==1,policy:Chat.number(4)}
+        members:Chat.number(1)==1,groups:Chat.number(2)==1,show:Chat.number(3)==1,policy:Chat.number(4),
+        hasImage:Chat.number(5)==1,badge:Chat.number(6)==1}
     d.field=""
     d.box=settings_page(op)
     d.info=if op==43 {"Address deleted"} else if op>=42 {"Saved"} else {""}
@@ -54,6 +59,7 @@ priv fn setting_value(s:Settings,op:i32) -> str {
 }
 pub fn settings_input(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.waiting!=0 || d.settings.ticket.is_empty() {return}
+    if d.box==41 && id==1300 {open_picture(mut d,false);return}
     if d.box==40 {
         if id==1129 {open_identities(mut d)}
         if id==70 {popup(mut d,41)}
@@ -152,7 +158,7 @@ pub fn settings_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let s=d.settings
     let width=smaller(432,w-28)
     let len=width-44
-    let height:i32=match k {40=>446,41=>315,42=>if s.address.is_empty() {290} else {393},43=>301,44=>275,_=>323}
+    let height:i32=match k {40=>446,41=>356,42=>if s.address.is_empty() {290} else {393},43=>301,44=>275,_=>323}
     let x=(w-width)/2
     let a=x+22
     let y=(h-height)/2
@@ -172,7 +178,7 @@ pub fn settings_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     if s.ticket.is_empty() {mid(a,y+113,len,15,t.soft,"Reopen settings to retry.");return}
     if k==40 {
         if Win.hover()==1129 {Win.rect(a-7,y+65,len+14,62,9,t.field)}
-        face(t,a,y+73,46,s.name,false)
+        profile_face(t,a,y+73,46,s.name,false,d.avatar)
         label(a+59,y+71,len-83,118,t.ink,s.name)
         label(a+59,y+97,len-65,13,t.soft,"Switch or add a profile")
         label(a+len-14,y+80,16,120,t.soft,"›")
@@ -184,10 +190,12 @@ pub fn settings_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         setting_row(t,a,y+332,len,75,"Network","")
         setting_row(t,a,y+380,len,74,"Hosting","")
     } else if k==41 {
-        setting_row(t,a,y+66,len,88,"Display name",s.name)
-        setting_row(t,a,y+116,len,89,"Full name",if s.full.is_empty() {"Add"} else {s.full})
-        setting_row(t,a,y+166,len,90,"About me",if s.bio.is_empty() {"Add"} else {s.bio})
-        label(a,y+235,len,214,t.soft,"SimpleX shares these details with your contacts and groups.")
+        if s.badge {setting_row(t,a,y+66,len,0,"Profile picture","Use SimpleX")}
+        else {picture_row(t,a,y+66,len,s.name,false,d.avatar)}
+        setting_row(t,a,y+116,len,88,"Display name",s.name)
+        setting_row(t,a,y+166,len,89,"Full name",if s.full.is_empty() {"Add"} else {s.full})
+        setting_row(t,a,y+216,len,90,"About me",if s.bio.is_empty() {"Add"} else {s.bio})
+        label(a,y+282,len,214,t.soft,"SimpleX shares these details with your contacts and groups.")
     } else if k==42 {
         address_page(t,s,a,y+68,len)
     } else if k==43 {

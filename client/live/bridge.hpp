@@ -84,10 +84,11 @@ static string shortTime(const string& s,MessageTime* stamp=nullptr){
  return buf;
 }
 // The UI gets immutable snapshots, never pointers into the engine or its JSON.
-struct Row {string text[10];int num[8]={};};
-struct Event {int kind; Row head;std::vector<Row> rows;};
+struct Row {string text[10];int num[9]={};};
+struct Event {int kind; Row head;std::vector<Row> rows;std::vector<BYTE> image;};
 struct Job {int op;string ref,body,item;wstring path;};
 static std::deque<Job> jobs;
+static std::deque<int> pictureQueue;
 static std::deque<Event> updates;
 static std::mutex lock;
 static std::condition_variable cv;
@@ -232,6 +233,7 @@ struct HistoryLookup {
  std::vector<string> hits;
 };
 static HistoryLookup lookup;
+#include "pictures.hpp"
 #include "people.hpp"
 #include "permissions.hpp"
 #include "account.hpp"
@@ -269,7 +271,7 @@ static void pump(){
 
 #endif
 // Reference prefixes come from the native protocol. Never address a message by name.
-static Row describe(J info){
+static Row describe(J info,bool bulk=false){
  Row r;
  string kind=type(info);
  if(kind=="group"&&!get(info,"groupChatScope")){
@@ -287,6 +289,9 @@ static Row describe(J info){
    r.num[4]=member&&!field(published,"groupLink").empty();
    r.num[6]=member&&flag(group,"useRelays")?(field(published,"groupType")=="channel"?2:1):0;
    if(r.num[6])r.num[2]=0;
+#ifndef VENA_SHARED
+   r.num[8]=pictures::of(get(group,"groupProfile"),bulk);
+#endif
  }else if(kind=="direct"){
    auto c=get(info,"contact"),conn=get(c,"activeConn");
    auto state=field(c,"contactStatus");
@@ -297,6 +302,7 @@ static Row describe(J info){
    r.num[0]=!archived&&(status=="ready"||status=="sndReady")?0:1;
    r.text[2]=archived?"History only":r.num[0]?"Connecting":"Direct message";
 #ifndef VENA_SHARED
+   r.num[8]=pictures::of(get(c,"profile"),bulk);
    auto invite=get(c,"groupDirectInv");
    auto group=number(invite,"fromGroupId_");
    if(invite&&state=="active"&&status=="prepared"&&!flag(invite,"groupDirectInvStartedConnection")&&digits(group)){
@@ -331,11 +337,12 @@ static bool chats(){
  if(r.tag!="apiChats")return false;
 #ifndef VENA_SHARED
  if(number(get(r.result,"user"),"userId")!=user)return false;
+ pictures::beginList();
 #endif
  Event out{3};
  J entry;size_t i,n;
  yyjson_arr_foreach(get(r.result,"chats"),i,n,entry){
-   auto row=describe(get(entry,"chatInfo"));
+   auto row=describe(get(entry,"chatInfo"),true);
    if(row.text[0].empty())continue;
    row.num[1]=(int)yyjson_get_uint(get(get(entry,"chatStats"),"unreadCount"));
    out.rows.push_back(std::move(row));
@@ -487,6 +494,13 @@ static bool transcript(int motion=0,const string& hit={}){
  auto chat=get(a.result,"chat");
  Event out{4};out.head=describe(get(chat,"chatInfo"));
  if(out.head.text[0]!=selected)return false;
+#ifndef VENA_SHARED
+ auto ci=get(chat,"chatInfo");
+ auto member=get(get(ci,"groupInfo"),"membership");
+ auto conn=get(get(ci,"contact"),"activeConn");
+ int mine=type(ci)=="group"?pictures::of(get(member,"memberProfile")):
+     conn&&!get(conn,"customUserProfileId")?pictures::of(get(get(a.result,"user"),"profile")):0;
+#endif
  size_t i,n;J item;
  auto items=get(chat,"chatItems");
  if(!yyjson_is_arr(items))return false;
@@ -535,6 +549,10 @@ static bool transcript(int motion=0,const string& hit={}){
    Row row;
    if(!messageRow(row,item,out.head.text[1])){run.author.clear();continue;}
 #ifndef VENA_SHARED
+   auto dir=get(item,"chatDir");
+   auto direction=type(dir);
+   row.num[8]=direction=="groupSnd"||direction=="directSnd"?mine:direction=="groupRcv"?
+       pictures::of(get(get(dir,"groupMember"),"memberProfile")):direction=="directRcv"?out.head.num[8]:0;
    const bool unread=type(get(get(item,"meta"),"itemStatus"))=="rcvNew"&&digits(row.text[0]);
    const bool boundary=!divider.empty()&&row.text[0]==divider;
    if(boundary)run.author.clear();
@@ -642,7 +660,8 @@ static bool startSession(){
  initFiles();
  Answer start("/_start main=on snd_files=on");
  if(start.tag!="chatStarted"&&start.tag!="chatRunning")return false;
- notice(1,field(me,"localDisplayName"),exists(L"\\light")?1:0);
+ Event opened{1};opened.head.text[0]=field(me,"localDisplayName");opened.head.num[0]=exists(L"\\light")?1:0;
+ opened.head.num[8]=pictures::of(get(me,"profile"));publish(std::move(opened));
 #endif
  if(!chats())notice(6,"Could not load chats. Refresh to retry.");
 #ifdef VENA_DESKTOP
@@ -660,6 +679,7 @@ static bool validLink(const string& link){
 #include "connect.hpp"
 #include "catalog.hpp"
 #include "member_contact.hpp"
+#include "picture_edit.hpp"
 #include "identities.hpp"
 #endif
 static bool handle(const Job& job){
@@ -686,6 +706,7 @@ static bool handle(const Job& job){
  if(op==110||(op==14&&body=="result"))return searchHistory(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return editGroupProfile(job);
+ if(op>=123&&op<=125)return pictureAction(job);
  if(op==114||op==115)return permissions::request(job);
  if(op>=116&&op<=122)return channels::request(job);
  if(op==20){
@@ -851,15 +872,16 @@ static void run(){
 #endif
     auto last=GetTickCount64();
     for(;;){
-       Job job{};bool refresh=false,refreshPeople=false;
+       Job job{};bool refresh=false,refreshPeople=false;int picture=0;
        {
           std::unique_lock<std::mutex> l(lock);
-          cv.wait(l,[]{return stopping||changed||!jobs.empty();});
+          cv.wait(l,[]{return stopping||changed||!jobs.empty()||!pictureQueue.empty();});
           if(stopping&&jobs.empty())break;
           auto elapsed=GetTickCount64()-last;
           if(jobs.empty()&&changed&&elapsed<interval)
             cv.wait_for(l,std::chrono::milliseconds(interval-elapsed),[]{return stopping||!jobs.empty();});
           if(!jobs.empty()){job=std::move(jobs.front());jobs.pop_front();}
+          else if(!changed&&!pictureQueue.empty()){picture=pictureQueue.front();pictureQueue.pop_front();}
           refresh=changed;changed=false;
 #ifndef VENA_SHARED
           refreshPeople=membersChanged;membersChanged=false;
@@ -867,6 +889,7 @@ static void run(){
        }
        if(job.op)refresh=handle(job)||refresh;
 #ifndef VENA_SHARED
+       if(picture)pictures::load(picture);
        if(job.op==4||job.op==15||job.op==61||job.op==86||job.op==89)eraseSecret(job.body);
        if((refreshPeople||job.op==9)&&!roster.ref.empty()&&!stopping)listPeople(selected);
 #endif
@@ -905,6 +928,13 @@ static string link;
 } // namespace sx
 
 FN void vena_start(){sx::engine=std::thread(sx::run);}
+FN int vena_avatar(int id,int x,int y,int size,int radius){
+#ifdef VENA_SHARED
+ return 0;
+#else
+ return sx::pictures::draw(id,x,y,size,radius);
+#endif
+}
 FN void vena_finish(){
  sx::stopping=true;
 #ifdef VENA_SHARED
@@ -917,6 +947,7 @@ FN void vena_finish(){
  if(sx::hostingWorker.joinable())sx::hostingWorker.join();
  sx::guardSessions.clear();
  sx::parkedGuard.clear();
+ sx::pictures::tiles.clear();
 #endif
  for(auto& j:sx::jobs)if(j.op>=30 && !j.body.empty())SecureZeroMemory(&j.body[0],j.body.size());
 #ifndef VENA_SHARED
@@ -979,8 +1010,8 @@ FN int vena_file_picker(int op,const char* ref,size_t rl,const char* item,size_t
 #ifdef VENA_SHARED
  return -1;
 #else
- if(op!=80&&op!=85)return -1;
- auto path=sx::chooseDiskFile(op==85,std::string(name,nl));
+ if(op!=80&&op!=85&&op!=123)return -1;
+ auto path=sx::chooseDiskFile(op==85,std::string(name,nl),op==123);
  if(path.empty())return 0;
  std::lock_guard<std::mutex> guard(sx::lock);
  if(sx::jobs.size()>=32||sx::stopping||sx::profileChange)return -1;
@@ -989,7 +1020,7 @@ FN int vena_file_picker(int op,const char* ref,size_t rl,const char* item,size_t
 #endif
 }
 FN int vena_pop(){
- std::lock_guard<std::mutex> l(sx::lock);
+ std::unique_lock<std::mutex> l(sx::lock);
 #ifndef VENA_SHARED
  if(sx::current.kind==15||sx::current.kind==28)sx::eraseSecret(sx::current.head.text[6]);
 #endif
@@ -1001,6 +1032,11 @@ FN int vena_pop(){
  if(sx::current.kind==24||((sx::current.kind==6||sx::current.kind==23)&&op>=107&&op<=109))
     sx::profileChange=false;
  if(sx::current.kind==24||sx::current.kind==8)sx::eraseSecret(sx::link);
+ bool reset=sx::current.kind==24||sx::current.kind==8;
+ if(reset)sx::pictureQueue.clear();
+ l.unlock();
+ if(reset)sx::pictures::tiles.clear();
+ if(sx::current.kind==30||sx::current.kind==29)sx::pictures::install(sx::current);
 #endif
  if(sx::current.kind==7)sx::link=sx::cursor->text[0];
  if(sx::current.kind==12)sx::link=sx::cursor->text[3];
@@ -1010,7 +1046,7 @@ FN int vena_rows(){return (int)sx::current.rows.size();}
 FN void vena_row(int i){
  sx::cursor=i<0||i>=(int)sx::current.rows.size()?&sx::current.head:&sx::current.rows[i];
 }
-FN int vena_number(int k){return k<0||k>=8?0:sx::cursor->num[k];}
+FN int vena_number(int k){return k<0||k>=9?0:sx::cursor->num[k];}
 FN int vena_string(int k,char* dest,size_t len){
  if(k<0||k>=10)return 0;
  const auto& data=sx::cursor->text[k];

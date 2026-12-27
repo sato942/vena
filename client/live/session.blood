@@ -19,6 +19,7 @@ pub extern service Chat {
     fn file_picker(op:i32,key:[u8],item:[u8],token:[u8],name:[u8]) -> i32 = "vena_file_picker"
 }
 pub struct Letter {
+    avatar:i32=0
     id:str
     name:str
     stamp:str
@@ -42,6 +43,7 @@ pub struct Letter {
     divider:bool=false
 }
 pub struct Channel {
+    avatar:i32=0
     key:str
     name:str
     role:str
@@ -61,6 +63,11 @@ pub struct Channel {
     offset:i32=0
 }
 pub struct Desk {
+    avatar:i32=0
+    picture:Picture=Picture {}
+    groupImage:i32=0
+    groupHasImage:bool=false
+    groupTicket:str=""
     profile:str=""
     slot:str=""
     profiles:Profiles=Profiles {}
@@ -146,6 +153,7 @@ pub struct Desk {
     // 110 group permissions, 111 category, 112 choice, 113 duration
     // 120 channel, 121 relay picker, 122 review, 123 details, 124 relay status
     // 125 domain, 126 edit domain, 127 review name, 128 verify name
+    // 130 picture preview
     box:i32=0
     transferText:str=""
     field:str=""
@@ -197,6 +205,7 @@ pub fn dismiss(mut d:Desk) needs { Win } {
     d.link=""
     d.linkRole=""
     d.settings=Settings {}
+    d.picture=Picture {}
     d.profiles=Profiles {}
     d.detail=Detail {}
     d.guard=GuardInbox {}
@@ -280,7 +289,7 @@ priv fn list_update(mut d:Desk) needs { Win,Chat } {
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
         let route=Chat.number(6)
-        let r=Channel {key:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),
+        let r=Channel {key:read(mut d.buffer,0),name:read(mut d.buffer,1),role:read(mut d.buffer,2),avatar:Chat.number(8),
             access:Chat.number(0),unread:Chat.number(1),manage:Chat.number(2)==1,
             shareable:Chat.number(4)==1,incognito:Chat.number(5)==1,relay:route>0,broadcast:route==2}
         if r.access==4 {r.origin=read(mut d.buffer,5)}
@@ -381,7 +390,7 @@ priv fn messages(mut d:Desk) needs { Chat,Win } {
     for j in 0..Chat.rows().to_u64() {
         Chat.row(j.to_i32())
         let layout=Chat.number(6)
-        let p=Letter {id:read(mut d.buffer,0),name:read(mut d.buffer,1),stamp:read(mut d.buffer,2),
+        let p=Letter {id:read(mut d.buffer,0),name:read(mut d.buffer,1),stamp:read(mut d.buffer,2),avatar:Chat.number(8),
             body:read(mut d.buffer,3),quote:read(mut d.buffer,4),status:read(mut d.buffer,5),reactions:read(mut d.buffer,6),
             tile:read(mut d.buffer,7),subtitle:read(mut d.buffer,8),card:Chat.number(5),
             date:read(mut d.buffer,9),run:layout%4,unread:layout%8>=4,divider:layout>=8,reactionsMine:Chat.number(7),
@@ -446,6 +455,14 @@ priv fn answer(mut d:Desk,kind:i32) needs { Win,Chat } {
     let msg=read(mut d.buffer,0)
     let key=read(mut d.buffer,1)
     if op!=0 && op==d.waiting {d.waiting=0}
+    if op==123 || op==124 {
+        d.submitted=""
+        if d.box!=130 || d.picture.key!=key {return}
+        if kind==5 && op==124 {d.picture=Picture {};popup(mut d,31)}
+        else {d.picture.ticket=""}
+        d.info=msg.clone()
+        return
+    }
     if op>=116 && op<=122 {
         d.submitted=""
         if d.box>=120 && d.box<=128 {
@@ -620,6 +637,7 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
             d.shared=Chat.number(0)>=2
             d.desktop=Chat.number(0)>=3
             d.profile=read(mut d.buffer,0)
+            d.avatar=Chat.number(8)
             d.light=Chat.number(0)==1 || Chat.number(0)==4
             Win.title(if d.light {1} else {0})
             d.waiting=0
@@ -656,6 +674,8 @@ pub fn drain(mut d:Desk) needs { Win,Chat } {
             if i<d.rooms.len() {d.rooms[i].unread=Chat.number(0)}
         }
         else if kind==28 {channel_update(mut d)}
+        else if kind==29 {picture_update(mut d)}
+        else if kind==30 {kind=Chat.pop();continue}
         else if kind==8 {d.phase=3;d.box=0;d.info=read(mut d.buffer,0)}
         else {answer(mut d,kind)}
         kind=Chat.pop()

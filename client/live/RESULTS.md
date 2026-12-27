@@ -8,6 +8,16 @@ The `--guard-network` fixture paired a group Admin in Preview, saved a rule, swi
 
 The native 7.1.7.0 core returned `agentUserId` as a decimal string. The generated SDK describes an integer. Vena validates either representation. A separate disposable core check confirmed that `/users` includes hidden entries. The picker excludes those entries and service identities. There is no hidden-profile sign-in flow.
 
+## Profile and group pictures
+
+The Windows `--people` fixture staged a local PNG using the repository icon. It checked that Enter did not publish a preview, backing out invalidated the save ticket, saving preserved other fields and removal cleared the stored picture. Both personal and owner flows read the profile back from the core. The test picker supplies a local file instead of operating the Windows chooser. The `--profiles` runs checked different profiles, restored the correct picture after switching back and found it again after restart.
+
+With `--people-network` the second disposable account read the expected picture bytes from both the contact and the renamed group. Its own JPEG appeared on the first account's member and message rows. The Windows 7.1.7.0 and 7.1.3.0 cores accepted a profile or group update with `data:image/jpeg` but returned an empty picture. Both kept `data:image/jpg`. Guard now converts between browser JPEG and SimpleX JPG. Its separate local exercise saved, read back and removed a JPEG in an empty disposable group.
+
+On the same PC the 5,000-group `--list-bench` measured 0.6886 ms median and 0.7670 ms p95 for scrolling with initials. With a repeated, already decoded 128 × 128 picture it measured 0.7107 ms and 0.8184 ms. Both partial draws matched full RGB frames. This measures 60 warm offscreen draws per case. It excludes cold decoding and does not represent 5,000 different photographs. The lab also checked the compressed source limit with 5,000 distinct strings and the 96-tile limit with 128 uploads.
+
+The worker accepts local files up to 16 MiB and 50 megapixels. Received thumbnails are limited to 25,000 encoded bytes and 4 megapixels. The list has a 12 MiB encoded budget with another 4 MiB reserved for opened views and previews. The 96 decoded tiles hold up to 6 MiB of pixel data before graphics overhead. Unavailable images fall back to initials or the group icon. Shared and Desktop views retain their existing text-only profile protocol.
+
 ## Member contacts
 
 The `--members-network` lab joined a group through a link, starting without a direct connection. Both scenarios used fresh Windows 7.1.7.0 stores and real relays.

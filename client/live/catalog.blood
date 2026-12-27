@@ -2,6 +2,7 @@
 namespace vena
 
 pub struct Listing {
+    avatar:i32=0
     key:str
     name:str
     note:str
@@ -106,7 +107,7 @@ pub fn catalog_update(mut d:Desk,kind:i32) needs { Win,Chat } {
         for i in 0..Chat.rows().to_u64() {
             Chat.row(i.to_i32())
             d.book.push(Listing {key:read(mut d.buffer,0),name:read(mut d.buffer,1),
-                note:read(mut d.buffer,2),full:read(mut d.buffer,3),display:read(mut d.buffer,4)})
+                note:read(mut d.buffer,2),full:read(mut d.buffer,3),display:read(mut d.buffer,4),avatar:Chat.number(8)})
         }
         filter_results(mut d)
         return
@@ -171,8 +172,8 @@ pub fn book_input(mut d:Desk,id:i32) needs { Win,Chat } {
         }
     }
 }
-priv fn book_row(t:Paint,x:i32,y:i32,w:i32,key:str,name:str,note:str) needs { Win } {
-    face(t,x+4,y+6,36,name,member(key))
+priv fn book_row(t:Paint,x:i32,y:i32,w:i32,key:str,name:str,note:str,photo:i32) needs { Win } {
+    profile_face(t,x+4,y+6,36,name,member(key),photo)
     label(x+52,y+1,w-58,116,t.ink,name)
     label(x+52,y+24,w-58,13,t.soft,note)
 }
@@ -268,10 +269,10 @@ pub fn book_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
             let note=if !room.draft.is_empty() {"Draft"} else if room.broadcast {"Channel · $role"}
                 else if member(room.key) {"Group · $role"} else {role.clone()}
             let pad=if room.unread>0 {28} else {0}
-            book_row(t,x,by,len-pad,room.key,room.name,note)
+            book_row(t,x,by,len-pad,room.key,room.name,note,room.avatar)
             if room.unread>0 {badge(x+len-26,by+15,room.unread)}
         } else {
-            book_row(t,x,by,len,d.book[idx].key,d.book[idx].name,d.book[idx].note)
+            book_row(t,x,by,len,d.book[idx].key,d.book[idx].name,d.book[idx].note,d.book[idx].avatar)
         }
         Win.hit(x-5,by,len+10,49,id)
     }

@@ -314,12 +314,12 @@ static bool attachmentAction(const Job& job){
  return true;
 }
 // The only sources of paths are a local Windows file dialog and the isolated lab.
-static wstring chooseDiskFile(bool save,const string& name){
+static wstring chooseDiskFile(bool save,const string& name,bool photo=false){
 #ifdef VENA_LAB
  wchar_t path[1024]={};
  if(!GetModuleFileNameW(nullptr,path,1024))return {};
  auto root=wstring(path);
- return root.substr(0,root.find_last_of(L'\\'))+(save?L"\\Export.bin":L"\\Studio sample.bin");
+ return root.substr(0,root.find_last_of(L'\\'))+(photo?L"\\Portrait.png":save?L"\\Export.bin":L"\\Studio sample.bin");
 #else
  IFileDialog* dlg=nullptr;
  if(FAILED(CoCreateInstance(save?CLSID_FileSaveDialog:CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,
@@ -328,7 +328,9 @@ static wstring chooseDiskFile(bool save,const string& name){
     FOS_DONTADDTORECENT|FOS_NODEREFERENCELINKS|(save?0:FOS_FILEMUSTEXIST);
  wstring filename,out;
  if(save&&plainName(name,filename))dlg->SetFileName(filename.c_str());
- dlg->SetTitle(save?L"Save a new copy":L"Attach a file");
+ COMDLG_FILTERSPEC types[]={{L"Pictures",L"*.jpg;*.jpeg;*.png"}};
+ if(photo)dlg->SetFileTypes(1,types);
+ dlg->SetTitle(photo?L"Choose a picture":save?L"Save a new copy":L"Attach a file");
  if(SUCCEEDED(dlg->SetOptions(opts))&&SUCCEEDED(dlg->Show(win))){
     IShellItem* item=nullptr;PWSTR raw=nullptr;
     if(SUCCEEDED(dlg->GetResult(&item))){

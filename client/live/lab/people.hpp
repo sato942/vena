@@ -51,6 +51,31 @@ static int sampleDelivery(){
  yyjson_doc_free(doc);
  sx::publish(std::move(e));return 1;
 }
+// No controller runs during the benchmark. Exercise both cache limits, then
+// warm a real PNG thumbnail for a repeatable sidebar draw comparison.
+static int warmPicture(){
+ using namespace sx::pictures;
+ clear();tiles.clear();
+ auto first=remember("data:image/png;base64,invalid",true);
+ for(int i=0;i<5000;i++)remember("data:image/png;base64,"+std::string(4096,'A')+std::to_string(i),true);
+ if(!first||!index.count(first)||bytes>12*1024*1024||index.size()>=5000)return 0;
+ beginList();beginList();
+ if(!index.empty()||!sources.empty()||bytes)return 0;
+ Codec codec;
+ Bytes mark(iconData,iconData+sizeof(iconData)),bad(100,0);
+ if(!codec.prepare(bad).empty())return 0;
+ auto encoded=codec.prepare(mark);
+ int id=remember(encoded);
+ sx::Event e{29};
+ if(id<=0||!unpack(encoded,e.image)||unpack("https://example.invalid/image",bad))return 0;
+ for(int i=0;i<128;i++){
+    e.head.num[8]=id+128-i;install(e);
+    if(tiles.size()>96)return 0;
+ }
+ if(tiles.size()!=96)return 0;
+ tiles.clear();e.head.num[8]=id;install(e);
+ return tiles.at(id).brush?id:0;
+}
 // Measure a decoded snapshot entering the actual Blood list handler. No controller or network.
 FN int vena_sample(int count,int turn){
  if(count==0&&turn==34)return sampleDelivery();
@@ -145,16 +170,21 @@ FN int vena_sample(int count,int turn){
     return 1;
  }
  if(!arg(L"--list-bench"))return 0;
+ if(count==0&&turn==35)return warmPicture();
+ if(count==0&&turn==37){
+    sx::pictures::tiles.clear();sx::pictures::clear();
+    return sx::pictureQueue.empty();
+ }
  if(count==0&&(turn==21||turn==22)){mouseX=175;mouseY=385;wheel=turn==21?120:-120;return 1;}
  if(count==0&&turn==8){started=now();return 1;}
- if(count==0&&(turn==9||turn==23||turn==31)){
+ if(count==0&&(turn==9||turn==23||turn==31||turn==36)){
     samples.push_back(now()-started);
     if(samples.size()==61){
        samples.erase(samples.begin());
        std::sort(samples.begin(),samples.end());
        FILE* f=_wfopen(L"list.csv",L"a");
        if(!f)return 0;
-       const char* name=turn==23?"sidebar":turn==31?"refine":"search";
+       const char* name=turn==23?"sidebar":turn==31?"refine":turn==36?"pictures":"search";
        fprintf(f,"%s_5000,%.4f,%.4f,%.4f\n",name,samples[29],samples[56],samples.back());
        fclose(f);samples.clear();
     }
@@ -238,6 +268,24 @@ static int checkMemberContact(int step){
     auto result=readValue(get(yyjson_doc_get_root(doc),"result"));
     yyjson_doc_free(doc);return result;
  };
+ if(step==26){
+    auto contact=value("/_contacts 1",[](J r){
+       size_t i,n;J c;
+       yyjson_arr_foreach(get(r,"contacts"),i,n,c){
+          auto p=get(c,"profile");
+          if(field(p,"displayName")=="Elm")return field(p,"image");
+       }
+       return string{};
+    });
+    auto group=value("/_members #1",[](J r){
+       auto p=get(get(get(r,"group"),"groupInfo"),"groupProfile");
+       return field(p,"displayName")=="Workshop"?field(p,"image"):string{};
+    });
+    pictures::Bytes pixels;
+    if(contact.empty()||contact!=group||!pictures::unpack(group,pixels))return 0;
+    pictures::Codec codec; pictures::Bytes expected(iconData,iconData+sizeof(iconData));
+    return codec.prepare(expected)==contact;
+ }
  if(step==19&&arg(L"--unread")){
     for(int i=0;i<300;i++){
        auto ref=value("/_get chats 1 {\"type\":\"filters\",\"favorite\":false,\"unread\":false}",[](J r){
@@ -347,11 +395,19 @@ FN int vena_peer(int step){
    SecureZeroMemory(secret,sizeof secret);
    if(!raw)return 0;
    sx::releaseResult(raw);
-   if(!peer||peerRequest("/_create user {\"profile\":{\"displayName\":\"Linden\",\"fullName\":\"\"},\"pastTimestamp\":false,\"userChatRelay\":false,\"clientService\":false}")!="activeUser")return 0;
+   std::string photo;
+   if(step==7){
+      sx::pictures::Codec codec;sx::pictures::Bytes rgba,data(iconData,iconData+sizeof(iconData));
+      if(!codec.square(data,rgba,true))return 0;
+      auto jpeg=codec.encode(rgba,96,false);
+      if(jpeg.empty()||!sx::pictures::unpack(jpeg,rgba))return 0;
+      photo=",\"image\":"+sx::json(jpeg);
+   }
+   if(!peer||peerRequest("/_create user {\"profile\":{\"displayName\":\"Linden\",\"fullName\":\"\""+photo+"},\"pastTimestamp\":false,\"userChatRelay\":false,\"clientService\":false}")!="activeUser")return 0;
    if(peerRequest("/_start main=on")!="chatStarted")return 0;
    if(step==1)return !peerRequest("/connect "+sx::link).empty();
  }
- if(step>=12&&step<=19&&peer)return checkMemberContact(step);
+ if(((step>=12&&step<=19)||step==26)&&peer)return checkMemberContact(step);
  if(step==9&&peer&&!lastInvitation.empty()){
     vena_put(lastInvitation.data(),lastInvitation.size());
     sx::eraseSecret(lastInvitation);return 1;

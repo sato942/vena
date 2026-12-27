@@ -11,7 +11,7 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Session | Available | `ShowActiveUser` `StartChat` `APIStopChat` | Open, start and stop the personal controller. |
 | Profile creation | Partial | `CreateActiveUser` `ListUsers` | Create and list visible personal profiles. Relay and service identities, generated names and past timestamps remain outside the chooser. |
 | Identity | Partial | `APISetActiveUser` `APIDeleteUser` | Switch visible profiles and delete an inactive one with optional queue removal. No password-based hidden-profile flow. |
-| Profile | Partial | `APIUpdateProfile` | Display name, full name and short description. No photo editor or badge support. |
+| Profile | Partial | `APIUpdateProfile` | Display name, full name, short description and [picture](../client/live/README.md#pictures). Long descriptions and badge support remain. |
 | Personal address | Available | `APICreateMyAddress` `APIDeleteMyAddress` `APIShowMyAddress` `APISetProfileAddress` | Create, inspect, copy, show, hide and delete the active user's address. |
 | Address options | Partial | `APISetUserDomain` `APISetAddressSettings` | Registered name input and ordinary approval settings. No verification with a registered name yet. Business and custom acceptance policies are preserved. |
 | Invitations | Partial | `APIAddContact` `Connect` | Normal and Incognito invitations. Check pasted links before connecting. Named targets and the full-link fallback still need coverage. |
@@ -28,7 +28,7 @@ The table describes **standalone Personal**. A Guard command, a Desktop-only fea
 | Sharing | Available | `APIShareMyAddress` `APIShareChatMsgContent` | Confirm the destination and send an address or channel card. Received a verified channel card and used it to join. |
 | Attachments | Partial | `ReceiveFile` `CancelFile` | Encrypted downloads, explicit export, cancellation and Stop sharing. No inline media or selection of download encryption mode. |
 | Groups | Available | `APIListMembers` `APIJoinGroup` `APILeaveGroup` | Join, browse the roster and leave. |
-| Create and edit | Partial | `APINewGroup` `APIUpdateGroupProfile` | Regular and Incognito groups, names, short description, single-line welcome message, layout, link review and 13 [group permissions](../client/live/RESULTS.md#group-permissions). Images, multiline editing and the command menu remain. |
+| Create and edit | Partial | `APINewGroup` `APIUpdateGroupProfile` | Regular and Incognito groups, pictures, names, short description, single-line welcome message, layout, link review and 13 [group permissions](../client/live/RESULTS.md#group-permissions). Multiline editing and the command menu remain. |
 | Membership | Partial | `APIAddMember` `APIAcceptMember` `APIMembersRole` `APIBlockMembersForAll` `APIRemoveMembers` | Owner approval with starting role verified over relays. Change one role, block and remove with optional message deletion. Batch operations and live Moderator approval testing remain. [Core role limits](../client/live/RESULTS.md#starting-roles-and-removal). |
 | Member contacts | Partial | `APIAddMemberViaGroup` `APICreateMemberContact` `APISendMemberContactInvitation` | Invite to another group with a starting role, request a chat with optional text, accept an incoming request or reopen a contact. Non-text greetings and recovery testing remain. |
 | Group links | Available | `APICreateGroupLink` `APIGroupLinkMemberRole` `APIDeleteGroupLink` `APIGetGroupLink` | Inspect, create, change initial role and revoke. |

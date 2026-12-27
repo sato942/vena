@@ -12,6 +12,7 @@ static bool directoryRequest(const Job& job){
  yyjson_arr_foreach(list,i,n,item){
     Row r;
     auto profile=get(item,groups?"groupProfile":"profile");
+    r.num[8]=pictures::of(profile,true);
     r.text[0]=(groups?"#":"@")+number(item,groups?"groupId":"contactId");
     r.text[1]=field(item,"localDisplayName");
     if(!target(r.text[0])||r.text[1].empty())continue;

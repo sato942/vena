@@ -204,6 +204,23 @@ priv fn bench_list(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         remember(mut d)
         if Lab.sample(0,31)!=1 || d.matches.len()!=11 {return 52}
     }
+    dismiss(mut d)
+    let photo=Lab.sample(0,35)
+    if photo<=0 {return 55}
+    for i in 0..d.rooms.len() {d.rooms[i].avatar=photo}
+    d.category=2
+    d.first=4978
+    frame(mut d)
+    for turn in 0..61 {
+        let _=Lab.sample(0,if turn%2==0 {21} else {22})
+        let _=Lab.sample(0,8)
+        dispatch(mut d,4)
+        frame(mut d)
+        if Lab.sample(0,36)!=1 || d.first!=(if turn%2==0 {4976} else {4978}) {return 56}
+    }
+    if Lab.sample(0,26)!=1 {return 57}
+    frame(mut d)
+    if Lab.sample(0,27)!=1 || Lab.sample(0,37)!=1 {return 58}
     0
 }
 priv fn bench_scroll(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
@@ -1243,6 +1260,46 @@ priv fn channel_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if Lab.peer(22)!=1 {return 65}
     channel_cards(mut d)
 }
+priv fn test_picture(mut d:Desk,group:bool,keep:bool) -> u8 needs { Win,Chat,Lab } {
+    let page=if group {31} else {41}
+    frame(mut d)
+    if Win.click(1300,0)!=1300 {return 201}
+    dispatch(mut d,1300)
+    if d.box!=130 || d.picture.present {return 202}
+    let key=d.picture.key.clone()
+    dispatch(mut d,1301)
+    wait_update(mut d)
+    let _=Lab.step(if group {273} else {270})
+    if d.picture.chosen==0 || d.picture.ticket.is_empty() || Win.click(1303,1)!=1303 {return 203}
+    dispatch(mut d,3)
+    if d.waiting!=0 || d.box!=130 {return 204}
+    let stale=d.picture.ticket.clone()
+    dispatch(mut d,69)
+    if d.box!=page || d.picture.chosen!=0 {return 205}
+    dispatch(mut d,1300)
+    submit(mut d,124,key,"",stale)
+    wait_update(mut d)
+    if d.box!=130 || d.info!="Preview the picture again." {return 206}
+    dispatch(mut d,1301)
+    wait_update(mut d)
+    let chosen=d.picture.chosen
+    if chosen==0 {return 207}
+    dispatch(mut d,1303)
+    wait_update(mut d)
+    let _=Lab.step(if group {274} else {271})
+    if d.box!=page || chosen!=(if group {d.groupImage} else {d.avatar}) {return 208}
+    if keep {return 0}
+    dispatch(mut d,1300)
+    if !d.picture.present {return 209}
+    dispatch(mut d,1302)
+    wait_update(mut d)
+    let _=Lab.step(if group {275} else {272})
+    if d.picture.chosen!=0 || d.picture.ticket.is_empty() || d.picture.current!=chosen {return 210}
+    dispatch(mut d,1303)
+    wait_update(mut d)
+    if d.box!=page || (if group {d.groupHasImage || d.groupImage!=0} else {d.settings.hasImage || d.avatar!=0}) {return 211}
+    0
+}
 priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=1 {return 2}
@@ -1400,6 +1457,9 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,73)
     wait_update(mut d)
     if d.settings.bio!="A new profile" || d.settings.full!="Rowan Test" {return 48}
+    let picture=test_picture(mut d,false,Lab.peer(0)==1)
+    if picture!=0 {return picture}
+    if d.settings.bio!="A new profile" || d.settings.full!="Rowan Test" {return 212}
     dispatch(mut d,69)
     wait_update(mut d)
     dispatch(mut d,72)
@@ -1663,6 +1723,9 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if !d.groupFields[3].value.is_empty() || !d.groupFields[4].value.is_empty() {return 238}
     dispatch(mut d,2000000)
     dispatch(mut d,49)
+    let iconCheck=test_picture(mut d,true,Lab.peer(0)==1)
+    if iconCheck!=0 {return iconCheck}
+    if d.groupFields[1].value!="Workshop Collective" || d.groupFields[2].value!="Open studio" {return 213}
     frame(mut d)
     let _=Lab.step(232)
     dispatch(mut d,1180)
@@ -1782,6 +1845,9 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         }
         if d.people.len()!=2 || d.people[1].access!=2 {return 15}
         if d.people[1].name!="Linden" || d.people[1].role!="moderator" {return 16}
+        if d.avatar==0 || d.rooms[selected(d)].avatar!=d.groupImage {return 216}
+        if d.people[1].avatar==0 {return 220}
+        if Lab.peer(26)!=1 {return 217}
         let common=shared_group(mut d)
         if common!=0 {return common}
         let posting=Lab.peer(4)
@@ -1794,7 +1860,9 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
                 d.posts[0].unread && d.rooms[selected(d)].unread>0 {break}
         }
         if d.posts.is_empty() || d.posts[0].body!="Check this post" {return 68}
+        if d.posts[0].avatar!=d.people[1].avatar || d.posts[0].avatar==d.avatar {return 218}
         frame(mut d)
+        let _=Lab.step(276)
         if !d.posts[0].unread {return 208}
         if d.rooms[selected(d)].unread==0 {return 209}
         read_visible(mut d,true)
@@ -2079,6 +2147,7 @@ priv fn profile_flow(mut d:Desk,restarted:bool) -> u8 needs { Win,Chat,Lab } {
         dispatch(mut d,1131)
         wait_update(mut d)
         if !wait_chat_list(mut d) || d.profile!="Rowan" || !d.rooms[0].draft.is_empty() {return 103}
+        if d.avatar==0 {return 219}
         return 0
     }
     if d.phase!=1 {return 1}
@@ -2096,6 +2165,12 @@ priv fn profile_flow(mut d:Desk,restarted:bool) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,2)
     put("Draft for Rowan")
     dispatch(mut d,68)
+    wait_update(mut d)
+    dispatch(mut d,70)
+    let pic=test_picture(mut d,false,true)
+    if pic!=0 {return pic}
+    let initial=d.avatar
+    dispatch(mut d,69)
     wait_update(mut d)
     if Win.click(1129,0)!=1129 {return 4}
     let _=Lab.step(200)
@@ -2118,6 +2193,7 @@ priv fn profile_flow(mut d:Desk,restarted:bool) -> u8 needs { Win,Chat,Lab } {
     if d.box!=48 {return 9}
     wait_update(mut d)
     if d.profile!="Elm" || !d.key.is_empty() || !d.rooms.is_empty() || !d.posts.is_empty() {return 10}
+    if d.avatar!=0 {return 214}
     if d.box!=0 || !input().is_empty() || d.saved.len()!=1 || !d.settings.ticket.is_empty() {return 11}
     if !profile_room(mut d) || d.key==room || !input().is_empty() {return 12}
     let other=d.key.clone()
@@ -2135,6 +2211,7 @@ priv fn profile_flow(mut d:Desk,restarted:bool) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,1131)
     wait_update(mut d)
     if !wait_chat_list(mut d) || d.profile!="Rowan" || d.rooms[0].key!=room {return 15}
+    if d.avatar==0 || d.avatar==initial {return 215}
     choose(mut d,0)
     if !wait_chat(mut d,room) || input()!="Draft for Rowan" {return 16}
     submit(mut d,81,room,"Old attachment",upload)

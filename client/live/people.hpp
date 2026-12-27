@@ -6,6 +6,7 @@ struct Person {
  bool blocked=false;
  string contact,profile,contactProfile;
  bool connected=false;
+ int portrait=0;
  bool same(const Person& other)const{
     return id==other.id && identity==other.identity && name==other.name &&
            role==other.role && status==other.status && blocked==other.blocked &&
@@ -28,11 +29,11 @@ static Person person(J m){
  return {number(m,"groupMemberId"),field(m,"memberId"),field(m,"localDisplayName"),
          field(m,"memberRole"),field(m,"memberStatus"),"",flag(m,"blockedByAdmin"),
          number(m,"memberContactId"),number(get(m,"memberProfile"),"profileId"),number(m,"memberContactProfileId"),
-         state=="ready"||state=="sndReady"};
+         state=="ready"||state=="sndReady",pictures::of(get(m,"memberProfile"),true)};
 }
 static const char *const groupFields[]={"displayName","fullName","shortDescr","description","chatLayout"};
 struct Directory {
- string ref,name;
+ string ref,name,image,photoTicket;
  string details[5];
  Person me;
  bool direct=false,regular=false,channel=false;
@@ -55,6 +56,7 @@ struct Directory {
    regular=digits(me.profile)&&me.profile==me.contactProfile;
    if(rank==6){
       auto profile=get(info,"groupProfile");
+      image=field(profile,"image");
       for(int i=0;i<5;i++)details[i]=field(profile,groupFields[i]);
    }
    people.push_back(me);
@@ -112,6 +114,10 @@ static bool listPeople(const string& ref){
  Event e{10};e.head.text[0]=ref;e.head.text[1]=fresh.name;
  e.head.num[0]=level(fresh.me.role);
  if(fresh.me.role=="owner"){
+    fresh.photoTicket=fresh.ref==roster.ref&&fresh.name==roster.name&&fresh.me.same(roster.me)&&fresh.image==roster.image?
+       roster.photoTicket:to_string(++serial);
+    e.head.text[7]=fresh.photoTicket;
+    e.head.num[6]=!fresh.image.empty();e.head.num[8]=pictures::remember(fresh.image);
     for(int i=0;i<5;i++){
        auto& value=fresh.details[i];
        // The native field is single-line. Never offer a truncated edit.
@@ -126,6 +132,7 @@ static bool listPeople(const string& ref){
     r.text[3]=pending(p)?"Request":p.status=="invited"?"Invited":
         p.blocked?"Blocked":active(p.status)?"":"Connecting";
     r.num[0]=fresh.access(p);r.num[1]=p.blocked;
+    r.num[8]=p.portrait;
     if(p.id!=fresh.me.id&&active(p.status)){
        r.num[2]=digits(p.contact)?1:fresh.canContact(p)?2:0;
        r.num[3]=fresh.canContact(p)&&fresh.regular;

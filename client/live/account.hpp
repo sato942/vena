@@ -8,7 +8,7 @@ static string encoded(J obj){
  string value(raw);free(raw);return value;
 }
 struct Account {
- string ticket,name,full,bio,profile,address,addressId,settings,domain;
+ string ticket,name,full,bio,profile,address,addressId,settings,domain,image;
  bool show=false,members=false,groups=false,badge=false;
  int policy=-1;
  bool read(bool withAddress){
@@ -26,7 +26,7 @@ struct Account {
     if(!me)return false;
     auto p=get(me,"profile");
     profile=encoded(p);name=field(p,"displayName");full=field(p,"fullName");bio=field(p,"shortDescr");
-    badge=get(p,"localBadge")!=nullptr;
+    image=field(p,"image");badge=get(p,"localBadge")!=nullptr;
     members=flag(me,"autoAcceptMemberContacts");groups=flag(me,"autoAcceptGroupInvitations");
     show=!field(p,"contactLink").empty();domain=field(get(p,"contactDomain"),"domain");
     if(name.empty()||profile.empty())return false;
@@ -53,6 +53,7 @@ struct Account {
     row.num[0]=op;row.num[1]=members;row.num[2]=groups;row.num[3]=show;row.num[4]=policy;
     row.text[0]=name;row.text[1]=full;row.text[2]=bio;row.text[3]=address;
     row.text[4]=ticket;row.text[5]=domain;
+    row.num[5]=!image.empty();row.num[6]=badge;row.num[8]=pictures::remember(image);
     publish(std::move(e));
  }
 };
@@ -66,7 +67,7 @@ static string editProfile(const Account& before,const char* key,const string& va
  for(auto field:{"profileId","localAlias","contactDomainVerified","localBadge"})
     yyjson_mut_obj_remove_key(p,field);
  yyjson_mut_obj_remove_key(p,key);
- bool ok=(value.empty()&&strcmp(key,"shortDescr")==0)||yyjson_mut_obj_add_str(d,p,key,value.c_str());
+ bool ok=(value.empty()&&(!strcmp(key,"shortDescr")||!strcmp(key,"image")))||yyjson_mut_obj_add_str(d,p,key,value.c_str());
  char* raw=ok?yyjson_mut_write(d,0,nullptr):nullptr;
  string out=raw?raw:"";free(raw);yyjson_mut_doc_free(d);yyjson_doc_free(src);
  return out;
