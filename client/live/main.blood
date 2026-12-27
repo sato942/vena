@@ -2,6 +2,7 @@
 namespace vena
 
 pub fn popup(mut d:Desk,box:i32) needs { Win } {
+    let _=Win.paragraph(0)
     d.findReady=false
     d.drawer=false
     d.info=""

@@ -34,7 +34,11 @@ The receiving profile saw the selected Observer role in the pending invitation. 
 
 The Windows `--people` fixture created a regular group, set its full name, short description, Unicode welcome message and suggested layout, then cleared the welcome message and layout. It checked the saved fields after each change, refused a stale rename and saved a fresh name. The group draft survived. In a second group it enabled Incognito, checked the different identity in Chat details and confirmed that only the link option appeared under Invite. This test used a new empty group and did not test joining that Incognito group from another device. A separate native check compared creator profile IDs on both types of group.
 
-The group editor is single-line. Vena leaves existing multiline or oversized fields alone. The offscreen screenshots show the surrounding interface. The Windows edit control draws its text separately. The test verifies text via the control and the core response.
+### Descriptions
+
+The Windows `--people` fixture saved and reopened a multiline **About me**, preserved it during picture edits and cleared it without changing the short bio. It dispatched Enter and Ctrl+Enter through the native edit control, kept blank lines and Arabic, saved and reopened exactly 8,000 UTF-8 bytes and blocked an 18,000-byte value before submission. An owner set and cleared a multiline group welcome message. **Read more** showed the short description and welcome message together in a read-only control. Closing it restored the draft.
+
+These checks passed in disposable stores at 1380 × 894, 850 × 630, 420 × 820 and 345 × 490. The fixture renders the multiline control into the offscreen frame. The separate `--people-network` run verified the exact personal description on the second account after connecting. The group welcome message was cleared before that account joined.
 
 ## Group permissions
 

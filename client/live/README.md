@@ -39,7 +39,7 @@ Some links accept a first message. Leave it empty to connect without one. If the
 
 - **New chat → Create group** uses your usual identity by default. Turn on **Incognito** before creating a group for a separate, random group profile. Invite others by group link. Check the name people see under **Chat details**.
 - Open **Members** in the group header or press **Ctrl U**. Search by name or select someone. The list opens beside the conversation on wide windows and over it on smaller ones. **Esc** closes the current panel.
-- As owner, open **Members → yourself → Group profile** to change the group picture, name, full name, short description, welcome message or suggested layout. Save one field at a time. Clear an optional text field to remove it. Long and multiline values are read-only. The layout suggestion applies to clients that support it. Vena keeps the same conversation layout.
+- As owner, open **Members → yourself → Group profile** to change the group picture, name, full name, short description, [welcome message](#descriptions) or suggested layout. Save one field at a time. Clear an optional text field to remove it. The layout suggestion applies to clients that support it. Vena keeps the same conversation layout.
 - **Members → yourself → Group permissions** lets an owner review link requests, share recent history and manage posting, timers, deletion, signing, reports, admin support, sessions and comments. Choose a setting and press **Save for group** to apply it. A role sets the minimum for that feature. Existing limits on posting still apply. Leave seconds blank to allow disappearing messages without a default timer or comments without a closing time.
 - With **Joining → Review requests** on, look at the top of **Members** for new requests. Check the starting role before approval. Choose **Observer** for read-only access.
 - Choose **Message** to request a private chat. Check which profile they’ll see and optionally add a first message. **Open chat** returns to an existing conversation. New requests need direct messages enabled for your group role.
@@ -79,9 +79,15 @@ An Admin or Owner can pair with rule access, member access or both. Existing cod
 Select your name below the chat list or press **Ctrl + comma**. On a narrow window, open the chat list first.
 
 - **Switch or add a profile** opens the profile list. **Ctrl Shift P** goes there directly. Choose a profile, then **Switch profile**. **Add profile** creates a new personal identity on this PC.
-- **My profile** edits your picture, display name, full name and short description. These details are shared with contacts and groups.
+- **My profile** edits your picture, display name, full name, short bio and **About me**. These details are shared with contacts and groups.
 - **SimpleX address** creates a reusable way for people to contact you. You can copy it, show or hide it on your profile, change how requests are handled and delete it. Hiding an address leaves existing copies usable. Deleting it keeps your existing contacts. A registered name requires prior registration for that address.
 - **Requests** controls automatic acceptance of member contacts and group invitations separately. A reusable address has its own acceptance setting. Choosing **Auto** skips manual approval.
+
+### Descriptions
+
+Use **About me** for a longer introduction or **Welcome message** for group information. **Enter** adds a line. **Ctrl+Enter** or **Save** applies the change. Clear the field and save to remove it. **Back** discards the edit. Each editor accepts up to 8,000 UTF-8 bytes. Use SimpleX to edit longer descriptions.
+
+To read a profile, open the chat and press **Ctrl I**. Choose **Read more** when the description spans multiple lines or does not fit. This opens a read-only view. Your draft stays in the composer.
 
 ### Pictures
 

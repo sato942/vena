@@ -45,6 +45,12 @@ pub fn input_box(t:Paint,x:i32,y:i32,w:i32,cue:str,mode:i32,value:str) needs { W
     Win.cue(std.bytes.of_str(cue),t.soft)
     Win.field(x+14,y+12,w-28,t.field,t.ink,mode)
 }
+pub fn paragraph_box(t:Paint,x:i32,y:i32,w:i32,cue:str,value:str) needs { Win } {
+    Win.rect(x,y,w,156,9,t.field)
+    if value.is_empty() {label(x+14,y+12,w-48,16,t.soft,cue)}
+    Win.cue(std.bytes.of_str(cue),t.soft)
+    Win.field(x+14,y+12,w-28,t.field,t.ink,131)
+}
 priv fn avatar_ink(name:str) -> i32 {
     let k=if name.is_empty() {0} else {(name.byte(0).to_i32()+name.byte(name.len()-1).to_i32())%5}
     match k {0=>0x834134,1=>0x68472f,2=>0x4b5839,3=>0x6b4056,_=>0x5c4c47}
@@ -547,7 +553,7 @@ pub fn frame(mut d:Desk) needs { Win } {
         d.rooms[i].offset=bounded
     }
     let active= !d.drawer && d.box==0 && !(d.panel && floating(w))
-    if d.box!=61 && !has_field(d.box) && (!active || i==d.rooms.len() || d.rooms[i].access!=0 || d.loaded!=d.key) {Win.field(0,0,0,0,0,0)}
+    if d.box!=61 && d.box!=99 && !has_field(d.box) && (!active || i==d.rooms.len() || d.rooms[i].access!=0 || d.loaded!=d.key) {Win.field(0,0,0,0,0,0)}
     if left(w)>0 {side(t,d,h)}
     if i<d.rooms.len() {conversation(t,d,d.rooms[i],w,h,active)} else {home(t,d,w,h)}
     if d.panel && i<d.rooms.len() {member_panel(t,d,w,h)}

@@ -271,11 +271,16 @@ pub fn people_input(mut d:Desk,id:i32) needs { Win,Chat } {
     } else if d.box==31 && id>=1180 && id<=1184 && d.groupFields.len()==5 {
         let n=id-1180
         let entry=d.groupFields[n.to_u64()]
-        if entry.locked {d.info="Edit long or multiline text in SimpleX.";return}
+        if entry.locked {d.info="Edit this text in SimpleX.";return}
         d.groupField=n
         d.target=entry.value.clone()
         if n==4 {popup(mut d,32)}
-        else {popup(mut d,36);put(d.target)}
+        else {
+            popup(mut d,36)
+            if n==3 && Win.paragraph(1)!=1 {popup(mut d,31);d.info="Editor unavailable.";return}
+            d.field=d.target.clone()
+            put(d.target)
+        }
     } else if (d.box==36 || d.box==32) && id==69 {
         popup(mut d,31)
     } else if (d.box==36 && (id==58 || id==3)) || (d.box==32 && id>=1185 && id<=1187) {
@@ -286,7 +291,8 @@ pub fn people_input(mut d:Desk,id:i32) needs { Win,Chat } {
         }
         let key=d.key.clone()
         let old=d.target.clone()
-        let value=if d.box==32 {match id {1186=>"classic",1187=>"terminal",_=>""}} else {d.field.trim()}
+        let value=if d.box==32 {match id {1186=>"classic",1187=>"terminal",_=>""}} else if n==3 {d.field.clone()} else {d.field.trim()}
+        if n==3 && value.len()>8000 {d.info="Shorten the welcome message to 8,000 bytes.";return}
         if n==0 && value.is_empty() {d.info="Enter a group name.";return}
         if old==value {popup(mut d,31);return}
         submit(mut d,24,key,value,"$n:$old")
@@ -396,7 +402,7 @@ pub fn people_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let joining=d.admission!=0
     let limit=if joining {d.roleLimit} else {d.power}
     let removing=k==28 && d.intent=="remove" && n<d.people.len() && d.people[n].access==2
-    let bh:i32=if search {421} else if k==31 {422} else if k==32 {374} else if k==33 || k==35 {254} else if k==27 {117+(limit-1)*48} else if k==26 && n<d.people.len() {
+    let bh:i32=if k==36 && d.groupField==3 {370} else if search {421} else if k==31 {422} else if k==32 {374} else if k==33 || k==35 {254} else if k==27 {117+(limit-1)*48} else if k==26 && n<d.people.len() {
         let p=d.people[n]
         let extra:i32=(if p.message!=0 {50} else {0})+(if p.via {50} else {0})
         let size:i32=match p.access {2=>318,3=>270,5=>270,6=>if p.role=="owner" {320} else {222},_=>222}
@@ -482,12 +488,16 @@ pub fn people_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         return
     }
     if k==36 {
-        input_box(t,a,y+87,len,group_label(d.groupField),36,d.field)
-        let help=if d.groupField==0 {"Everyone in this group will see the new name."}
+        let longText=d.groupField==3
+        if longText {paragraph_box(t,a,y+87,len,"Welcome new members",d.field)}
+        else {input_box(t,a,y+87,len,group_label(d.groupField),36,d.field)}
+        let help=if longText {"Visible to everyone. Ctrl+Enter saves."}
+            else if d.groupField==0 {"Everyone in this group will see the new name."}
             else {"Visible in the group. Leave blank to remove."}
-        label(a,y+148,len,214,if d.info.is_empty() {t.soft} else {t.accent},if d.info.is_empty() {help} else {d.info})
-        action(t,a,y+198,78,69,"Back",false)
-        action(t,a+86,y+198,len-86,58,if d.waiting!=0 {"Saving…"} else {"Save for everyone"},true)
+        label(a,y+(if longText {255} else {148}),len,214,if d.info.is_empty() {t.soft} else {t.accent},if d.info.is_empty() {help} else {d.info})
+        action(t,a,y+bh-62,78,69,"Back",false)
+        let caption=if d.waiting!=0 {"Saving…"} else if longText && d.field.is_empty() && !d.target.is_empty() {"Clear for everyone"} else {"Save for everyone"}
+        action(t,a+86,y+bh-62,len-86,58,caption,true)
         return
     }
     if search {

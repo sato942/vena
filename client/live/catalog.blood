@@ -24,6 +24,7 @@ pub struct ChatProfile {
     name:str=""
     full:str=""
     bio:str=""
+    preview:str=""
     ticket:str=""
     identity:str=""
     role:str=""
@@ -39,6 +40,15 @@ pub struct ChatProfile {
     editing:u64=0
     choice:str=""
     notify:bool=false
+}
+priv fn intro_line(value:str) -> str {
+    for i in 0..value.len() {
+        if value.byte(i)==10 || value.byte(i)==13 {
+            if i==0 {return "Description"}
+            return std.text.from_utf8_slice(std.bytes.of_str(value)[0..i]) catch {std.Malformed=>"Description"}
+        }
+    }
+    value.clone()
 }
 // Recent chats already have ordered indexes for the two sidebars. Appending
 // to a query can only narrow its matches. A new snapshot always starts over.
@@ -118,6 +128,7 @@ pub fn catalog_update(mut d:Desk,kind:i32) needs { Win,Chat } {
         state:read(mut d.buffer,7),display:read(mut d.buffer,8),date:read(mut d.buffer,9),
         writable:Chat.number(1)==1,incognito:Chat.number(2)==1,receive:Chat.number(3),send:Chat.number(4),
         removal:Chat.number(5),notes:Chat.number(6)==1}
+    d.about.preview=intro_line(d.about.bio)
     for i in 0..Chat.rows().to_u64() {
         Chat.row(i.to_i32())
         let item=read(mut d.buffer,0)
@@ -353,6 +364,12 @@ pub fn catalog_input(mut d:Desk,id:i32) needs { Win,Chat } {
         let ticket=d.about.ticket.clone()
         submit(mut d,111,key,note,ticket)
     } else if k==90 {
+        if id==1311 && !d.about.bio.is_empty() {
+            popup(mut d,99)
+            if Win.paragraph(2)!=1 {popup(mut d,90);return}
+            put(d.about.bio)
+            return
+        }
         if id==1163 && d.about.notes {
             popup(mut d,98)
             d.field=d.about.note.clone()
@@ -464,9 +481,17 @@ priv fn chat_card(t:Paint,d:Desk,x:i32,y:i32,w:i32) needs { Win } {
     let p=d.about
     let group=member(d.key)
     let note=if !p.full.is_empty() && p.full!=p.name {p.full.clone()} else if group {if p.state=="creator" {"You created this group"} else if p.removal==2 {"History only"} else {"Group"}} else if p.incognito {"Incognito"} else if p.removal==2 {"History only"} else {"Direct message"}
-    card_tile(t,x,y+64,w,p.name,note,if group {2} else {1},false)
+    let room=selected(d)
+    let photo=if room<d.rooms.len() {d.rooms[room].avatar} else {0}
+    profile_tile(t,x,y+64,w,p.name,note,if group {2} else {1},false,photo)
     let pos=y+137
-    if !p.bio.is_empty() {label(x,pos,w,14,t.body,p.bio);pos+=27}
+    if !p.bio.is_empty() {
+        let expand=p.bio!=p.preview || measure(14,p.preview)>w
+        let width=if expand {w-91} else {w}
+        label(x,pos,width,14,t.body,p.preview)
+        if expand {search_link(t,x+w-81,pos,81,1311,"Read more")}
+        pos+=27
+    }
     if !p.identity.is_empty() {
         let who=p.identity
         label(x,pos,w,14,t.soft,if p.incognito {"Incognito as  ·  $who"} else {"They see you as  ·  $who"})
@@ -500,7 +525,7 @@ pub fn catalog_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let k=d.box
     let p=d.about
     let bw=smaller(438,w-28)
-    let bh:i32=match k {90=>if p.ticket.is_empty() {158} else {426},91=>436,94=>274,95=>320,96=>351,97=>315,98=>299,_=>414}
+    let bh:i32=match k {90=>if p.ticket.is_empty() {158} else {426},91=>436,94=>274,95=>320,96=>351,97=>315,98=>299,99=>282,_=>414}
     let bx=(w-bw)/2
     let y=(h-bh)/2
     let x=bx+22
@@ -517,6 +542,7 @@ pub fn catalog_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     }
     let title=match k {
         90=>if member(d.key) {"Group details"} else {"Contact details"},
+        99=>if member(d.key) {"Group description"} else {"About"},
         91=>"Chat permissions",94=>"Manage chat",95=>"Are you sure?",96=>"End group?",97=>"Connection",98=>"Private note",
         _=>if p.editing<p.features.len() {feature_label(p.features[p.editing].key)} else {"Permissions"}}
     let notes=k==90 && p.notes && d.waiting==0
@@ -529,6 +555,10 @@ pub fn catalog_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         return
     }
     if k==90 {chat_card(t,d,x,y,len)}
+    else if k==99 {
+        label(x,y+67,len,116,t.ink,p.name)
+        paragraph_box(t,x,y+104,len,"",p.bio)
+    }
     else if k==98 {
         label(x,y+67,len,116,t.ink,p.name)
         label(x,y+98,len,214,t.soft,"Saved in your local profile. No message is sent.")

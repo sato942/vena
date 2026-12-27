@@ -78,6 +78,22 @@ static int warmPicture(){
 }
 // Measure a decoded snapshot entering the actual Blood list handler. No controller or network.
 FN int vena_sample(int count,int turn){
+ if(count==0&&turn==41&&edit==paragraph){
+    return SetWindowTextW(edit,(std::wstring(7996,L'x')+L"\r\n\r\n\u0645").c_str());
+ }
+ if(count==0&&turn==40&&edit==paragraph)return (GetWindowLongPtrW(edit,GWL_STYLE)&ES_READONLY)?1:0;
+ if(count==0&&turn==38&&edit==paragraph){
+    return SetWindowTextW(edit,std::wstring(9000,L'\u0645').c_str());
+ }
+ if(count==0&&turn==39&&edit==paragraph){
+    BYTE keys[256]={};
+    if(!GetKeyboardState(keys))return 0;
+    auto prior=keys[VK_CONTROL];keys[VK_CONTROL]=0x80;
+    if(!SetKeyboardState(keys))return 0;
+    int command=vena_keypress(VK_RETURN);
+    keys[VK_CONTROL]=prior;SetKeyboardState(keys);
+    return command;
+ }
  if(count==0&&turn==34)return sampleDelivery();
  static HANDLE networkFile=INVALID_HANDLE_VALUE;
  if(count==0&&turn==15)return arg(L"--outgoing")?1:arg(L"--incoming")?2:0;
@@ -273,7 +289,7 @@ static int checkMemberContact(int step){
        size_t i,n;J c;
        yyjson_arr_foreach(get(r,"contacts"),i,n,c){
           auto p=get(c,"profile");
-          if(field(p,"displayName")=="Elm")return field(p,"image");
+          if(field(p,"displayName")=="Elm"&&field(p,"description")=="First line\n\nمرحبا")return field(p,"image");
        }
        return string{};
     });

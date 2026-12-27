@@ -150,6 +150,7 @@ pub struct Desk {
     // 80 inspecting file, 81 upload, 82 transfer and export, 83 stop sharing
     // 84 composer menu, 85 public groups, 86 confirm share
     // 87 checking or connecting, 88 link review
+    // 90–98 chat details and preferences, 99 read-only description
     // 110 group permissions, 111 category, 112 choice, 113 duration
     // 120 channel, 121 relay picker, 122 review, 123 details, 124 relay status
     // 125 domain, 126 edit domain, 127 review name, 128 verify name
@@ -194,6 +195,7 @@ pub fn submit(mut d:Desk,op:i32,key:str,text:str,item:str) needs { Chat } {
     }
 }
 pub fn dismiss(mut d:Desk) needs { Win } {
+    let _=Win.paragraph(0)
     d.findReady=false
     if d.box==61 {Win.field(0,0,0,0,0,0)}
     d.box=0
@@ -260,7 +262,7 @@ pub fn remember(mut d:Desk) needs { Win } {
         let changed=value!=d.field
         let refine=changed && d.box==14 && d.bookTab==0 && !d.field.is_empty() && value.starts_with(d.field)
         if changed && d.box!=49 {d.choice=0}
-        if changed && (d.box==48 || d.box==49 || d.box==69 || d.box==98 || d.box==113) {d.info=""}
+        if changed && (d.box==36 || d.box==45 || d.box==48 || d.box==49 || d.box==69 || d.box==98 || d.box==113) {d.info=""}
         d.field=move value
         if changed && d.box==16 {
             d.info=""

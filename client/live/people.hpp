@@ -32,6 +32,9 @@ static Person person(J m){
          state=="ready"||state=="sndReady",pictures::of(get(m,"memberProfile"),true)};
 }
 static const char *const groupFields[]={"displayName","fullName","shortDescr","description","chatLayout"};
+static bool fitsGroupField(int index,const string& value){
+ return index==3?fitsDescription(value):value.size()<=4095&&value.find_first_of("\r\n\0",0,3)==string::npos;
+}
 struct Directory {
  string ref,name,image,photoTicket;
  string details[5];
@@ -121,7 +124,7 @@ static bool listPeople(const string& ref){
     for(int i=0;i<5;i++){
        auto& value=fresh.details[i];
        // The native field is single-line. Never offer a truncated edit.
-       if(value.size()>4095||value.find_first_of("\r\n\0",0,3)!=string::npos)e.head.num[i+1]=1;
+       if(!fitsGroupField(i,value))e.head.num[i+1]=1;
        else e.head.text[i+2]=value;
     }
  }
@@ -299,11 +302,10 @@ static bool editGroupProfile(const Job& job){
  int index=job.item[0]-'0';
  const char* key=groupFields[index];
  auto original=job.item.substr(2);
- if(original.size()>4095||original.find_first_of("\r\n\0",0,3)!=string::npos||
-    original!=roster.details[index])return fail("Group profile changed. Reopen it.");
- static constexpr size_t bytes[]={120,1024,640,4095,8};
- if((index==0&&job.body.empty())||job.body.size()>bytes[index]||
-    job.body.find_first_of("\r\n\0",0,3)!=string::npos)return fail("Choose shorter single-line text.");
+ if(!fitsGroupField(index,original)||original!=roster.details[index])return fail("Group profile changed. Reopen it.");
+ static constexpr size_t bytes[]={120,1024,640,8000,8};
+ if((index==0&&job.body.empty())||job.body.size()>bytes[index]||!fitsGroupField(index,job.body))
+    return fail(index==3?"Shorten the welcome message.":"Choose shorter single-line text.");
  if(index==4&&!job.body.empty()&&job.body!="classic"&&job.body!="terminal")return fail("Choose a layout.");
  if(job.body==original)return fail("No changes to save.");
  Answer a("/_members "+ref);

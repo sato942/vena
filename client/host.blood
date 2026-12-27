@@ -24,6 +24,7 @@ pub extern service Win {
     fn stream(enabled:i32) = "vena_stream"
     fn title(light:i32) = "vena_title"
     fn get(mut s:[u8]) -> i32 = "vena_get"
+    fn paragraph(enable:i32) -> i32 = "vena_paragraph"
     fn put(s:[u8]) = "vena_put"
     fn cue(s:[u8], color:i32) = "vena_cue"
     fn focus() = "vena_focus"
@@ -41,7 +42,13 @@ pub fn input() -> str needs { Win } {
     buffered_input(mut buf)
 }
 pub fn buffered_input(mut buf:Vec<u8>) -> str needs { Win } {
-    let size = Win.get(mut buf).to_u64()
-    std.text.from_utf8_slice(buf[0..size]) catch { std.Malformed => "�" }
+    let size = Win.get(mut buf)
+    if size<0 {
+        let large:Vec<u8> = Vec.filled(49152,0)
+        let amount=Win.get(mut large)
+        if amount<=0 {return ""}
+        return std.text.from_utf8_slice(large[0..amount.to_u64()]) catch { std.Malformed => "�" }
+    }
+    std.text.from_utf8_slice(buf[0..size.to_u64()]) catch { std.Malformed => "�" }
 }
 pub fn put(s:str) needs { Win } { Win.put(std.bytes.of_str(s)) }

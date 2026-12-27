@@ -8,7 +8,7 @@ static string encoded(J obj){
  string value(raw);free(raw);return value;
 }
 struct Account {
- string ticket,name,full,bio,profile,address,addressId,settings,domain,image;
+ string ticket,name,full,bio,description,profile,address,addressId,settings,domain,image;
  bool show=false,members=false,groups=false,badge=false;
  int policy=-1;
  bool read(bool withAddress){
@@ -26,6 +26,7 @@ struct Account {
     if(!me)return false;
     auto p=get(me,"profile");
     profile=encoded(p);name=field(p,"displayName");full=field(p,"fullName");bio=field(p,"shortDescr");
+    description=field(p,"description");
     image=field(p,"image");badge=get(p,"localBadge")!=nullptr;
     members=flag(me,"autoAcceptMemberContacts");groups=flag(me,"autoAcceptGroupInvitations");
     show=!field(p,"contactLink").empty();domain=field(get(p,"contactDomain"),"domain");
@@ -54,6 +55,8 @@ struct Account {
     row.text[0]=name;row.text[1]=full;row.text[2]=bio;row.text[3]=address;
     row.text[4]=ticket;row.text[5]=domain;
     row.num[5]=!image.empty();row.num[6]=badge;row.num[8]=pictures::remember(image);
+    row.num[7]=!fitsDescription(description);
+    if(!row.num[7])row.text[6]=description;
     publish(std::move(e));
  }
 };
@@ -67,7 +70,8 @@ static string editProfile(const Account& before,const char* key,const string& va
  for(auto field:{"profileId","localAlias","contactDomainVerified","localBadge"})
     yyjson_mut_obj_remove_key(p,field);
  yyjson_mut_obj_remove_key(p,key);
- bool ok=(value.empty()&&(!strcmp(key,"shortDescr")||!strcmp(key,"image")))||yyjson_mut_obj_add_str(d,p,key,value.c_str());
+ bool drop=value.empty()&&(!strcmp(key,"shortDescr")||!strcmp(key,"image")||!strcmp(key,"description"));
+ bool ok=drop||yyjson_mut_obj_add_str(d,p,key,value.c_str());
  char* raw=ok?yyjson_mut_write(d,0,nullptr):nullptr;
  string out=raw?raw:"";free(raw);yyjson_mut_doc_free(d);yyjson_doc_free(src);
  return out;
@@ -100,10 +104,12 @@ static bool accountAction(const Job& job){
  }else if((op==46||op==47)&&on!=(op==46?before.members:before.groups)){
     cmd=string("/_set accept ")+(op==46?"member contacts ":"group invitations ")+user+" "+(on?"on":"off");
     tag="cmdOk";
- }else if(op>=48&&op<=50){
+ }else if((op>=48&&op<=50)||op==126){
     if(before.badge)return fail("Edit badged profiles in SimpleX.");
-    if(value.size()>(op==50?360:120)||(op==48&&value.empty()))return fail("Choose a shorter value.");
-    auto p=editProfile(before,op==48?"displayName":op==49?"fullName":"shortDescr",value);
+    if(op==126){
+       if(!fitsDescription(before.description)||!fitsDescription(value))return fail("Check the description length.");
+    }else if(value.size()>(op==50?360:120)||(op==48&&value.empty()))return fail("Choose a shorter value.");
+    auto p=editProfile(before,op==48?"displayName":op==49?"fullName":op==50?"shortDescr":"description",value);
     if(p.empty())return fail("Could not edit the profile.");
     cmd="/_profile "+user+" "+p;tag="userProfileUpdated";
  }else if(op==51&&before.show&&!before.address.empty()){
@@ -119,7 +125,7 @@ static bool accountAction(const Job& job){
     (op==44&&after.show!=on)||(op==45&&after.policy!=(on?1:0))||
     (op==46&&after.members!=on)||(op==47&&after.groups!=on)||
     (op==48&&after.name!=value)||(op==49&&after.full!=value)||
-    (op==50&&after.bio!=value)||(op==51&&after.domain!=value))
+    (op==50&&after.bio!=value)||(op==51&&after.domain!=value)||(op==126&&after.description!=value))
      return fail("Check the saved value. Reopen settings.");
  account=std::move(after);account.send(op);
  return op>=48||op==44||op==43;

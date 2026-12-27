@@ -85,8 +85,11 @@ pub fn share_input(mut d:Desk,id:i32) needs { Win,Chat } {
     }
 }
 pub fn card_tile(t:Paint,x:i32,y:i32,w:i32,name:str,note:str,kind:i32,hover:bool) needs { Win } {
+    profile_tile(t,x,y,w,name,note,kind,hover,0)
+}
+pub fn profile_tile(t:Paint,x:i32,y:i32,w:i32,name:str,note:str,kind:i32,hover:bool,photo:i32) needs { Win } {
     Win.rect(x,y,w,62,10,if hover {t.select} else {t.field})
-    face(t,x+12,y+12,38,name,kind==2)
+    profile_face(t,x+12,y+12,38,name,kind==2,photo)
     label(x+62,y+9,w-78,115,t.ink,name)
     label(x+62,y+33,w-78,14,t.soft,note)
 }

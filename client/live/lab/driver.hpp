@@ -18,6 +18,11 @@ FN int vena_fixture(int mode){
  if(mode==7)return arg(L"--guard-actions-network")?1:0;
  if(mode==8)return fgetc(stdin)=='1'?1:0;
  if(mode>10){
+   if(edit==paragraph&&focusMode==131){
+     RECT r{};GetWindowRect(edit,&r);MapWindowPoints(nullptr,win,(POINT*)&r,2);
+     int saved=SaveDC(mem);SetViewportOrgEx(mem,r.left,r.top,nullptr);
+     SendMessage(edit,WM_PRINTCLIENT,(WPARAM)mem,PRF_CLIENT|PRF_ERASEBKGND);RestoreDC(mem,saved);
+   }
    wchar_t out[32];swprintf_s(out,L"test-%d.png",mode);
    screenshot(out);return 1;
  }

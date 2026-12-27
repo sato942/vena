@@ -1457,8 +1457,48 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     dispatch(mut d,73)
     wait_update(mut d)
     if d.settings.bio!="A new profile" || d.settings.full!="Rowan Test" {return 48}
+    if Win.click(1310,0)!=1310 {return 190}
+    dispatch(mut d,1310)
+    frame(mut d)
+    if d.box!=45 || d.settings.op!=126 {return 191}
+    let enter=Win.keypress(13)
+    dispatch(mut d,enter)
+    if d.field!="\n" || d.waiting!=0 {return 192}
+    if Lab.sample(0,38)!=1 {return 193}
+    dispatch(mut d,73)
+    if d.field.len()!=18000 || d.waiting!=0 || d.info.is_empty() {return 194}
+    put("First line\n\nمرحبا")
+    dispatch(mut d,1)
+    frame(mut d)
+    let _=Lab.step(277)
+    let save=Lab.sample(0,39)
+    if save!=3 {return 195}
+    dispatch(mut d,save)
+    wait_update(mut d)
+    if d.box!=41 || d.settings.about!="First line\n\nمرحبا" {return 196}
+    dispatch(mut d,1310)
+    if input()!=d.settings.about {return 197}
+    put("Discard\nthis")
+    dispatch(mut d,69)
+    if d.box!=41 || !input().is_empty() {return 198}
     let picture=test_picture(mut d,false,Lab.peer(0)==1)
     if picture!=0 {return picture}
+    if d.settings.about!="First line\n\nمرحبا" {return 199}
+    if Lab.peer(0)!=1 {
+        dispatch(mut d,1310)
+        if Lab.sample(0,41)!=1 {return 198}
+        let limitText=input()
+        if limitText.len()!=8000 {return 199}
+        dispatch(mut d,73)
+        wait_update(mut d)
+        if d.box!=41 || d.settings.about!=limitText {return 199}
+        dispatch(mut d,1310)
+        if input()!=limitText {return 199}
+        put("")
+        dispatch(mut d,73)
+        wait_update(mut d)
+        if d.box!=41 || !d.settings.about.is_empty() {return 200}
+    }
     if d.settings.bio!="A new profile" || d.settings.full!="Rowan Test" {return 212}
     dispatch(mut d,69)
     wait_update(mut d)
@@ -1707,7 +1747,8 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
             dispatch(mut d,if j==4 {1187} else {1185})
         } else {
             if d.box!=36 {return 233}
-            let value=match j {1=>"Workshop Collective",2=>"Open studio",3=>"Welcome · مرحبا",_=>""}
+            if j==5 && input()!="Welcome\n\nمرحبا" {return 238}
+            let value=match j {1=>"Workshop Collective",2=>"Open studio",3=>"Welcome\n\nمرحبا",_=>""}
             put(value)
             dispatch(mut d,1)
             frame(mut d)
@@ -1718,7 +1759,29 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.box!=0 || d.info!="Group profile updated." {return 234}
         if d.groupFields[1].value!="Workshop Collective" {return 235}
         if j>=2 && d.groupFields[2].value!="Open studio" {return 236}
-        if j==4 && (d.groupFields[3].value!="Welcome · مرحبا" || d.groupFields[4].value!="terminal") {return 237}
+        if j==4 && (d.groupFields[3].value!="Welcome\n\nمرحبا" || d.groupFields[4].value!="terminal") {return 237}
+        if j==4 {
+            dispatch(mut d,7)
+            dispatch(mut d,948)
+            wait_update(mut d)
+            if d.box!=90 || d.about.preview!="Open studio" || Win.click(1311,0)!=1311 {return 242}
+            let _=Lab.step(278)
+            dispatch(mut d,1311)
+            frame(mut d)
+            if d.box!=99 || Lab.sample(0,40)!=1 || input()!="Open studio\n\nWelcome\n\nمرحبا" {return 243}
+            let _=Lab.step(279)
+            dispatch(mut d,69)
+            if d.box!=90 {return 244}
+            dispatch(mut d,2)
+            if input()!="Save this draft" {return 245}
+            dispatch(mut d,7)
+            for turn in 0..350 {
+                let _=Lab.step(0)
+                drain(mut d)
+                if d.rosterReady {break}
+            }
+            if !d.rosterReady {return 246}
+        }
     }
     if !d.groupFields[3].value.is_empty() || !d.groupFields[4].value.is_empty() {return 238}
     dispatch(mut d,2000000)

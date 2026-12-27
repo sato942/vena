@@ -29,7 +29,7 @@ static unsigned char iconData[]={
 #embed "app.png"
 };
 #define FN extern "C"
-static HWND win,edit;
+static HWND win,edit,lineEdit,paragraph;
 static WNDPROC editBase;
 static HFONT font;
 static HBRUSH editBrush;
@@ -183,20 +183,49 @@ FN void vena_field(int x,int y,int width,int bg,int fg,int mode){
    editPaper=rgb(bg);editInk=rgb(fg);editBrush=CreateSolidBrush(editPaper);
    InvalidateRect(edit,nullptr,TRUE);
  }
- if(!headless || bench){
+ if(!headless || bench || edit==paragraph){
+   int height=px(edit==paragraph?132:24);
    RECT area{};GetWindowRect(edit,&area);MapWindowPoints(nullptr,win,(POINT*)&area,2);
-   if(area.left!=px(x)||area.top!=px(y)||area.right-area.left!=px(width)||area.bottom-area.top!=px(24))
-      SetWindowPos(edit,HWND_TOP,px(x),px(y),px(width),px(24),SWP_NOACTIVATE);
+   if(area.left!=px(x)||area.top!=px(y)||area.right-area.left!=px(width)||area.bottom-area.top!=height)
+      SetWindowPos(edit,HWND_TOP,px(x),px(y),px(width),height,SWP_NOACTIVATE);
    ShowWindow(edit,SW_SHOWNA);
    if(mode!=focusMode&&!headless)SetFocus(edit);
  }
  focusMode=mode;
 }
+// A description may have 8,000 UTF-8 bytes. Allow twice as many native
+// characters for CRLF and some overflow so a long paste cannot silently fit.
+static int paragraphText(char* out,size_t cap){
+ wchar_t raw[16003];int n=GetWindowTextW(edit,raw,16003),len=0;
+ for(int i=0;i<n;++i){
+   if(raw[i]=='\r'){
+     if(i+1<n&&raw[i+1]=='\n')++i;
+     raw[len++]='\n';
+   }else raw[len++]=raw[i];
+ }
+ if(!len)return 0;
+ int bytes=WideCharToMultiByte(CP_UTF8,0,raw,len,out,(int)cap,nullptr,nullptr);
+ return bytes?bytes:-1;
+}
 FN int vena_get(char* out,size_t cap){
+ if(edit==paragraph)return paragraphText(out,cap);
  wchar_t str[4098];int n=GetWindowTextW(edit,str,4098);
  return WideCharToMultiByte(CP_UTF8,0,str,n,out,(int)cap,nullptr,nullptr);
 }
+// Keep the larger scratch space off the ordinary single-line path. A
+// read-only card can include both short and long descriptions.
+static __declspec(noinline) void putParagraph(const char*s,size_t len){
+ wchar_t value[16001],native[32001];int n=wide(s,len,value,16001),out=0;
+ for(int i=0;i<n;++i){
+   if(value[i]=='\r'||value[i]=='\n'){
+     if(value[i]=='\r'&&i+1<n&&value[i+1]=='\n')++i;
+     native[out++]='\r';native[out++]='\n';
+   }else native[out++]=value[i];
+ }
+ native[out]=0;SetWindowTextW(edit,native);SendMessage(edit,EM_SETSEL,0,0);
+}
 FN void vena_put(const char*s,size_t len){
+ if(edit==paragraph){putParagraph(s,len);return;}
  wchar_t str[4098];wide(s,len,str,4098);SetWindowTextW(edit,str);
  SendMessage(edit,EM_SETSEL,-1,-1);
 }
@@ -287,6 +316,14 @@ FN void vena_cue(const char* s,size_t n,int color){
  }
 }
 static LRESULT CALLBACK textProc(HWND h,UINT msg,WPARAM a,LPARAM b){
+ if(h==paragraph){
+   bool ctrl=GetKeyState(VK_CONTROL)<0;
+   if(msg==WM_KEYDOWN&&a=='A'&&ctrl){SendMessage(h,EM_SETSEL,0,-1);return 0;}
+   if(msg==WM_KEYDOWN&&a==VK_RETURN&&ctrl){queued=3;return 0;}
+   if(msg==WM_CHAR&&(a==10||(a==13&&ctrl)))return 0;
+   if(msg==WM_MOUSEWHEEL||(msg==WM_KEYDOWN&&(a==VK_RETURN||a==VK_UP||a==VK_DOWN||a==VK_PRIOR||a==VK_NEXT||a==VK_HOME||a==VK_END))||(msg==WM_CHAR&&a==13))
+     return CallWindowProc(editBase,h,msg,a,b);
+ }
  if(msg==WM_PAINT && !GetWindowTextLengthW(h)){
     LRESULT result=CallWindowProc(editBase,h,msg,a,b);
     HDC dc=GetDC(h);RECT r;GetClientRect(h,&r);
@@ -299,13 +336,30 @@ static LRESULT CALLBACK textProc(HWND h,UINT msg,WPARAM a,LPARAM b){
  if(msg==WM_MOUSEWHEEL)return SendMessage(win,msg,a,b);
  return CallWindowProc(editBase,h,msg,a,b);
 }
+FN int vena_paragraph(int enable){
+ if(enable&&!paragraph){
+   paragraph=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_TABSTOP|ES_LEFT|ES_MULTILINE|ES_WANTRETURN|ES_AUTOVSCROLL|WS_VSCROLL,0,0,1,1,win,nullptr,GetModuleHandle(nullptr),nullptr);
+   if(!paragraph)return 0;
+   SendMessageW(paragraph,EM_LIMITTEXT,16002,0);
+   SendMessageW(paragraph,WM_SETFONT,(WPARAM)font,0);
+   SetWindowLongPtrW(paragraph,GWLP_WNDPROC,(LONG_PTR)textProc);
+ }
+ auto next=enable?paragraph:lineEdit;
+ if(enable)SendMessageW(paragraph,EM_SETREADONLY,enable==2,0);
+ if(next!=edit){
+   ShowWindow(edit,SW_HIDE);SetWindowTextW(edit,L"");SendMessage(edit,EM_EMPTYUNDOBUFFER,0,0);
+   edit=next;focusMode=-1;
+ }
+ return 1;
+}
 static int mouseX,mouseY;
 FN int vena_x(){return mouseX;}
 FN int vena_y(){return mouseY;}
 static void setFont(){
  if(font)DeleteObject(font);
  font=CreateFontW(-px(16),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
- SendMessage(edit,WM_SETFONT,(WPARAM)font,1);
+ SendMessage(lineEdit,WM_SETFONT,(WPARAM)font,1);
+ if(paragraph)SendMessage(paragraph,WM_SETFONT,(WPARAM)font,1);
 }
 static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM a,LPARAM b){
  switch(msg){
@@ -340,6 +394,7 @@ static LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM a,LPARAM b){
      hadText=hasText;
    }
    return 0;
+ case WM_CTLCOLORSTATIC:
  case WM_CTLCOLOREDIT:SetBkColor((HDC)a,editPaper);SetTextColor((HDC)a,editInk);return (LRESULT)editBrush;
  case WM_SYSKEYDOWN:if(a==VK_F10&&key(a)==985){queued=985;return 0;}break;
  case WM_KEYDOWN:queued=key(a);return 0;
@@ -446,6 +501,7 @@ FN int vena_click(int id,int moveOnly){
 }
 FN int vena_keypress(int code){
  SendMessageW(edit,code==13?WM_KEYDOWN:WM_CHAR,code,1);
+ if(edit==paragraph&&code==13&&!queued)SendMessageW(edit,WM_CHAR,13,1);
  int command=queued;queued=0;return command?command:1;
 }
 FN int vena_open(){
@@ -489,6 +545,7 @@ FN int vena_open(){
  BOOL dark=!arg(L"--light");DwmSetWindowAttribute(win,20,&dark,sizeof dark);
  edit=CreateWindowW(L"EDIT",L"",WS_CHILD|ES_LEFT|ES_AUTOHSCROLL|WS_TABSTOP,0,0,1,1,win,nullptr,inst,nullptr);
  if(!edit)return 0;
+ lineEdit=edit;
  SendMessageW(edit,EM_LIMITTEXT,VENA_LIMIT,0);setFont();
  editBase=(WNDPROC)SetWindowLongPtrW(edit,GWLP_WNDPROC,(LONG_PTR)textProc);
  mem=CreateCompatibleDC(nullptr);

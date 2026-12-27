@@ -33,6 +33,9 @@ static string str(J v){
  return s?string(s,yyjson_get_len(v)):"";
 }
 static string field(J v,const char*key){return str(get(v,key));}
+static bool fitsDescription(const string& value){
+ return value.size()<=8000&&value.find('\0')==string::npos;
+}
 static string type(J v){return field(v,"type");}
 static string number(J v,const char*key){
  auto value=get(v,key);
@@ -692,7 +695,7 @@ static bool handle(const Job& job){
  if(op!=3&&op!=5&&op!=9&&op!=14)return reject("Use SimpleX Desktop for this action.");
 #else
  if(op>=16&&op<=19)return peopleAction(job);
- if(op>=40&&op<=51)return accountAction(job);
+ if((op>=40&&op<=51)||op==126)return accountAction(job);
  if(op==15||(op>=52&&op<=54))return inspectItem(job);
  if((op>=60&&op<=69)||op==79)return guardRequest(job);
  if((op>=70&&op<=78)||op==112||op==113)return hostingRequest(job);

@@ -7,6 +7,8 @@ pub struct Settings {
     name:str=""
     full:str=""
     bio:str=""
+    about:str=""
+    longLocked:bool=false
     address:str=""
     ticket:str=""
     domain:str=""
@@ -20,10 +22,10 @@ pub struct Settings {
 priv fn settings_page(op:i32) -> i32 {
     if op==40 {return 40}
     if op==46 || op==47 {return 43}
-    if op>=48 && op<=50 || op==124 {return 41}
+    if op>=48 && op<=50 || op==124 || op==126 {return 41}
     42
 }
-pub fn account_update(mut d:Desk) needs { Chat } {
+pub fn account_update(mut d:Desk) needs { Win,Chat } {
     let op=Chat.number(0)
     if op==d.waiting {d.waiting=0}
     d.submitted=""
@@ -31,8 +33,10 @@ pub fn account_update(mut d:Desk) needs { Chat } {
     d.avatar=Chat.number(8)
     if op==124 {d.picture=Picture {}}
     if d.box<40 {return}
+    if op==126 {let _=Win.paragraph(0)}
     d.settings=Settings {name:d.profile.clone(),full:read(mut d.buffer,1),bio:read(mut d.buffer,2),
         address:read(mut d.buffer,3),ticket:read(mut d.buffer,4),domain:read(mut d.buffer,5),
+        about:read(mut d.buffer,6),longLocked:Chat.number(7)==1,
         members:Chat.number(1)==1,groups:Chat.number(2)==1,show:Chat.number(3)==1,policy:Chat.number(4),
         hasImage:Chat.number(5)==1,badge:Chat.number(6)==1}
     d.field=""
@@ -60,6 +64,14 @@ priv fn setting_value(s:Settings,op:i32) -> str {
 pub fn settings_input(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.waiting!=0 || d.settings.ticket.is_empty() {return}
     if d.box==41 && id==1300 {open_picture(mut d,false);return}
+    if d.box==41 && id==1310 && !d.settings.longLocked && !d.settings.badge {
+        d.settings.op=126
+        popup(mut d,45)
+        if Win.paragraph(1)!=1 {popup(mut d,41);d.info="Editor unavailable.";return}
+        d.field=d.settings.about.clone()
+        put(d.field)
+        return
+    }
     if d.box==40 {
         if id==1129 {open_identities(mut d)}
         if id==70 {popup(mut d,41)}
@@ -83,7 +95,9 @@ pub fn settings_input(mut d:Desk,id:i32) needs { Win,Chat } {
     if d.box==44 || d.box==45 {
         if id!=73 && !(id==3 && d.box==45) {return}
         let op=d.settings.op
-        let value=if d.box==45 {d.field.trim()} else {d.settings.value.clone()}
+        let value=if op==126 {d.field.clone()} else if d.box==45 {d.field.trim()} else {d.settings.value.clone()}
+        if op==126 && value.len()>8000 {d.info="Shorten your description to 8,000 bytes.";return}
+        if op==126 && value==d.settings.about {popup(mut d,41);return}
         if op==48 && value.is_empty() {d.info="Enter a display name.";return}
         if op==51 && value.is_empty() && !d.settings.domain.is_empty() && id==3 {return}
         let ticket=d.settings.ticket.clone()
@@ -117,7 +131,7 @@ priv fn settings_title(k:i32,s:Settings) -> str {
     match s.op {
         42=>"Create address?",43=>"Delete address?",44=>if s.show {"Hide address?"} else {"Show address?"},
         45=>"Address requests",46=>"Member contacts",47=>"Group invitations",48=>"Display name",49=>"Full name",
-        50=>"About me",_=>"Registered name"}
+        50=>"Short bio",126=>"About me",_=>"Registered name"}
 }
 priv fn settings_help(s:Settings) -> str {
     match s.op {
@@ -158,7 +172,7 @@ pub fn settings_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let s=d.settings
     let width=smaller(432,w-28)
     let len=width-44
-    let height:i32=match k {40=>446,41=>356,42=>if s.address.is_empty() {290} else {393},43=>301,44=>275,_=>323}
+    let height:i32=match k {40=>446,41=>406,42=>if s.address.is_empty() {290} else {393},43=>301,44=>275,_=>if s.op==126 {395} else {323}}
     let x=(w-width)/2
     let a=x+22
     let y=(h-height)/2
@@ -194,8 +208,10 @@ pub fn settings_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         else {picture_row(t,a,y+66,len,s.name,false,d.avatar)}
         setting_row(t,a,y+116,len,88,"Display name",s.name)
         setting_row(t,a,y+166,len,89,"Full name",if s.full.is_empty() {"Add"} else {s.full})
-        setting_row(t,a,y+216,len,90,"About me",if s.bio.is_empty() {"Add"} else {s.bio})
-        label(a,y+282,len,214,t.soft,"SimpleX shares these details with your contacts and groups.")
+        setting_row(t,a,y+216,len,90,"Short bio",if s.bio.is_empty() {"Add"} else {s.bio})
+        if s.longLocked || s.badge {setting_row(t,a,y+266,len,0,"About me","Use SimpleX")}
+        else {setting_row(t,a,y+266,len,1310,"About me",if s.about.is_empty() {"Add"} else {"Edit"})}
+        label(a,y+332,len,214,t.soft,"SimpleX shares these details with your contacts and groups.")
     } else if k==42 {
         address_page(t,s,a,y+68,len)
     } else if k==43 {
@@ -205,12 +221,19 @@ pub fn settings_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
         label(a,y+246,len,214,t.soft,"Address requests have their own setting.")
     } else {
         label(a,y+68,len,114,t.accent,s.name)
-        if k==45 {input_box(t,a,y+103,len,"",45,d.field)}
-        label(a,y+(if k==45 {163} else {105}),len,215,t.body,settings_help(s))
-        if k==45 && !d.info.is_empty() {label(a,y+235,len,13,t.accent,d.info)}
+        if k==45 && s.op==126 {
+            paragraph_box(t,a,y+103,len,"Write about yourself",d.field)
+            label(a,y+271,len,214,if d.info.is_empty() {t.soft} else {t.accent},
+                if d.info.is_empty() {"Shared with contacts and groups. Ctrl+Enter saves."} else {d.info})
+        } else {
+            if k==45 {input_box(t,a,y+103,len,"",45,d.field)}
+            label(a,y+(if k==45 {163} else {105}),len,215,t.body,settings_help(s))
+            if k==45 && !d.info.is_empty() {label(a,y+235,len,13,t.accent,d.info)}
+        }
         let by=y+height-61
         action(t,a,by,76,69,"Cancel",false)
-        let caption=if d.waiting!=0 {"Saving…"} else if s.op==51 && d.field.is_empty() {"Remove name"} else {setting_confirm(s)}
+        let caption=if d.waiting!=0 {"Saving…"} else if s.op==51 && d.field.is_empty() {"Remove name"}
+            else if s.op==126 && d.field.is_empty() && !s.about.is_empty() {"Clear description"} else {setting_confirm(s)}
         action(t,a+86,by,len-86,73,caption,true)
     }
 }

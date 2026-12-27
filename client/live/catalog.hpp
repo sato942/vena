@@ -89,7 +89,12 @@ struct ConversationData {
     }
     auto p=get(obj,group?"groupProfile":"profile");
     name=field(obj,"localDisplayName");title=field(p,"displayName");full=field(p,"fullName");
-    bio=field(p,"shortDescr");if(bio.empty())bio=field(p,"description");
+    bio=field(p,"shortDescr");
+    auto longText=field(p,"description");
+    if(!longText.empty()&&longText!=bio){
+       if(!bio.empty())bio+="\n\n";
+       bio+=longText;
+    }
     created=field(obj,"createdAt");
     if(name.empty()||!p)return false;
     if(group){
@@ -144,7 +149,8 @@ struct ConversationData {
  void display(int op){
     ticket=to_string(++serial);
     Event e{20};auto& h=e.head;
-    h.text[0]=ref;h.text[1]=name;h.text[2]=full;h.text[3]=bio;
+    h.text[0]=ref;h.text[1]=name;h.text[2]=full;
+    h.text[3]=bio.size()>16000||bio.find('\0')!=string::npos?"View this description in SimpleX.":bio;
     h.text[4]=ticket;h.text[5]=identity;h.text[6]=role;h.text[7]=status;h.text[8]=title;
     h.text[9]=created.substr(0,10);
     h.num[0]=op;h.num[1]=writable;h.num[2]=incognito;h.num[3]=receive;h.num[4]=send;h.num[5]=removal;
