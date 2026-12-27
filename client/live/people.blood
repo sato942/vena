@@ -202,6 +202,11 @@ pub fn people_input(mut d:Desk,id:i32) needs { Win,Chat } {
         return
     }
     if d.box==26 {
+        if id==1190 && d.power==6 {
+            let n=find_peer(d.people,d.ticket)
+            if n<d.people.len() && d.people[n].access==6 {open_permissions(mut d)}
+            return
+        }
         if id==1120 || id==1121 {
             let key=d.key.clone()
             let ticket=d.ticket.clone()
@@ -327,7 +332,10 @@ priv fn member_options(t:Paint,p:Peer,x:i32,y:i32,w:i32) needs { Win } {
     if p.via {action(t,x,offset+48,w,1121,"Invite to another group",false);offset+=50}
     if a==6 {
         let top=y+48
-        if p.role=="owner" {action(t,x,top,w,49,"Group profile",false);top+=50}
+        if p.role=="owner" {
+            action(t,x,top,w,49,"Group profile",false);top+=50
+            action(t,x,top,w,1190,"Group permissions",false);top+=50
+        }
         action(t,x,top,w,46,"Leave group",false)
     } else if a==4 || a==5 {
         action(t,x,y+48,w,45,"Review approval",true)
@@ -385,7 +393,7 @@ pub fn people_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
     let bh:i32=if search {421} else if k==31 {374} else if k==32 {374} else if k==33 || k==35 {254} else if k==27 {117+(limit-1)*48} else if k==26 && n<d.people.len() {
         let p=d.people[n]
         let extra:i32=(if p.message!=0 {50} else {0})+(if p.via {50} else {0})
-        let size:i32=match p.access {2=>318,3=>270,5=>270,6=>if p.role=="owner" {270} else {222},_=>222}
+        let size:i32=match p.access {2=>318,3=>270,5=>270,6=>if p.role=="owner" {320} else {222},_=>222}
         if p.access==0 && extra>0 {size+extra-50} else {size+extra}
     } else if joining {if k==29 {388} else {302}} else if removing {290} else if k==29 || k==37 {324} else {260}
     let x=(w-bw)/2

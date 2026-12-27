@@ -834,6 +834,127 @@ priv fn member_contacts(mut d:Desk,incoming:bool) -> u8 needs { Win,Chat,Lab } {
     if !wait_chat(mut d,connected) {return 56}
     0
 }
+priv fn test_permissions(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    dispatch(mut d,2000000)
+    frame(mut d)
+    let _=Lab.step(233)
+    if d.box!=26 || Win.click(1190,0)!=1190 {return 215}
+    dispatch(mut d,1190)
+    wait_update(mut d)
+    if d.box!=110 || d.permissions.rows.len()!=14 || d.permissions.name!="Workshop" {return 216}
+    let _=Lab.step(234)
+    for j in 0..14 {
+        let before=d.permissions.rows[j].value.clone()
+        let page=d.permissions.rows[j].page
+        let mode=d.permissions.rows[j].mode
+        dispatch(mut d,1191+page)
+        frame(mut d)
+        if j==7 {let _=Lab.step(235)}
+        if d.box!=111 || Win.click(1200+j.to_i32(),0)!=1200+j.to_i32() {return 217}
+        for pass in 0..2 {
+            dispatch(mut d,1200+j.to_i32())
+            let timed=mode==2 || mode==3
+            let target=if pass==1 {before.clone()} else if timed {"600"} else if mode==1 {"moderator"}
+                else if before=="on" {"off"} else {"on"}
+            dispatch(mut d,if target=="off" {1220} else if target=="moderator" {1224} else {1221})
+            if timed && pass==0 {
+                put("0")
+                dispatch(mut d,1219)
+                if d.info.is_empty() || d.waiting!=0 {return 218}
+                put("2147483648")
+                dispatch(mut d,1219)
+                if d.info.is_empty() || d.waiting!=0 {return 218}
+                put("600")
+            }
+            dispatch(mut d,3)
+            frame(mut d)
+            if pass==0 && j==2 {let _=Lab.step(236)}
+            if pass==0 && j==7 {let _=Lab.step(237)}
+            if d.box!=(if timed {113} else {112}) || d.waiting!=0 || Win.click(1219,0)!=1219 {return 219}
+            dispatch(mut d,1219)
+            wait_update(mut d)
+            if d.box!=111 || d.permissions.note!="Saved." || d.permissions.rows[j].value!=target {
+                let _=Lab.step(238)
+                return (180+j).to_u8()
+            }
+            if timed && pass==0 {
+                dispatch(mut d,1200+j.to_i32())
+                put("")
+                dispatch(mut d,1219)
+                wait_update(mut d)
+                if d.box!=111 || d.permissions.rows[j].value!="on" {return 223}
+            }
+        }
+        dispatch(mut d,69)
+    }
+    dispatch(mut d,1191)
+    dispatch(mut d,1200)
+    d.permissions.rows[0].ticket="expired"
+    dispatch(mut d,1221)
+    dispatch(mut d,1219)
+    wait_update(mut d)
+    if d.box!=110 || !d.permissions.rows.is_empty() {return 220}
+    dispatch(mut d,1218)
+    wait_update(mut d)
+    if d.permissions.rows.len()!=14 || d.permissions.rows[0].value!="off" {return 221}
+    dispatch(mut d,69)
+    if d.box!=0 || d.groupFields[1].value!="Workshop Collective" || d.groupFields[2].value!="Open studio" {return 222}
+    0
+}
+priv fn admission_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
+    if !profile_room(mut d) {return 11}
+    dispatch(mut d,7)
+    for j in 0..350 {
+        let _=Lab.step(0)
+        drain(mut d)
+        if d.rosterReady {break}
+    }
+    if d.power!=6 {return 12}
+    dispatch(mut d,2000000)
+    dispatch(mut d,1190)
+    wait_update(mut d)
+    dispatch(mut d,1191)
+    dispatch(mut d,1200)
+    dispatch(mut d,1221)
+    dispatch(mut d,1219)
+    wait_update(mut d)
+    if d.box!=111 || d.permissions.rows[0].value!="on" {return 13}
+    dispatch(mut d,2)
+    dispatch(mut d,7)
+    dispatch(mut d,17)
+    dispatch(mut d,3)
+    wait_update(mut d)
+    if d.box!=33 {return 14}
+    dispatch(mut d,53)
+    wait_update(mut d)
+    if d.box!=13 || d.link.is_empty() || Lab.peer(1)!=1 {return 15}
+    dispatch(mut d,2)
+    dispatch(mut d,7)
+    for attempt in 0..2 {
+        for j in 0..1800 {
+            let _=Lab.step(0)
+            drain(mut d)
+            if d.rosterReady && d.people.len()==2 && d.people[0].access==5 {break}
+            if j%100==99 {let _=command(mut d,16,d.key.clone(),"","")}
+        }
+        if d.people.len()!=2 {return 16}
+        if d.people[0].access!=5 || d.people[0].name!="Linden" {return 17}
+        dispatch(mut d,2000000)
+        dispatch(mut d,45)
+        dispatch(mut d,1170)
+        dispatch(mut d,51)
+        dispatch(mut d,3)
+        frame(mut d)
+        if d.box!=28 || d.startRole!=1 || d.waiting!=0 {return 18}
+        let _=Lab.step(239)
+        dispatch(mut d,58)
+        wait_update(mut d)
+        if d.info=="Request approved." {break}
+        if d.info!="Sent for moderator review." {let _=Lab.step(240);return 19}
+    }
+    if Lab.peer(18)!=1 {return 20}
+    0
+}
 priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     wait_update(mut d)
     if d.phase!=1 {return 2}
@@ -843,6 +964,7 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
     if d.phase!=2 || d.profile!="Rowan" || !d.rooms.is_empty() {return 3}
     if Lab.step(3)==1 {dispatch(mut d,8)}
     if Lab.sample(0,17)==1 {return history_flow(mut d)}
+    if Lab.sample(0,28)==1 {return admission_flow(mut d)}
     let contact=Lab.sample(0,15)
     if contact!=0 {return member_contacts(mut d,contact==2)}
     dispatch(mut d,68)
@@ -1230,6 +1352,8 @@ priv fn test_flow(mut d:Desk) -> u8 needs { Win,Chat,Lab } {
         if d.rooms[selected(d)].name=="Workshop" {break}
     }
     if d.rooms[selected(d)].name!="Workshop" {return 27}
+    let check=test_permissions(mut d)
+    if check!=0 {return check}
     dispatch(mut d,7)
     frame(mut d)
     if input()!="Save this draft" {return 8}

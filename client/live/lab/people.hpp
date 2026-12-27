@@ -35,6 +35,7 @@ FN int vena_sample(int count,int turn){
  if(count==0&&turn==15)return arg(L"--outgoing")?1:arg(L"--incoming")?2:0;
  if(count==0&&turn==16)return arg(L"--profiles")?1:arg(L"--profiles-restart")?2:0;
  if(count==0&&turn==17)return arg(L"--history")?1:0;
+ if(count==0&&turn==28)return arg(L"--admission")?1:0;
  if(count==0&&turn==18){mouseX=W-80;mouseY=220;wheel=240;return 1;}
  if(count==0&&turn==19){mouseX=W-80;mouseY=220;wheel=-240;return 1;}
  if(count==0&&turn==20){
@@ -210,6 +211,17 @@ static int checkMemberContact(int step){
     auto result=readValue(get(yyjson_doc_get_root(doc),"result"));
     yyjson_doc_free(doc);return result;
  };
+ if(step==18){
+    for(int i=0;i<300;i++){
+       auto status=value("/_members #1",[](J r){
+          auto me=get(get(get(r,"group"),"groupInfo"),"membership");
+          return active(field(me,"memberStatus"))?field(me,"memberRole"):"";
+       });
+       if(!status.empty())return status=="observer";
+       Sleep(100);
+    }
+    return 0;
+ }
  if(step==12){
     if(peerRequest("/_group 1 {\"displayName\":\"Print Room\",\"fullName\":\"\",\"groupPreferences\":{\"directMessages\":{\"enable\":\"on\"}}}")!="groupCreated")return 0;
     auto url=value("/_create link #1 member",[](J r){
@@ -284,7 +296,7 @@ FN int vena_peer(int step){
    if(peerRequest("/_start main=on")!="chatStarted")return 0;
    if(step==1)return !peerRequest("/connect "+sx::link).empty();
  }
- if(step>=12&&step<=17&&peer)return checkMemberContact(step);
+ if(step>=12&&step<=18&&peer)return checkMemberContact(step);
  if(step==9&&peer&&!lastInvitation.empty()){
     vena_put(lastInvitation.data(),lastInvitation.size());
     sx::eraseSecret(lastInvitation);return 1;

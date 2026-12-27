@@ -233,6 +233,7 @@ struct HistoryLookup {
 };
 static HistoryLookup lookup;
 #include "people.hpp"
+#include "permissions.hpp"
 #include "account.hpp"
 static bool membersChanged=false;
 #include "migration.hpp"
@@ -636,6 +637,7 @@ static bool handle(const Job& job){
  if(op==110||(op==14&&body=="result"))return searchHistory(job);
  if(op==11||(op>=21&&op<=23))return groupLinkAction(job);
  if(op==24)return editGroupProfile(job);
+ if(op==114||op==115)return permissions::request(job);
  if(op==20){
     if(selected!=ref||ref.size()<2||ref[0]!='?'||!digits(ref.substr(1)))return reject("Select a contact request.");
     Answer r("/_reject "+ref.substr(1));

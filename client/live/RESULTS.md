@@ -26,6 +26,12 @@ The Windows `--people` fixture created a regular group, set its full name, short
 
 The group editor is single-line. Vena leaves existing multiline or oversized fields alone. The offscreen screenshots show the surrounding interface. The Windows edit control draws its text separately. The test verifies text via the control and the core response.
 
+## Group permissions
+
+The Windows `--people` lab opened the owner's permission editor, changed each of the 14 settings and restored the original effective choices. It checked the saved values, the group name and descriptions and the unsent draft. It rejected zero and oversized durations, cleared both optional time limits and refused an expired ticket. Enter never submitted a change. The lab used the 7.1.7.0 core and a new group. A saved preference does not verify how another client enforces each feature.
+
+The `--admission-network` lab enabled owner review, created a Member link and connected a second disposable profile through real relays. The owner opened the pending request, selected Observer and approved it. The other controller independently reported an active Observer membership. Moderator approval, declined requests and simultaneous edits from another owner were not exercised on relays.
+
 ## Starting roles and removal
 
 The Windows `--people-network` lab refused a blank ownership confirmation, invited a contact as Moderator and checked the joined roster. It changed that member to Observer, blocked and unblocked them, then removed them with message deletion enabled. The core returned the chosen deletion flag and the member disappeared from the roster. This does not establish erasure on another device. The moderator approval picker used a synthetic request, with no live approval.

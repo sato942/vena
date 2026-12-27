@@ -229,7 +229,8 @@ pub fn dispatch(mut d:Desk,id:i32) needs { Win,Chat } {
     }
     if d.box==0 && d.panel && floating(Win.width()) && id!=4 && id!=7 && id!=39 && id<2000000 {return}
     if d.box!=0 {
-        if d.box>=100 {network_input(mut d,id)}
+        if d.box>=110 {permissions_input(mut d,id)}
+        else if d.box>=100 {network_input(mut d,id)}
         else if d.box>=90 {catalog_input(mut d,id)}
         else if d.box>=87 {plan_input(mut d,id)}
         else if d.box>=84 {share_input(mut d,id)}

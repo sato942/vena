@@ -89,7 +89,8 @@ static InvitationScope invitation;
 static unsigned long long serial=0;
 struct LinkSnapshot {string ref,id,role,ticket;};
 static LinkSnapshot lastLink;
-static void clearPeople(){roster={};candidates.clear();invitation={};lastLink={};}
+namespace permissions {static void clear();}
+static void clearPeople(){roster={};candidates.clear();invitation={};lastLink={};permissions::clear();}
 static bool sameUser(const Answer& a){return number(get(a.result,"user"),"userId")==user;}
 static bool canGrant(const Person& me,const string& role,bool approve=false){
  const int mine=level(me.role),rank=level(role);

@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+namespace vena
+
+pub struct PermissionRow {
+    key:str
+    value:str
+    ticket:str
+    page:i32
+    mode:i32
+}
+pub struct Permissions {
+    name:str=""
+    note:str=""
+    page:i32=0
+    index:u64=0
+    choice:str=""
+    rows:Vec<PermissionRow>=Vec.new<PermissionRow>()
+}
+priv fn permission_page(page:i32) -> str {
+    match page {0=>"Joining",1=>"Posting",2=>"Message settings",3=>"Reports and support",_=>"Sessions and comments"}
+}
+priv fn permission_label(key:str) -> str {
+    if key=="review" {return "Review requests"}
+    if key=="history" {return "Share history"}
+    if key=="directMessages" {return "Direct chats"}
+    if key=="simplexLinks" {return "SimpleX links"}
+    if key=="files" {return "Files and images"}
+    if key=="voice" {return "Voice messages"}
+    if key=="reactions" {return "Reactions"}
+    if key=="reports" {return "Member reports"}
+    if key=="support" {return "Admin support"}
+    if key=="fullDelete" {return "Full deletion"}
+    if key=="signMessages" {return "Sign messages"}
+    if key=="timedMessages" {return "Disappearing messages"}
+    if key=="sessions" {return "Sessions"}
+    "Comments"
+}
+priv fn permission_help(key:str) -> str {
+    if key=="review" {return "Require a moderator to review people who join by group link."}
+    if key=="history" {return "Share recent messages with new members when they join."}
+    if key=="directMessages" {return "Who can request a private chat with another member?"}
+    if key=="simplexLinks" {return "Who can post SimpleX invitations and addresses?"}
+    if key=="files" {return "Who can send files and media?"}
+    if key=="voice" {return "Who can send voice messages?"}
+    if key=="reactions" {return "Let members react to messages."}
+    if key=="reports" {return "Let members report messages to moderators."}
+    if key=="support" {return "Let members start support chats with group admins."}
+    if key=="fullDelete" {return "Allow full deletion of messages instead of marking them deleted. Copies may remain."}
+    if key=="signMessages" {return "Sign group messages by default."}
+    if key=="timedMessages" {return "Set how long new messages last. Other people may keep copies."}
+    if key=="sessions" {return "Who can start sessions in supported clients?"}
+    "Choose how long comments stay open in supported clients."
+}
+priv fn permission_value(item:PermissionRow) -> str {
+    let v=item.value.clone()
+    if v=="off" {return "Off"}
+    if item.mode==1 {return if v=="on" || v=="observer" {"Everyone"} else {role_text(v)}}
+    if v=="on" {return "On"}
+    if v=="86400" {return "1 day"}
+    if v=="3600" {return "1 hour"}
+    if v=="600" {return "10 min"}
+    "$v s"
+}
+priv fn permission_option(n:i32) -> str {
+    match n {0=>"off",1=>"on",2=>"author",3=>"member",4=>"moderator",5=>"admin",_=>"owner"}
+}
+priv fn permission_option_name(n:i32,mode:i32) -> str {
+    if mode!=1 {return if n==0 {"Off"} else {"On"}}
+    match n {0=>"Off",1=>"Everyone",2=>"Authors and above",3=>"Members and above",
+        4=>"Moderators and above",5=>"Admins and owners",_=>"Owners only"}
+}
+pub fn open_permissions(mut d:Desk) needs { Win,Chat } {
+    let key=d.key.clone()
+    d.permissions=Permissions {}
+    popup(mut d,110)
+    submit(mut d,114,key,"","")
+}
+pub fn permissions_update(mut d:Desk) needs { Win,Chat } {
+    let op=Chat.number(0)
+    if d.waiting!=op {return}
+    d.waiting=0
+    d.submitted=""
+    if d.box<110 || d.box>113 || read(mut d.buffer,0)!=d.key {return}
+    let page=d.permissions.page
+    let data=Permissions {name:read(mut d.buffer,1),note:read(mut d.buffer,2),page:page}
+    for j in 0..Chat.rows().to_u64() {
+        Chat.row(j.to_i32())
+        data.rows.push(PermissionRow {key:read(mut d.buffer,0),value:read(mut d.buffer,1),
+            ticket:read(mut d.buffer,2),page:Chat.number(0),mode:Chat.number(1)})
+    }
+    d.permissions=move data
+    popup(mut d,if op==115 {111} else {110})
+}
+pub fn permissions_input(mut d:Desk,id:i32) needs { Win,Chat } {
+    if d.waiting!=0 || d.shared {return}
+    let k=d.box
+    if id==69 {
+        d.permissions.note=""
+        if k==110 {dismiss(mut d)}
+        else {popup(mut d,if k==111 {110} else {111})}
+        return
+    }
+    if k==110 {
+        if id==1218 {open_permissions(mut d);return}
+        if id>=1191 && id<1196 && !d.permissions.rows.is_empty() {
+            d.permissions.page=id-1191
+            d.permissions.note=""
+            popup(mut d,111)
+        }
+        return
+    }
+    if k==111 {
+        if id<1200 || id>=1214 {return}
+        let index=(id-1200).to_u64()
+        if index>=d.permissions.rows.len() || d.permissions.rows[index].page!=d.permissions.page {return}
+        let entry=d.permissions.rows[index]
+        d.permissions.index=index
+        d.permissions.note=""
+        let timed=entry.mode==2 || entry.mode==3
+        let value=entry.value.clone()
+        d.permissions.choice=if entry.mode==1 && value=="observer" {"on"} else if timed && value!="off" {"on"} else {value.clone()}
+        popup(mut d,if timed {113} else {112})
+        if timed {put(if value=="off" {"86400"} else if value=="on" {""} else {value.clone()})}
+        return
+    }
+    if d.permissions.index>=d.permissions.rows.len() {return}
+    let row=d.permissions.rows[d.permissions.index]
+    if id>=1220 && id<=1226 {
+        if id>1221 && row.mode!=1 {return}
+        d.permissions.choice=permission_option(id-1220)
+        d.info=""
+        return
+    }
+    if id!=1219 {return}
+    let value=d.permissions.choice.clone()
+    if k==113 && value=="on" {
+        let duration=d.field.trim()
+        if !duration.is_empty() {
+            if duration.len()>10 || duration.byte(0)==48 {d.info="Use 1 to 2147483647 seconds.";return}
+            let total:u64=0
+            for j in 0..duration.len() {
+                if duration.byte(j)<48 || duration.byte(j)>57 {d.info="Use digits only.";return}
+                total=total*10+duration.byte(j).to_u64()-48
+            }
+            if total>2147483647 {d.info="Use 1 to 2147483647 seconds.";return}
+            value=duration.clone()
+        }
+    }
+    if value==row.value || (row.value=="observer" && value=="on") {popup(mut d,111);return}
+    let key=d.key.clone()
+    let ticket=row.ticket.clone()
+    submit(mut d,115,key,value,ticket)
+}
+priv fn permission_radio(t:Paint,x:i32,y:i32,len:i32,id:i32,caption:str,on:bool) needs { Win } {
+    if Win.hover()==id {Win.rect(x-6,y,len+12,34,7,t.field)}
+    Win.rect(x+1,y+8,18,18,9,if on {t.accent} else {t.dim})
+    Win.rect(x+3,y+10,14,14,7,t.bg)
+    if on {Win.rect(x+6,y+13,8,8,4,t.accent)}
+    label(x+31,y+6,len-31,115,if on {t.ink} else {t.body},caption)
+    Win.hit(x-6,y,len+12,34,id)
+}
+pub fn permissions_sheet(t:Paint,d:Desk,w:i32,h:i32) needs { Win } {
+    let k=d.box
+    let s=d.permissions
+    let edit=k==112 || k==113
+    let valid=edit && s.index<s.rows.len()
+    let roles=valid && s.rows[s.index].mode==1
+    let bw=smaller(w-28,430)
+    let bh=if roles {451} else if k==113 {395} else if edit {316} else {394}
+    let left=(w-bw)/2
+    let x=left+21
+    let len=bw-42
+    let y=(h-bh)/2
+    let title=if k==110 {"Group permissions"} else if valid {permission_label(s.rows[s.index].key)} else {permission_page(s.page)}
+    Win.shade()
+    Win.hit(0,0,w,h,2)
+    Win.rect(left,y,bw,bh,14,t.bg)
+    Win.hit(left,y,bw,bh,99)
+    label(x,y+14,len-27,118,t.ink,title)
+    button(t,left+bw-46,y+9,2,14,false)
+    label(x,y+45,len,114,t.accent,s.name)
+    if d.waiting!=0 {
+        Win.field(0,0,0,0,0,0)
+        mid(x,y+bh/2-12,len,115,t.soft,if d.waiting==115 {"Saving…"} else {"Checking permissions…"})
+        return
+    }
+    if !edit {
+        if s.rows.is_empty() {
+            label(x,y+96,len,214,t.soft,if s.note.is_empty() {"Reopen Members to check permissions."} else {s.note})
+            action(t,x,y+bh-62,len,1218,"Check again",true)
+            return
+        }
+        let top=y+78
+        if k==110 {
+            for j in 0..5 {
+                let page=j.to_i32()
+                let available=for n in 0..s.rows.len() {if s.rows[n].page==page {break true}} else {false}
+                if available {setting_row(t,x,top,len,1191+page,permission_page(page),"");top+=47}
+            }
+        } else {
+            for j in 0..s.rows.len() {
+                let entry=s.rows[j]
+                if entry.page==s.page {
+                    setting_row(t,x,top,len,1200+j.to_i32(),permission_label(entry.key),permission_value(entry))
+                    top+=47
+                }
+            }
+        }
+        action(t,x,y+bh-61,84,69,if k==110 {"Done"} else {"Back"},false)
+        label(x+96,y+bh-58,len-96,213,if s.note=="Saved." {t.soft} else {t.accent},s.note)
+        return
+    }
+    if !valid {return}
+    let row=s.rows[s.index]
+    label(x,y+76,len,214,t.soft,permission_help(row.key))
+    let count:i32=if roles {7} else {2}
+    let top=y+(if roles {132} else {150})
+    for j in 0..count.to_u64() {
+        let n=j.to_i32()
+        permission_radio(t,x,top+35*n,len,1220+n,permission_option_name(n,row.mode),s.choice==permission_option(n))
+    }
+    if k==113 {
+        if s.choice=="on" {
+            input_box(t,x,y+225,len-75,"Optional",113,d.field)
+            label(x+len-64,y+238,64,14,t.soft,"seconds")
+            let help=if row.mode==2 {"Leave blank for no default timer."} else {"Leave blank for no time limit."}
+            label(x,y+278,len,213,if d.info.is_empty() {t.soft} else {t.accent},if d.info.is_empty() {help} else {d.info})
+        } else {Win.field(0,0,0,0,0,0)}
+    }
+    action(t,x,y+bh-61,82,69,"Back",false)
+    action(t,x+92,y+bh-61,len-92,1219,"Save for group",true)
+}

@@ -25,7 +25,7 @@ live = scripts.parent
 base = live.parent
 guard = sys.argv[-1] in ("--guard-network", "--guard-actions-network")
 files = sys.argv[-1] == "--files-network"
-people = guard or files or sys.argv[-1] in ("--people", "--profiles", "--history", "--people-network", "--members-network", "--list-bench", "--scroll-bench")
+people = guard or files or sys.argv[-1] in ("--people", "--profiles", "--history", "--people-network", "--members-network", "--admission-network", "--list-bench", "--scroll-bench")
 if len(sys.argv) != 4 + int(people):
     raise SystemExit("Expected path to libs, yyjson and miniz")
 libs, yyjson, miniz = [pathlib.Path(s).resolve() for s in sys.argv[1:4]]
@@ -67,6 +67,8 @@ def build(root):
                 "bridge.hpp",
                 "migration.hpp",
                 "people.hpp",
+                "permissions.hpp",
+                "permissions.blood",
                 "member_contact.hpp",
                 "identities.hpp",
                 "identities.blood",
@@ -150,6 +152,8 @@ def test_people(root):
     if sys.argv[-1] == "--members-network":
         cases = [("outgoing", ["--network", "--outgoing"]),
                  ("incoming", ["--network", "--incoming", "--narrow", "--light"])]
+    if sys.argv[-1] == "--admission-network":
+        cases = [("admission", ["--network", "--admission"])]
     if files:
         cases = [("files", ["--network"])]
     for name, flags in cases:

@@ -40,6 +40,8 @@ Some links accept a first message. Leave it empty to connect without one. If the
 - **New chat → Create group** uses your usual identity by default. Turn on **Incognito** before creating a group for a separate, random group profile. Invite others by group link. Check the name people see under **Chat details**.
 - Open **Members** in the group header or press **Ctrl U**. Search by name or select someone. The list opens beside the conversation on wide windows and over it on smaller ones. **Esc** closes the current panel.
 - As owner, open **Members → yourself → Group profile** to change the name, full name, short description, welcome message or suggested layout. Save one field at a time. Clear an optional text field to remove it. Long and multiline values are read-only. The layout suggestion applies to clients that support it. Vena keeps the same conversation layout.
+- **Members → yourself → Group permissions** lets an owner review link requests, share recent history and manage posting, timers, deletion, signing, reports, admin support, sessions and comments. Choose a setting and press **Save for group** to apply it. A role sets the minimum for that feature. Existing limits on posting still apply. Leave seconds blank to allow disappearing messages without a default timer or comments without a closing time.
+- With **Joining → Review requests** on, look at the top of **Members** for new requests. Check the starting role before approval. Choose **Observer** for read-only access.
 - Choose **Message** to request a private chat. Check which profile they’ll see and optionally add a first message. **Open chat** returns to an existing conversation. New requests need direct messages enabled for your group role.
 - For requests from another group member, review the group and sender before selecting **Accept chat**. Your [request settings](#personal-settings) can allow automatic acceptance.
 - **Invite to another group** lets you pick a group you manage. Check the destination before sending. Both groups must support this invitation and use regular memberships.
@@ -166,6 +168,8 @@ Use `--profiles` for [profile switching](RESULTS.md#profiles), draft isolation, 
 Use `--history` for [history paging](RESULTS.md#history-paging) in a new group with no other members. The fixture writes 770 posts, moves in both directions and sends a draft from an older page.
 
 Use `--members-network` for [member contacts](RESULTS.md#member-contacts) in both directions, cross-group invitations and a change to the direct message policy. Each direction creates a fresh pair of profiles on real relays.
+
+Use `--admission-network` for [owner approval](RESULTS.md#group-permissions) over real relays. A disposable second profile follows the lab group link and checks its role after admission.
 
 Use `--files-network` for [file transfers](RESULTS.md#file-transfers) between two disposable profiles. The lab supplies its own paths and sends random bytes over real relays.
 
